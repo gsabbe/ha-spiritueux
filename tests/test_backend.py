@@ -140,6 +140,10 @@ class TestGeminiHelpers(unittest.TestCase):
         self.assertNotIn("temperature", cfg_36)
         self.assertEqual(cfg_36["thinkingConfig"]["thinkingLevel"], "minimal")
 
+        cfg_38 = _gen_cfg("gemini-3.8-flash", {"temperature": 0.3, "maxOutputTokens": 2048})
+        self.assertNotIn("temperature", cfg_38)
+        self.assertEqual(cfg_38["thinkingConfig"]["thinkingLevel"], "minimal")
+
         cfg_25 = _gen_cfg("gemini-2.5-flash", {"temperature": 0.3, "maxOutputTokens": 2048})
         self.assertEqual(cfg_25["temperature"], 0.3)
         self.assertEqual(cfg_25["thinkingConfig"]["thinkingBudget"], 0)
@@ -279,10 +283,10 @@ class TestDataAndSensors(unittest.TestCase):
             self.assertEqual(
                 _vision_multi_models(),
                 [
-                    "gemini-3.6-flash",
                     "gemini-2.5-flash",
-                    "gemini-3.5-flash-lite",
+                    "gemini-3.6-flash",
                     "gemini-2.5-flash-lite",
+                    "gemini-3.5-flash-lite",
                 ],
             )
         finally:

@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.1.0
+ * Spiritueux Card v1.1.1
  * Gestion de collection de spiritueux pour Home Assistant
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.1.0";
+const CARD_VERSION = "1.1.1";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -1227,7 +1227,7 @@ class SpiritueuxCard extends HTMLElement {
           shelfScan = [];
           if (reviewEl) reviewEl.innerHTML = "";
           syncShelfImportBtn();
-          if (st) st.textContent = "⏳ Analyse Gemini de l'étagère en cours (15–30 s)...";
+          if (st) st.textContent = "⏳ Analyse Gemini de l'étagère en cours (~10–25 s)...";
           const b64 = await this._resizeImageBase64(file, 2048, 0.85);
           const res = await this._hass.connection.sendMessagePromise({
             type: `${DOMAIN}/analyze_shelf_photo`, image_base64: b64, mime_type: "image/jpeg",

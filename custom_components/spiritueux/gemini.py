@@ -49,12 +49,12 @@ _PREF_VISION = [
     "gemini-2.5-flash-lite",
 ]
 _PREF_VISION_MULTI = [
+    "gemini-2.5-flash",
     "gemini-3.6-flash",
     "gemini-3.8-flash",
     "gemini-3-flash",
-    "gemini-2.5-flash",
-    "gemini-3.5-flash-lite",
     "gemini-2.5-flash-lite",
+    "gemini-3.5-flash-lite",
 ]
 
 _GEMINI_MODELS: dict[str, Any] = {
@@ -95,7 +95,7 @@ def _thinking_cfg(model: str) -> dict[str, Any]:
     m = (model or "").lower()
     if "2.5" in m:
         return {"thinkingConfig": {"thinkingBudget": 0}}
-    if m.startswith(("gemini-3.6", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash")):
+    if m.startswith(("gemini-3.8", "gemini-3.6", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash")):
         return {"thinkingConfig": {"thinkingLevel": "minimal"}}
     if m.startswith(("gemini-4", "gemini-3")):
         return {"thinkingConfig": {"thinkingLevel": "low"}}
@@ -416,24 +416,75 @@ def _clean_shelf_bottle(raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+_SHELF_RESPONSE_SCHEMA = {
+    "type": "OBJECT",
+    "required": ["bottles", "summary"],
+    "properties": {
+        "summary": {"type": "STRING"},
+        "bottles": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "required": [
+                    "name",
+                    "category",
+                    "abv",
+                    "price",
+                    "status",
+                    "fill_level",
+                    "confidence",
+                    "position_hint",
+                    "warning",
+                    "is_empty_box",
+                ],
+                "properties": {
+                    "name": {"type": "STRING"},
+                    "brand": {"type": "STRING"},
+                    "distillery": {"type": "STRING"},
+                    "category": {"type": "STRING", "enum": list(CATEGORIES.keys())},
+                    "substyle": {"type": "STRING"},
+                    "country": {"type": "STRING"},
+                    "region": {"type": "STRING"},
+                    "age": {"type": "STRING"},
+                    "vintage": {"type": "STRING"},
+                    "abv": {"type": "NUMBER"},
+                    "volume": {"type": "STRING"},
+                    "cask": {"type": "STRING"},
+                    "price": {"type": "NUMBER"},
+                    "estimated_value": {"type": "NUMBER"},
+                    "open_shelf_months": {"type": "INTEGER"},
+                    "bottle_shape": {"type": "STRING", "enum": sorted(VALID_SHAPES)},
+                    "liquid_color": {"type": "STRING"},
+                    "status": {"type": "STRING", "enum": ["sealed", "opened"]},
+                    "fill_level": {"type": "INTEGER"},
+                    "confidence": {"type": "STRING", "enum": ["high", "medium", "low"]},
+                    "position_hint": {"type": "STRING"},
+                    "warning": {"type": "STRING"},
+                    "is_empty_box": {"type": "BOOLEAN"},
+                },
+            },
+        },
+    },
+}
+
 _SHELF_PHOTO_PROMPT = f"""\
-{_SPIRIT_SCHEMA_PROMPT}
-Tu analyses maintenant une PHOTO D'ÉTAGÈRE entière pouvant contenir plusieurs bouteilles et coffrets/tubes (1er et 2e rang).
+Tu es maître de chai, expert mondial en spiritueux. Tu analyses une PHOTO D'ÉTAGÈRE entière pouvant contenir plusieurs bouteilles et coffrets/tubes (1er et 2e rang, max 25 bouteilles).
 Règles strictes :
 - Scanne uniquement l'étagère principale cadrée au centre (de gauche à droite, 1er rang et 2e rang). Ignore les bouteilles coupées appartenant aux étagères au-dessus ou en-dessous.
-- Si un coffret/tube semble être la boîte vide de la bouteille juste à côté (ex. même nom/marque visible), signale-le avec is_empty_box=true et un court warning.
-- N'invente JAMAIS une distillerie, un âge ou un millésime illisible sur un coffret d'embouteilleur indépendant ou une bouteille cachée : mets confidence="low", indique dans name ce qui est lisible, et précise ce qui manque dans warning.
-- Rédige tasting_notes en 1 seule phrase concise pour garder une réponse JSON compacte (maximum 25 bouteilles).
-- Champs supplémentaires obligatoires par bouteille :
+- Reste compact (n'inclus pas de notes de dégustation longues).
+- Pour chaque bouteille :
+  - name : nom complet lisible (ex. "Lagavulin 16 ans")
+  - brand, distillery, substyle, country (en français), region, age, vintage ("YYYY" ou ""), volume ("70cl", "75cl"...), cask, liquid_color (#RRGGBB)
+  - category : exactement parmi {", ".join(CATEGORIES.keys())}
+  - bottle_shape : parmi {", ".join(sorted(VALID_SHAPES))}
+  - abv : degré d'alcool (0 si inconnu), price & estimated_value : prix moyen estimé en euros (0 si inconnu), open_shelf_months : durée ouverte conseillée (24 whisky/rhum, 3 vermouth, 12 liqueur)
   - status : "opened" ou "sealed" (pour un coffret/tube opaque, mets "sealed" par défaut)
-  - fill_level : 100, 75, 50, 25 ou 10 (estimation visuelle si bouteille transparente/ouverte visible, sinon 100)
-  - confidence : "high" (étiquette nette), "medium" (partielle/probable), "low" (cachée, floue ou générique)
+  - fill_level : 100, 75, 50, 25 ou 10 (estimation visuelle si ouverte et liquide visible, sinon 100)
+  - confidence : "high" (étiquette nette), "medium" (partielle/probable), "low" (floue, cachée ou coffret générique)
   - position_hint : repère court en français (ex. "gauche, 1er rang", "centre, boîte blanche 2e rang")
   - warning : note brève en français si vérification utile (sinon "")
-  - is_empty_box : boolean (true uniquement si boîte vide probable d'une bouteille voisine)
-
-Retourne UNIQUEMENT un objet JSON de la forme :
-{{"bottles": [ ... ], "summary": "phrase courte résumant le scan (ex. X bouteilles détectées, Y à vérifier)"}}
+  - is_empty_box : true uniquement si le coffret/tube semble être la boîte vide de la bouteille voisine
+- N'invente JAMAIS une distillerie, un âge ou un millésime illisible sur un coffret d'embouteilleur indépendant ou une bouteille cachée : mets confidence="low", indique dans name ce qui est lisible, et précise ce qui manque dans warning.
 """
 
 
@@ -451,45 +502,64 @@ async def gemini_analyze_shelf_photo(
                 {
                     "text": (
                         "Identifie toutes les bouteilles et coffrets visibles sur l'étagère principale de cette photo. "
-                        "Retourne UNIQUEMENT l'objet JSON {\"bottles\": [...], \"summary\": \"...\"}."
+                        "Retourne uniquement le JSON conforme au schéma."
                     )
                 },
                 {"inline_data": {"mime_type": mime_type or "image/jpeg", "data": image_base64}},
             ]
         }],
     }
-    data, err = await _gemini_call(
-        hass,
-        api_key,
-        _vision_multi_models(),
-        body,
-        {"temperature": 0.2, "maxOutputTokens": 8192, "responseMimeType": "application/json"},
-        60,
-        "Gemini photo étagère",
-    )
-    if data is None:
-        return [], "", {}, err
-    usage = extract_usage(data)
-    try:
-        parsed = _extract_json(data)
-        summary = ""
-        if isinstance(parsed, dict):
-            summary = str(parsed.get("summary") or "").strip()
-            raw_list = parsed.get("bottles")
-            if raw_list is None and isinstance(parsed.get("spirits"), list):
-                raw_list = parsed.get("spirits")
-        elif isinstance(parsed, list):
-            raw_list = parsed
-        else:
-            raw_list = None
-        if not isinstance(raw_list, list):
-            return [], summary, usage, ERR_PARSE_ERROR
-        bottles = [_clean_shelf_bottle(it) for it in raw_list if isinstance(it, dict)]
-        bottles = [b for b in bottles if b.get("name")][:25]
-        return bottles, summary, usage, None
-    except Exception as exc:
-        _LOGGER.warning("Gemini photo étagère parse erreur: %s", exc)
-        return [], "", usage, ERR_PARSE_ERROR
+    base_cfg = {
+        "temperature": 0.2,
+        "maxOutputTokens": 8192,
+        "responseMimeType": "application/json",
+        "responseSchema": _SHELF_RESPONSE_SCHEMA,
+    }
+    last_err: str | None = ERR_UNAVAILABLE
+    last_usage: dict[str, int] = {}
+
+    for model in _vision_multi_models():
+        data, err = await _gemini_call(
+            hass,
+            api_key,
+            [model],
+            body,
+            base_cfg,
+            30,
+            "Gemini photo étagère",
+        )
+        if err == ERR_INVALID_KEY:
+            return [], "", {}, err
+        if data is None:
+            last_err = err or ERR_UNAVAILABLE
+            continue
+        usage = extract_usage(data)
+        last_usage = usage
+        try:
+            parsed = _extract_json(data)
+            summary = ""
+            if isinstance(parsed, dict):
+                summary = str(parsed.get("summary") or "").strip()
+                raw_list = parsed.get("bottles")
+                if raw_list is None and isinstance(parsed.get("spirits"), list):
+                    raw_list = parsed.get("spirits")
+            elif isinstance(parsed, list):
+                raw_list = parsed
+            else:
+                raw_list = None
+            if not isinstance(raw_list, list):
+                _LOGGER.warning("Gemini photo étagère (%s): JSON sans liste bottles", model)
+                last_err = ERR_PARSE_ERROR
+                continue
+            bottles = [_clean_shelf_bottle(it) for it in raw_list if isinstance(it, dict)]
+            bottles = [b for b in bottles if b.get("name")][:25]
+            return bottles, summary, usage, None
+        except Exception as exc:
+            _LOGGER.warning("Gemini photo étagère (%s) parse erreur: %s", model, exc)
+            last_err = ERR_PARSE_ERROR
+            continue
+
+    return [], "", last_usage, last_err
 
 
 async def gemini_search_spirit(
