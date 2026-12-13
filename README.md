@@ -1,104 +1,107 @@
-# 🥃 Spiritueux pour Home Assistant
+# 🥃 Spiritueux for Home Assistant
+
+🇬🇧 **English** · 🇫🇷 [Français](README.fr.md)
 
 [![Validate](https://github.com/gsabbe/ha-spiritueux/actions/workflows/validate.yml/badge.svg)](https://github.com/gsabbe/ha-spiritueux/actions/workflows/validate.yml)
-[![Ouvrir dans HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=gsabbe&repository=ha-spiritueux&category=integration)
-[![Ajouter à mon Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=spiritueux)
+[![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=gsabbe&repository=ha-spiritueux&category=integration)
+[![Add to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=spiritueux)
 
-Intégration Home Assistant et carte de tableau de bord (`custom:spiritueux-card`) pour gérer votre collection de spiritueux : whiskys, rhums, gins, cognacs, armagnacs, tequilas, vodkas, liqueurs, vermouths, eaux-de-vie, etc.
+Custom Home Assistant integration and Lovelace card (`custom:spiritueux-card`) to organize, track, value, and enjoy your spirits collection — whisky, rum, gin, cognac, armagnac, tequila, vodka, liqueurs, vermouth, brandy, and more. Fully bilingual (**English** and **French**), automatically following your Home Assistant language.
 
-![Aperçu de la carte Spiritueux](docs/preview.jpg)
+![Spiritueux Card Preview](docs/preview.jpg)
 
 ---
 
-## ✨ Fonctionnalités
+## ✨ Features
 
-### 🪵 Votre bar en un coup d'œil
-* **Meuble-bar en bois** avec 4 finitions au choix (chêne, noyer, laiton, ardoise) et étagères réordonnables.
-* **Bouteilles illustrées** selon la forme du flacon et la couleur de la robe, avec niveau de remplissage dynamique (`100 %`, `75 %`, `50 %`, `25 %`, `Fond`).
-* **Gestion multi-bars & vue Liste** : filtrez instantanément vos bouteilles ouvertes, fermées ou à finir, triez par nom, degré, valeur ou ancienneté.
-* **Déplacement facile** : changez une bouteille d'étagère ou de bar directement depuis sa fiche, depuis le formulaire de modification ou par glisser-déposer sur ordinateur.
-* **Navigation fluide sur mobile** : le geste retour (swipe-back) ferme simplement la fiche ouverte ou quitte le mode invités sans vous faire sortir du tableau de bord.
+### 🪵 Your Bar at a Glance
+* **3D Wooden Bar Cabinet**: choose from 4 finishes (oak, walnut, brass, slate) with reorderable shelves.
+* **Illustrated Bottles**: custom bottle silhouettes and liquid colors with live fill-level gauges (`100%`, `75%`, `50%`, `25%`, `Heel`).
+* **Multi-Bar Support & List View**: filter opened, sealed, or low/aging bottles in one tap and sort by name, ABV, remaining value, or age.
+* **Easy Bottle Moving**: move bottles between shelves or bars directly from the bottle card, the Edit modal, or via drag-and-drop on desktop.
+* **Mobile Swipe-Back Support**: swiping back closes open modals or exits Guest Mode cleanly instead of leaving the dashboard.
 
-### ⏳ Conservation & valeur de la collection
-* **Suivi d'ouverture & alertes** : renseignez si une bouteille est scellée ou ouverte, sa date d'ouverture et son niveau restant. L'application vous prévient lorsqu'un flacon entamé approche de sa durée de conservation conseillée (en tenant compte du type d'alcool et du volume d'air dans la bouteille).
-* **Valeur ajustée au niveau** : la valeur affichée est calculée au prorata de ce qu'il reste dans les bouteilles ouvertes (`100 %` pour les bouteilles fermées), tout en conservant la valeur à neuf en référence.
+### ⏳ Shelf Life & Collection Valuation
+* **Opened vs. Sealed Tracking**: logs opening dates, remaining fill levels, and warns you when an opened bottle approaches its recommended shelf life based on category and headspace.
+* **Fill-Level Prorated Value**: calculates the remaining value of opened bottles (`100%` for sealed bottles) while preserving full replacement value in tooltips and sensor attributes.
 
-### 📷 Ajout rapide & inventaire par photo (Google Gemini)
-* **Photo d'une bouteille** : prenez l'étiquette en photo pour préremplir automatiquement la fiche complète (nom, distillerie, style, âge, degré, fût, embouteilleur indépendant, profil aromatique sur 8 axes, conseils de service, accords et prix indicatif).
-* **Photo d'une étagère complète** : identifiez plusieurs bouteilles d'un seul coup avec un écran de validation modifiable et détection des étuis vides.
-* **Scan de code-barres vérifié** : recherche croisée sur Open Food Facts, UPCitemdb et le web (sans jamais deviner un produit absent des bases), avec lecture des chiffres sur photo compatible iOS et Android.
-* **Inventaire visuel** : comparez jusqu'à 6 photos de votre bar avec votre stock enregistré pour repérer les niveaux qui ont baissé, les nouvelles bouteilles et celles qui sont terminées, avec suivi de la date du dernier inventaire pour déclencher un rappel mensuel.
+### 📷 Fast Adding & Visual Photo Inventory (Google Gemini)
+* **Single Bottle Photo Scan**: snap a bottle label to auto-fill details (name, distillery, style, age, ABV, cask, independent bottler, 8-axis flavor profile, serving advice, pairings, and estimated price).
+* **Full Shelf Recognition**: detect multiple bottles from a single shelf photo with an editable review screen and automatic empty-box detection.
+* **Verified Barcode Lookup**: cross-checks Open Food Facts, UPCitemdb, and grounded web search (never guessing unknown barcodes), with iOS & Android compatible barcode digit reading from photos.
+* **Visual Bar Inventory**: upload 1–6 bar photos to compare against your recorded stock (decreased levels, new bottles, empty/missing bottles) and track the last inventory date for monthly reminders.
 
-### 🍸 Votre barman personnel
-* **Conseils sur mesure** : recommandations selon l'humeur du moment, l'occasion ou un accord mets-spiritueux, tirage au sort d'un verre et création de dégustations comparatives en 3 verres.
-* **Idées de cocktails** : recettes adaptées à votre bar et à votre garde-manger (agrumes, sirops, mixers, bitters), mise en avant des ingrédients manquants avec copie en un clic pour votre liste de courses, et sauvegarde de vos recettes favorites.
-* **Mode Caviste & liste d'envies** : en magasin, vérifiez si le prix est juste et si vous avez déjà des bouteilles proches dans votre collection.
-* **Bilan du bar** : analyse globale de votre cave (points forts, manques par style, suggestions d'achats selon un budget).
+### 🍸 Your Personal AI Bartender
+* **Tailored Recommendations**: get picks based on mood, occasion, or food pairings, roll a random pour, or build guided 3-glass tasting flights.
+* **Cocktail Ideas**: recipes matched to your spirits and home pantry (citrus, syrups, mixers, bitters), with highlighted missing ingredients, one-tap shopping list copy/export, and saved favorites.
+* **Bottle Shop Mode & Wishlist**: evaluate shelf prices in-store and check for duplicates or similar profiles in your collection.
+* **Collection Audit**: spot style gaps and get bottle recommendations within a target budget.
 
-### 📓 Journaux, assemblages & carte invités
-* **Journal de dégustation** : note sur 5, mode de service (*Pur*, *2 gouttes d'eau*, *Sur glace*, *Cocktail*), option *Noter plus tard* et mise à jour du niveau en un geste.
-* **Journal des sorties** : tracez les bouteilles offertes ou vendues.
-* **Carafes perpétuelles (Infinity Bottles)** : assemblez vos fonds de bouteilles et suivez automatiquement le volume total, le degré moyen et la composition détaillée.
-* **Profil de palais** : synthèse automatique de vos arômes et styles préférés à partir de vos meilleures notes.
-* **Carte Invités (`📖`)** : vue épurée en lecture seule (masquant les prix et les boutons d'édition) pour faire choisir un verre ou un cocktail maison à vos convives.
+### 📓 Journals, Blending & Guest Menu
+* **Tasting Log**: rate out of 5, log serve style (*Neat*, *2 drops of water*, *On the rocks*, *Cocktail*), save *"Rate later"* entries, and update bottle levels in one step.
+* **Exits Log**: record sold or gifted bottles.
+* **Infinity Bottles**: blend bottle heels into a perpetual decanter with automatic total volume, weighted ABV, and composition breakdown.
+* **Palate Profile**: automatically summarizes your favorite flavor axes from top-rated tastings.
+* **Read-Only Guest Menu (`📖`)**: clean guest-friendly view hiding prices and editing controls so guests can browse bottles and house cocktails.
 
 ---
 
 ## 📦 Installation
 
-### 1. Installer via HACS (recommandé)
-1. Cliquez sur le bouton **Ouvrir dans HACS** en haut de cette page, ou allez dans **HACS → Intégrations → Menu (⋮) → Dépôts personnalisés** et ajoutez `https://github.com/gsabbe/ha-spiritueux` dans la catégorie **Intégration**.
-2. Recherchez **Spiritueux**, téléchargez l'intégration et redémarrez Home Assistant.
+### 1. Install via HACS (Recommended)
+1. Click **Open in HACS** above, or go to **HACS → Integrations → Menu (⋮) → Custom repositories** and add `https://github.com/gsabbe/ha-spiritueux` under category **Integration**.
+2. Search for **Spiritueux**, download it, and restart Home Assistant.
 
-### 2. Configurer l'intégration
-1. Cliquez sur le bouton **Ajouter à mon Home Assistant** ci-dessus, ou ouvrez **Paramètres → Appareils et services → + Ajouter une intégration → Spiritueux**.
-2. Indiquez le nom de votre bar principal et, si vous souhaitez profiter de l'identification photo et du barman IA, renseignez votre clé gratuite [Google AI Studio (Gemini)](https://aistudio.google.com/app/apikey) *(optionnelle)*.
+### 2. Configure the Integration
+1. Click **Add to Home Assistant** above, or open **Settings → Devices & Services → + Add Integration → Spiritueux**.
+2. Enter your main bar name and optionally paste a free [Google AI Studio (Gemini)](https://aistudio.google.com/app/apikey) API key for photo scanning and AI bartender features.
 
-### Installation manuelle
-1. Copiez le dossier `custom_components/spiritueux` dans `/config/custom_components/spiritueux/`.
-2. Redémarrez Home Assistant puis configurez l'intégration comme indiqué à l'étape 2 ci-dessus.
+### Manual Installation
+1. Copy `custom_components/spiritueux` into `/config/custom_components/spiritueux/`.
+2. Restart Home Assistant and configure **Spiritueux** from **Settings → Devices & Services**.
 
 ---
 
-## 🃏 Carte de tableau de bord
+## 🃏 Lovelace Card
 
-La ressource `/spiritueux/spiritueux-card.js` est enregistrée automatiquement par l'intégration. Ajoutez une carte manuelle sur votre tableau de bord :
+The resource `/spiritueux/spiritueux-card.js` is registered automatically. Add a manual card to any dashboard:
 
 ```yaml
 type: custom:spiritueux-card
 title: Spiritueux
 ```
 
-Options disponibles :
+Available options:
 
-| Option | Type | Par défaut | Description |
+| Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `title` | `string` | `"Spiritueux"` | Titre affiché dans l'en-tête de la carte. |
-| `bar_id` | `string` | *(tous les bars)* | Épingle la carte sur un bar précis (`main`, etc.). |
-| `guest_mode` | `boolean` | `false` | Affiche directement la carte en mode **Carte Invités** (lecture seule, sans prix). |
+| `title` | `string` | `"Spiritueux"` | Card header title. |
+| `bar_id` | `string` | *(all bars)* | Pin the card to a specific bar ID (`main`, etc.). |
+| `guest_mode` | `boolean` | `false` | Start directly in read-only **Guest Menu** mode (no prices). |
+| `language` | `string` | *(auto HA locale)* | Force `"en"` or `"fr"` instead of Home Assistant's language. |
 
 ---
 
-## 📊 Capteurs Home Assistant
+## 📊 Home Assistant Sensors
 
-| Entité | Rôle | Principaux attributs |
+| Entity | Description | Key Attributes |
 | :--- | :--- | :--- |
-| `sensor.spiritueux_bouteilles` | Nombre total de bouteilles | `opened`, `sealed`, `urgent`, `soon`, `to_finish`, `by_category`, `last_inventory_date`, `days_since_inventory` |
-| `sensor.spiritueux_valeur` | Valeur restante estimée (€, au prorata) | `full_value` (valeur de remplacement bouteilles pleines) |
-| `sensor.spiritueux_ouvertes` | Nombre de bouteilles ouvertes | — |
-| `sensor.spiritueux_a_finir` | Nombre de bouteilles à finir rapidement | `urgent`, `soon`, `bottles`, `urgent_bottles`, `soon_bottles` |
-| `sensor.spiritueux_<bar>_bouteilles` | Nombre de bouteilles d'un bar donné | — |
-| `sensor.spiritueux_<bar>_valeur` | Valeur restante (€) d'un bar donné | `full_value` |
+| `sensor.spiritueux_bottles` | Total bottle count | `opened`, `sealed`, `urgent`, `soon`, `to_finish`, `by_category`, `last_inventory_date`, `days_since_inventory` |
+| `sensor.spiritueux_value` | Remaining estimated value (€, prorated) | `full_value` (full bottle replacement value) |
+| `sensor.spiritueux_opened` | Opened bottle count | — |
+| `sensor.spiritueux_to_finish` | Bottles to finish soon (`urgent + soon`) | `urgent`, `soon`, `bottles`, `urgent_bottles`, `soon_bottles` |
+| `sensor.spiritueux_<bar>_bottles` | Bottle count per bar | — |
+| `sensor.spiritueux_<bar>_value` | Remaining value (€) per bar | `full_value` |
 
 ---
 
-## 🛠️ Développement & tests
+## 🛠️ Development & Tests
 
 ```bash
 python3 -m unittest -v tests/test_backend.py
 node tests/test_card.mjs
 ```
 
-## 📄 Licence
+## 📄 License
 
-Distribué sous licence [MIT](LICENSE).
+Distributed under the [MIT License](LICENSE).

@@ -9,11 +9,7 @@ from homeassistant.data_entry_flow import FlowResult
 
 from .const import DOMAIN
 
-GEMINI_HELP = (
-    "Optionnel mais recommandé pour la reconnaissance photo des bouteilles, les prix estimés, "
-    "les conseils de dégustation et le Barman IA.\n"
-    "Obtenez une clé gratuite sur https://aistudio.google.com/app/apikey"
-)
+GEMINI_API_KEY_URL = "https://aistudio.google.com/app/apikey"
 
 
 def _clean_key(raw: str | None) -> str:
@@ -64,7 +60,7 @@ class SpiritueuxConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required("bar_name", default="Mon Bar"): str,
                 vol.Optional("gemini_api_key", default=""): str,
             }),
-            description_placeholders={"gemini_help": GEMINI_HELP},
+            description_placeholders={"api_key_url": GEMINI_API_KEY_URL},
         )
 
     @staticmethod
@@ -101,5 +97,5 @@ class SpiritueuxOptionsFlow(config_entries.OptionsFlow):
             data_schema=vol.Schema({
                 vol.Optional("gemini_api_key", default=current_key): str,
             }),
-            description_placeholders={"gemini_help": GEMINI_HELP},
+            description_placeholders={"api_key_url": GEMINI_API_KEY_URL},
         )

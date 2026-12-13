@@ -24,6 +24,7 @@ from .const import (
     ERR_NO_KEY,
     EVENT_UPDATED,
     PANTRY_ITEMS,
+    PANTRY_LABELS_EN,
     SHELF_STYLES,
     VALID_SHAPES,
     VERSION,
@@ -859,6 +860,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             _bump_ai_usage(d, usage)
             await hass.async_add_executor_job(_save, hass, d)
 
+    def _resolve_lang(msg: dict[str, Any]) -> str:
+        raw = msg.get("language") or getattr(getattr(hass, "config", None), "language", None) or "en"
+        return "fr" if str(raw).lower().startswith("fr") else "en"
+
     # ── WebSockets ────────────────────────────────────────────────────────────
 
     if not hass.data[DOMAIN].get("_ws_registered"):
@@ -873,6 +878,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             vol.Required("type"): "spiritueux/analyze_photo",
             vol.Required("image_base64"): str,
             vol.Optional("mime_type", default="image/jpeg"): str,
+            vol.Optional("language", default=""): str,
         })
         @websocket_api.async_response
         async def ws_analyze_photo(hass: HomeAssistant, connection, msg: dict) -> None:
@@ -881,7 +887,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 connection.send_result(msg["id"], {"error": ERR_NO_KEY})
                 return
             res, usage, err = await gemini_analyze_photo(
-                hass, key, msg["image_base64"], msg.get("mime_type", "image/jpeg")
+                hass, key, msg["image_base64"], msg.get("mime_type", "image/jpeg"), lang=_resolve_lang(msg)
             )
             await _record_usage(usage)
             connection.send_result(msg["id"], {"spirit": res, "usage": usage, "error": err})
@@ -890,6 +896,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             vol.Required("type"): "spiritueux/analyze_shelf_photo",
             vol.Required("image_base64"): str,
             vol.Optional("mime_type", default="image/jpeg"): str,
+            vol.Optional("language", default=""): str,
         })
         @websocket_api.async_response
         async def ws_analyze_shelf_photo(hass: HomeAssistant, connection, msg: dict) -> None:
@@ -898,7 +905,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 connection.send_result(msg["id"], {"bottles": [], "error": ERR_NO_KEY})
                 return
             bottles, summary, usage, err = await gemini_analyze_shelf_photo(
-                hass, key, msg["image_base64"], msg.get("mime_type", "image/jpeg")
+                hass, key, msg["image_base64"], msg.get("mime_type", "image/jpeg"), lang=_resolve_lang(msg)
             )
             await _record_usage(usage)
             connection.send_result(
@@ -909,6 +916,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         @websocket_api.websocket_command({
             vol.Required("type"): "spiritueux/search_spirit",
             vol.Required("query"): str,
+            vol.Optional("language", default=""): str,
         })
         @websocket_api.async_response
         async def ws_search_spirit(hass: HomeAssistant, connection, msg: dict) -> None:
@@ -916,13 +924,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if not key:
                 connection.send_result(msg["id"], {"results": [], "error": ERR_NO_KEY})
                 return
-            results, usage, err = await gemini_search_spirit(hass, key, msg["query"])
+            results, usage, err = await gemini_search_spirit(hass, key, msg["query"], lang=_resolve_lang(msg))
             await _record_usage(usage)
             connection.send_result(msg["id"], {"results": results, "usage": usage, "error": err})
 
         @websocket_api.websocket_command({
             vol.Required("type"): "spiritueux/enrich_spirit",
             vol.Required("spirit_id"): str,
+            vol.Optional("language", default=""): str,
         })
         @websocket_api.async_response
         async def ws_enrich_spirit(hass: HomeAssistant, connection, msg: dict) -> None:
@@ -935,7 +944,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if not target:
                 connection.send_result(msg["id"], {"error": "not_found"})
                 return
-            enriched, usage, err = await gemini_enrich_spirit(hass, key, target)
+            enriched, usage, err = await gemini_enrich_spirit(hass, key, target, lang=_resolve_lang(msg))
             if enriched:
                 for field in (
                     "brand", "distillery", "substyle", "country", "region", "age", "vintage",
@@ -966,6 +975,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             vol.Optional("notes", default=""): str,
             vol.Optional("only_opened", default=False): bool,
             vol.Optional("bar_id", default="*"): vol.Any(str, None),
+            vol.Optional("language", default=""): str,
         })
         @websocket_api.async_response
         async def ws_recommend(hass: HomeAssistant, connection, msg: dict) -> None:
@@ -980,7 +990,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 return
             palate = compute_palate_profile(d.get("spirits", []), d.get("tasting_log", []))["palate_summary"]
             res, usage, err = await gemini_recommend(
-                hass, key, pool, msg.get("mood", ""), msg.get("notes", ""), bool(msg.get("only_opened")), palate
+                hass, key, pool, msg.get("mood", ""), msg.get("notes", ""), bool(msg.get("only_opened")), palate, lang=_resolve_lang(msg)
             )
             await _record_usage(usage)
             connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
@@ -990,6 +1000,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             vol.Optional("preference", default=""): str,
             vol.Optional("only_opened", default=False): bool,
             vol.Optional("bar_id", default="*"): vol.Any(str, None),
+            vol.Optional("language", default=""): str,
         })
         @websocket_api.async_response
         async def ws_cocktail_ideas(hass: HomeAssistant, connection, msg: dict) -> None:
@@ -1002,10 +1013,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if not pool:
                 connection.send_result(msg["id"], {"error": "empty_bar"})
                 return
-            pantry_map = dict(PANTRY_ITEMS)
+            lang = _resolve_lang(msg)
+            pantry_map = dict(PANTRY_ITEMS) if lang == "fr" else PANTRY_LABELS_EN
             pantry_labels = [pantry_map.get(k, k) for k in (d.get("pantry") or [])]
             res, usage, err = await gemini_cocktails(
-                hass, key, pool, msg.get("preference", ""), bool(msg.get("only_opened")), pantry_labels
+                hass, key, pool, msg.get("preference", ""), bool(msg.get("only_opened")), pantry_labels, lang=lang
             )
             await _record_usage(usage)
             connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
@@ -1014,6 +1026,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             vol.Required("type"): "spiritueux/audit_bar",
             vol.Optional("budget", default=80): vol.Any(int, float, str, None),
             vol.Optional("bar_id", default="*"): vol.Any(str, None),
+            vol.Optional("language", default=""): str,
         })
         @websocket_api.async_response
         async def ws_audit_bar(hass: HomeAssistant, connection, msg: dict) -> None:
@@ -1028,7 +1041,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 return
             budget = max(10.0, _clean_float(msg.get("budget"), 80.0))
             palate = compute_palate_profile(d.get("spirits", []), d.get("tasting_log", []))["palate_summary"]
-            res, usage, err = await gemini_audit_bar(hass, key, pool, budget, palate)
+            res, usage, err = await gemini_audit_bar(hass, key, pool, budget, palate, lang=_resolve_lang(msg))
             await _record_usage(usage)
             connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
 
@@ -1037,6 +1050,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             vol.Optional("theme", default=""): str,
             vol.Optional("only_opened", default=False): bool,
             vol.Optional("bar_id", default="*"): vol.Any(str, None),
+            vol.Optional("language", default=""): str,
         })
         @websocket_api.async_response
         async def ws_flight(hass: HomeAssistant, connection, msg: dict) -> None:
@@ -1050,7 +1064,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 connection.send_result(msg["id"], {"error": "not_enough_bottles"})
                 return
             res, usage, err = await gemini_flight(
-                hass, key, pool, msg.get("theme", ""), bool(msg.get("only_opened"))
+                hass, key, pool, msg.get("theme", ""), bool(msg.get("only_opened")), lang=_resolve_lang(msg)
             )
             await _record_usage(usage)
             connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
@@ -1062,6 +1076,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             vol.Optional("query", default=""): str,
             vol.Optional("shop_price", default=0): vol.Any(int, float, str, None),
             vol.Optional("bar_id", default="*"): vol.Any(str, None),
+            vol.Optional("language", default=""): str,
         })
         @websocket_api.async_response
         async def ws_shop_check(hass: HomeAssistant, connection, msg: dict) -> None:
@@ -1079,6 +1094,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 query=msg.get("query", ""),
                 shop_price=max(0.0, _clean_float(msg.get("shop_price"), 0.0)),
                 mime_type=msg.get("mime_type", "image/jpeg"),
+                lang=_resolve_lang(msg),
             )
             await _record_usage(usage)
             connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
@@ -1088,6 +1104,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             vol.Optional("ean", default=""): str,
             vol.Optional("image_base64", default=""): str,
             vol.Optional("mime_type", default="image/jpeg"): str,
+            vol.Optional("language", default=""): str,
         })
         @websocket_api.async_response
         async def ws_lookup_barcode(hass: HomeAssistant, connection, msg: dict) -> None:
@@ -1107,7 +1124,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                         {"spirit": None, "ean": "", "error": err_ocr or "no_barcode", "usage": u_ocr},
                     )
                     return
-            res, usage, err = await lookup_barcode_spirit(hass, key, ean_val)
+            res, usage, err = await lookup_barcode_spirit(hass, key, ean_val, lang=_resolve_lang(msg))
             await _record_usage(usage)
             source = ""
             matched_label = ""
@@ -1130,6 +1147,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             vol.Required("type"): "spiritueux/enrich_incomplete",
             vol.Optional("bar_id", default="*"): vol.Any(str, None),
             vol.Optional("limit", default=5): int,
+            vol.Optional("language", default=""): str,
         })
         @websocket_api.async_response
         async def ws_enrich_incomplete(hass: HomeAssistant, connection, msg: dict) -> None:
@@ -1148,8 +1166,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             batch = incomplete[:limit]
             enriched_cnt = 0
             err_cnt = 0
+            lang = _resolve_lang(msg)
             for target in batch:
-                enriched, usage, _err = await gemini_enrich_spirit(hass, key, target)
+                enriched, usage, _err = await gemini_enrich_spirit(hass, key, target, lang=lang)
                 _bump_ai_usage(d, usage)
                 if enriched:
                     for field in (
@@ -1190,6 +1209,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             vol.Required("image_base64"): str,
             vol.Optional("mime_type", default="image/jpeg"): str,
             vol.Optional("bar_id", default="main"): str,
+            vol.Optional("language", default=""): str,
         })
         @websocket_api.async_response
         async def ws_inventory_scan_photo(hass: HomeAssistant, connection, msg: dict) -> None:
@@ -1206,7 +1226,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 if (s.get("bar_id") or "main") == bar["id"]
             ]
             res, usage, err = await gemini_audit_inventory_photo(
-                hass, key, msg["image_base64"], existing, msg.get("mime_type", "image/jpeg")
+                hass, key, msg["image_base64"], existing, msg.get("mime_type", "image/jpeg"), lang=_resolve_lang(msg)
             )
             await _record_usage(usage)
             connection.send_result(

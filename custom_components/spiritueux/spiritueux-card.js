@@ -1,31 +1,41 @@
 /**
- * Spiritueux Card v1.6.1
- * Gestion de collection de spiritueux pour Home Assistant
+ * Spiritueux Card v1.7.0
+ * Spirits collection manager for Home Assistant (FR / EN)
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.6.1";
+const CARD_VERSION = "1.7.0";
 
 const CATEGORIES = {
-  whisky:   { label: "Whisky",                emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
-  rum:      { label: "Rhum",                  emoji: "🏴‍☠️", shape: "rum",      color: "#9e4f1e", open_months: 24, low_fill_months: 6 },
-  gin:      { label: "Gin",                   emoji: "🌿", shape: "gin",      color: "#5ea8a7", open_months: 24, low_fill_months: 8 },
-  vodka:    { label: "Vodka",                 emoji: "❄️", shape: "tall",     color: "#8cb8d6", open_months: 36, low_fill_months: 12 },
-  cognac:   { label: "Cognac & Armagnac",     emoji: "🪵", shape: "decanter", color: "#a84a18", open_months: 24, low_fill_months: 6 },
-  tequila:  { label: "Tequila & Mezcal",      emoji: "🌵", shape: "tequila",  color: "#c4a35a", open_months: 24, low_fill_months: 6 },
-  liqueur:  { label: "Liqueur & Crème",       emoji: "🍯", shape: "liqueur",  color: "#b85c8a", open_months: 12, low_fill_months: 4 },
-  vermouth: { label: "Vermouth & Apéritif",   emoji: "🫒", shape: "wine",     color: "#9b2335", open_months: 3,  low_fill_months: 1 },
-  brandy:   { label: "Calvados & Eau-de-vie", emoji: "🍏", shape: "tall",     color: "#c4842b", open_months: 24, low_fill_months: 6 },
-  other:    { label: "Autre spiritueux",      emoji: "🍾", shape: "whisky",   color: "#8c7b6b", open_months: 18, low_fill_months: 6 },
+  whisky:   { label: "Whisky",                label_en: "Whisky",             emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
+  rum:      { label: "Rhum",                  label_en: "Rum",                emoji: "🏴‍☠️", shape: "rum",      color: "#9e4f1e", open_months: 24, low_fill_months: 6 },
+  gin:      { label: "Gin",                   label_en: "Gin",                emoji: "🌿", shape: "gin",      color: "#5ea8a7", open_months: 24, low_fill_months: 8 },
+  vodka:    { label: "Vodka",                 label_en: "Vodka",              emoji: "❄️", shape: "tall",     color: "#8cb8d6", open_months: 36, low_fill_months: 12 },
+  cognac:   { label: "Cognac & Armagnac",     label_en: "Cognac & Armagnac",  emoji: "🪵", shape: "decanter", color: "#a84a18", open_months: 24, low_fill_months: 6 },
+  tequila:  { label: "Tequila & Mezcal",      label_en: "Tequila & Mezcal",   emoji: "🌵", shape: "tequila",  color: "#c4a35a", open_months: 24, low_fill_months: 6 },
+  liqueur:  { label: "Liqueur & Crème",       label_en: "Liqueur & Cream",    emoji: "🍯", shape: "liqueur",  color: "#b85c8a", open_months: 12, low_fill_months: 4 },
+  vermouth: { label: "Vermouth & Apéritif",   label_en: "Vermouth & Aperitif",emoji: "🫒", shape: "wine",     color: "#9b2335", open_months: 3,  low_fill_months: 1 },
+  brandy:   { label: "Calvados & Eau-de-vie", label_en: "Brandy & Eau-de-vie",emoji: "🍏", shape: "tall",     color: "#c4842b", open_months: 24, low_fill_months: 6 },
+  other:    { label: "Autre spiritueux",      label_en: "Other Spirit",       emoji: "🍾", shape: "whisky",   color: "#8c7b6b", open_months: 18, low_fill_months: 6 },
 };
 
 const AROMA_AXES = ["Tourbé", "Boisé", "Fruité", "Épicé", "Floral", "Gourmand", "Marin", "Agrumes"];
+const AROMA_LABELS_EN = {
+  Tourbé: "Peaty",
+  Boisé: "Woody",
+  Fruité: "Fruity",
+  Épicé: "Spicy",
+  Floral: "Floral",
+  Gourmand: "Rich & Sweet",
+  Marin: "Maritime",
+  Agrumes: "Citrus",
+};
 const FILL_LEVELS = [
-  { v: 100, label: "100%" },
-  { v: 75,  label: "75%" },
-  { v: 50,  label: "50%" },
-  { v: 25,  label: "25%" },
-  { v: 10,  label: "Fond" },
+  { v: 100, label: "100%", label_en: "100%" },
+  { v: 75,  label: "75%",  label_en: "75%" },
+  { v: 50,  label: "50%",  label_en: "50%" },
+  { v: 25,  label: "25%",  label_en: "25%" },
+  { v: 10,  label: "Fond", label_en: "Heel" },
 ];
 const SHELF_STYLES = {
   oak:    "Chêne",
@@ -33,7 +43,19 @@ const SHELF_STYLES = {
   brass:  "Laiton",
   slate:  "Ardoise",
 };
+const SHELF_STYLES_EN = {
+  oak:    "Oak",
+  walnut: "Walnut",
+  brass:  "Brass",
+  slate:  "Slate",
+};
 const SERVE_MODES = ["Pur", "2 gouttes d'eau", "Sur glace", "Cocktail"];
+const SERVE_MODES_EN = {
+  "Pur": "Neat",
+  "2 gouttes d'eau": "2 drops of water",
+  "Sur glace": "On the rocks",
+  "Cocktail": "Cocktail",
+};
 const BARMAN_MOODS = [
   "Digestif",
   "Apéritif",
@@ -45,26 +67,842 @@ const BARMAN_MOODS = [
   "Avec fromage",
   "Avec cigare",
 ];
+const BARMAN_MOODS_EN = {
+  "Digestif": "After-dinner sipper",
+  "Apéritif": "Aperitif",
+  "Au coin du feu": "By the fireside",
+  "Tourbé & intense": "Peaty & bold",
+  "Doux & gourmand": "Smooth & sweet",
+  "Frais & fruité": "Fresh & fruity",
+  "Avec chocolat noir": "With dark chocolate",
+  "Avec fromage": "With cheese",
+  "Avec cigare": "With a cigar",
+};
 const PANTRY_ITEMS = [
-  ["citron_jaune", "Citron jaune"],
-  ["citron_vert", "Citron vert"],
-  ["orange", "Orange / zeste"],
-  ["sucre_sirop", "Sirop de sucre"],
-  ["miel", "Miel"],
-  ["angostura", "Angostura Bitters"],
-  ["orange_bitters", "Orange Bitters"],
-  ["vermouth_rouge", "Vermouth rouge"],
-  ["vermouth_sec", "Vermouth sec"],
-  ["campari", "Campari / Aperol"],
-  ["tonic", "Tonic"],
-  ["ginger_beer", "Ginger Beer"],
-  ["eau_gazeuse", "Eau gazeuse"],
-  ["cola", "Cola"],
-  ["menthe", "Menthe fraîche"],
-  ["blanc_oeuf", "Blanc d'œuf"],
-  ["cafe", "Espresso / Café"],
-  ["grenadine", "Grenadine / Orgeat"],
+  ["citron_jaune", "Citron jaune", "Lemon"],
+  ["citron_vert", "Citron vert", "Lime"],
+  ["orange", "Orange / zeste", "Orange / peel"],
+  ["sucre_sirop", "Sirop de sucre", "Simple syrup"],
+  ["miel", "Miel", "Honey"],
+  ["angostura", "Angostura Bitters", "Angostura Bitters"],
+  ["orange_bitters", "Orange Bitters", "Orange Bitters"],
+  ["vermouth_rouge", "Vermouth rouge", "Sweet Vermouth"],
+  ["vermouth_sec", "Vermouth sec", "Dry Vermouth"],
+  ["campari", "Campari / Aperol", "Campari / Aperol"],
+  ["tonic", "Tonic", "Tonic water"],
+  ["ginger_beer", "Ginger Beer", "Ginger Beer"],
+  ["eau_gazeuse", "Eau gazeuse", "Club Soda"],
+  ["cola", "Cola", "Cola"],
+  ["menthe", "Menthe fraîche", "Fresh mint"],
+  ["blanc_oeuf", "Blanc d'œuf", "Egg white"],
+  ["cafe", "Espresso / Café", "Espresso / Coffee"],
+  ["grenadine", "Grenadine / Orgeat", "Grenadine / Orgeat"],
 ];
+
+const I18N = {
+  fr: {
+    shelf_default: "Étagère",
+    btl_short: "bout.",
+    bottles_lbl: "Bouteilles",
+    opened_lbl: "Ouvertes",
+    to_finish_lbl: "À finir",
+    value_lbl: "Valeur",
+    full_value_title: "Valeur pleine : {v} €",
+    show_all_title: "Afficher toutes les bouteilles",
+    filter_opened_title: "Filtrer les bouteilles ouvertes",
+    finish_count_title: "{u} urgente(s) · {s} bientôt",
+    guest_menu_title: "Mode Carte Invités",
+    bar_settings_title: "Paramètres du bar",
+    add_btn: "Ajouter",
+    inventory_btn: "Inventaire",
+    barman_btn: "Barman IA",
+    journal_btn: "Journal",
+    view_shelves: "Étagères",
+    view_list: "Liste",
+    filter_all: "Toutes",
+    filter_opened: "Ouvertes",
+    filter_sealed: "Fermées",
+    filter_finish: "À finir",
+    add_on_shelf_title: "Ajouter sur {name}",
+    no_filter_match: "Aucune bouteille ne correspond au filtre actif.",
+    all_categories: "Toutes catégories",
+    search_placeholder: "🔍 Rechercher un whisky, rhum, fût, pays...",
+    sort_name: "Nom A→Z",
+    sort_value: "Valeur ↓",
+    sort_price: "Prix ↓",
+    sort_abv: "Degré ↓",
+    sort_fill: "Niveau ↑",
+    sort_open: "Ouverture ↑",
+    no_bottles_found: "Aucune bouteille trouvée.",
+    sealed_badge: "🔒 Fermée",
+    guest_title: "📖 Carte du Bar — {name}",
+    guest_refs: "références",
+    guest_exit: "Quitter mode invités",
+    guest_search: "🔍 Chercher un whisky, rhum, arôme...",
+    guest_all: "Tout ({n})",
+    guest_none: "Aucune bouteille ne correspond à cette recherche.",
+    guest_open_badge: "🔓 Ouverte",
+    guest_req_badge: "🔒 Sur demande",
+    guest_house_cocktails: "🍸 Cocktails de la maison ({n})",
+    guest_garnish: "Décor : {g}",
+    moved_toast: "📦 {name} déplacée vers {shelf}",
+    moved_short_toast: "📦 Déplacée vers {shelf}",
+    err_prefix: "Erreur : {msg}",
+    copied_default: "Copié dans le presse-papiers 📋",
+    copy_failed: "Copie impossible sur ce navigateur.",
+    edit_spirit_title: "✏️ Modifier le spiritueux",
+    add_spirit_title: "🥃 Ajouter un spiritueux",
+    tab_photo: "📷 Photo IA",
+    tab_barcode: "🏷️ Code-barres",
+    tab_search: "🔍 Recherche IA",
+    tab_form: "✍️ Formulaire",
+    pmode_single: "🍾 1 bouteille",
+    pmode_shelf: "🥃 Étagère complète",
+    photo_help_shelf: "Prenez en photo ou choisissez une photo d'étagère (idéalement 5 à 12 bouteilles) : Gemini détecte toutes les bouteilles et vous affiche une liste éditable avant l'import.",
+    photo_help_single: "Prenez en photo ou sélectionnez l'étiquette d'une bouteille : Gemini identifie automatiquement le spiritueux, son degré, son prix, ses arômes et ses conseils de service.",
+    target_bar: "Bar cible",
+    target_shelf: "Étagère cible",
+    photo_label: "Photo de la bouteille / étagère",
+    upload_title: "Appuyer pour prendre une photo ou choisir un fichier",
+    upload_sub: "Appareil photo · Galerie · JPG / PNG",
+    barcode_help: "Saisissez le code EAN (8 à 14 chiffres) ou photographiez-le : recherche vérifiée (Open Food Facts, UPCitemdb &amp; Web — sans invention).",
+    barcode_code_lbl: "Code EAN / UPC",
+    search_btn: "Chercher",
+    barcode_photo_lbl: "Ou photo du code-barres",
+    barcode_upload_title: "Appuyer pour photographier le code-barres",
+    barcode_upload_sub: "Détection navigateur + lecture IA des chiffres (iOS / Android)",
+    search_query_lbl: "Nom du spiritueux à rechercher",
+    search_query_ph: "ex. Lagavulin 16, Diplomatico Reserva, Monkey 47...",
+    f_name: "Nom complet *",
+    f_name_ph: "ex. Lagavulin 16 ans",
+    f_category: "Catégorie",
+    f_substyle: "Style précis",
+    f_substyle_ph: "Single Malt Islay, Rhum Vieux...",
+    f_brand: "Marque / Maison",
+    f_distillery: "Distillerie / Producteur",
+    f_country: "Pays",
+    f_region: "Région",
+    f_age: "Âge / Compte d'âge",
+    f_age_ph: "16 ans, XO, VSOP...",
+    f_abv: "Degré (% ABV)",
+    f_volume: "Contenance",
+    f_cask: "Fût / Vieillissement",
+    f_cask_ph: "Ex-Bourbon & Sherry",
+    f_price: "Prix d'achat (€)",
+    f_estval: "Valeur estimée (€)",
+    f_bar: "Bar",
+    f_shelf: "Étagère",
+    f_qty: "Quantité",
+    f_status: "Statut d'ouverture",
+    f_opened_opt: "🔓 Ouverte",
+    f_fill: "Niveau restant (%)",
+    f_odate: "Date d'ouverture",
+    f_shelfmonths: "Tenue ouverte conseillée (mois)",
+    f_shape: "Forme de bouteille",
+    f_color: "Couleur liquide",
+    f_tasting: "Notes de dégustation",
+    f_aromas: "Profil aromatique (Axe:NN|...)",
+    f_aromas_ph: "Tourbé:40|Boisé:25|Marin:20|Épicé:15",
+    f_serving: "Conseil de service",
+    f_serving_ph: "Pur dans un verre tulipe...",
+    f_when: "Quand la boire",
+    f_when_ph: "Digestif, apéritif...",
+    f_pairings: "Accords",
+    f_pairings_ph: "Chocolat noir 70%, Roquefort...",
+    f_cocktails: "Idées cocktails",
+    f_notes: "Notes personnelles",
+    ib_summary: "🏷️ Embouteilleur indépendant (IB) &amp; Code-barres",
+    f_bottler: "Embouteilleur",
+    f_bottler_ph: "Hunter Laing, Duncan Taylor...",
+    f_casknum: "N° de fût (Cask)",
+    f_casknum_ph: "ex. 2364",
+    f_botyear: "Année d'embouteillage",
+    f_botyear_ph: "ex. 2024",
+    f_outturn: "Tirage (Outturn)",
+    f_outturn_ph: "ex. 250 bouteilles",
+    f_ean: "Code-barres EAN",
+    f_caskstr: "Brut de fût (Cask Strength)",
+    f_natcol: "Non filtré / Couleur naturelle",
+    cancel: "Annuler",
+    save: "Enregistrer",
+    add_to_bar: "Ajouter au bar",
+    conf_high: "🟢 Haute",
+    conf_medium: "🟠 À vérifier",
+    conf_low: "🔴 Incertaine",
+    empty_box_badge: "📦 Boîte vide ?",
+    detected_selected: "<b>{total}</b> détectée(s) · <b>{checked}</b> sélectionnée(s)",
+    check_all: "Tout cocher",
+    hide_uncertain: "Masquer incertaines / boîtes",
+    bottle_name_ph: "Nom de la bouteille",
+    price_eur_ph: "Prix €",
+    add_n_bottles: "💾 Ajouter {n} bouteille{s}",
+    ean_invalid: "❌ Code EAN invalide (8 à 14 chiffres requis).",
+    ean_reading: "⏳ Lecture du code-barres et recherche vérifiée...",
+    ean_searching: "⏳ Recherche vérifiée EAN {code}...",
+    ean_none: "❌ Aucun code-barres lisible sur cette photo — saisissez les chiffres ou utilisez 📷 Photo IA.",
+    ean_not_found_html: "ℹ️ Code-barres <b>{code}</b> introuvable dans les bases produits (fréquent pour les distilleries artisanales ou embouteilleurs indépendants).",
+    ean_fallback_photo: "📷 Identifier par photo de l'étiquette",
+    ean_unknown: "❌ Code-barres non reconnu ({err}).",
+    ean_found: "✅ Identifié{src} : {name}",
+    ean_found_toast: "✅ Trouvé{src} : {name}",
+    ean_err: "❌ Erreur lors de la recherche code-barres.",
+    ean_ai_ocr: "⏳ Lecture des chiffres du code-barres par IA...",
+    ean_img_err: "❌ Impossible de lire le code-barres sur l'image.",
+    shelf_analyzing: "⏳ Analyse Gemini de l'étagère en cours (~10–25 s)...",
+    analysis_failed: "❌ Analyse impossible ({err}).",
+    shelf_none: "❌ Aucune bouteille détectée sur cette photo.",
+    shelf_ready: "✅ Vérifiez, corrigez ou décochez les éléments ci-dessous avant d'ajouter.",
+    single_analyzing: "⏳ Analyse Gemini de l'étiquette en cours...",
+    single_ready: "✅ Bouteille reconnue ! Vérifiez les champs ci-dessous.",
+    photo_err: "❌ Erreur lors de l'analyse photo.",
+    select_one_named: "Sélectionnez au moins une bouteille nommée.",
+    batch_added: "✅ {n} bouteille{s} ajoutée{s} au bar 🥃",
+    ai_searching: "⏳ Recherche Gemini...",
+    ai_unavailable: "❌ IA indisponible ({err}).",
+    ai_no_results: "Aucun résultat trouvé.",
+    choose_btn: "Choisir",
+    network_err: "❌ Erreur réseau.",
+    name_required: "Le nom est obligatoire.",
+    spirit_updated: "Spiritueux mis à jour ✓",
+    spirit_added: "Ajouté au bar 🥃",
+    val_remaining: "Valeur restante : {rem} (pleine : {full})",
+    val_full: "Valeur : {full}",
+    buy_price: "Achat : {p}",
+    cask_strength_badge: "🔥 Brut de fût",
+    non_chill_badge: "Non filtré",
+    det_service: "🥃 Service",
+    det_when: "⏰ Quand la boire",
+    det_pairings: "🍫 Accords",
+    det_cocktails: "🍸 Cocktails",
+    det_tasting: "📝 Dégustation",
+    det_notes: "📌 Notes perso",
+    det_opened_hdr: "🔓 Bouteille ouverte",
+    det_sealed_hdr: "🔒 Bouteille fermée",
+    det_fill_lbl: "Niveau restant ({fill}%)",
+    det_mark_sealed: "🔒 Marquer fermée",
+    det_open_now: "🔓 Ouvrir cette bouteille (100% · aujourd'hui)",
+    det_move_lbl: "📍 Emplacement (déplacer vers)",
+    det_aroma_profile: "Profil aromatique",
+    close: "Fermer",
+    det_taste_btn: "🥃 Déguster / Noter",
+    det_enrich_btn: "✨ Enrichir IA",
+    det_edit_btn: "✏️ Modifier",
+    det_dup_btn: "📋 Dupliquer",
+    det_release_btn: "🤝 Vendre / Offrir",
+    opened_toast: "Bouteille marquée ouverte 🔓",
+    removed_toast: "Bouteille retirée.",
+    enriched_toast: "Fiche & estimation enrichies ✨",
+    taste_title: "🥃 Dégustation — {name}",
+    my_rating: "Ma note",
+    serve_mode: "Mode de service",
+    date_lbl: "Date",
+    fill_after: "Niveau après dégustation",
+    unchanged_opened: "Inchangé ({fill}%)",
+    unchanged_sealed: "Inchangé (ouvrira à 100%)",
+    finish_bottle_opt: "🏁 Bouteille terminée (retirer du bar)",
+    taste_comment: "Commentaire de dégustation",
+    taste_comment_ph: "Arômes perçus, avec ou sans eau, accord...",
+    rate_later: "⏳ Noter plus tard",
+    validate_btn: "🥃 Valider",
+    taste_later_toast: "À noter plus tard dans le journal ⏳",
+    taste_saved_toast: "Dégustation enregistrée 🥃",
+    service_lbl: "Service",
+    comment_lbl: "Commentaire",
+    back_journal: "← Journal",
+    taste_updated_toast: "Dégustation mise à jour ✓",
+    release_title: "🤝 Vendre / Offrir — {name}",
+    reason_lbl: "Motif",
+    gift_opt: "🎁 Offrir (cadeau)",
+    sell_opt: "💰 Vendre",
+    recipient_lbl: "Destinataire / Acheteur",
+    recipient_ph: "Prénom...",
+    sale_price_lbl: "Prix de vente (€)",
+    release_validate: "Valider la sortie",
+    sale_saved_toast: "Vente enregistrée 💰",
+    gift_saved_toast: "Cadeau enregistré 🎁",
+    barman_title: "🍸 Barman IA & Conseils",
+    all_bars: "🏛️ Tous les bars",
+    this_bar_fallback: "Ce bar",
+    bm_tab_rec: "🥃 Que boire ?",
+    bm_tab_cocktails: "🍹 Cocktails",
+    bm_tab_finish: "⏰ À finir ({n})",
+    bm_tab_shop: "🛒 Caviste",
+    bm_tab_audit: "🎯 Audit",
+    pour_picker_title: "🎲 Pour Picker",
+    pour_urgent: "À finir / À surveiller",
+    pick_for_me: "Choisis pour moi",
+    bm_notes_ph: "Précision libre (ex. envie de rhum épicé, dessert aux pommes...)",
+    bm_opened_only: "Privilégier uniquement les bouteilles déjà ouvertes",
+    bm_ask_btn: "✨ Demander au Barman",
+    bm_flight_btn: "🥃 Flight (3 verres)",
+    pantry_summary: "🍋 Mon garde-manger ({n} sélectionné(s))",
+    ck_pref_ph: "Style souhaité (ex. frais et citronné, Old Fashioned, tiki...)",
+    ck_opened_only: "Utiliser uniquement des bouteilles déjà ouvertes",
+    ck_go_btn: "🍹 Proposer des cocktails",
+    grp_urgent: "🔴 À finir rapidement",
+    grp_soon: "🟠 À surveiller",
+    grp_ok: "🟢 Ouvertes — bonne tenue",
+    grp_sealed: "🔒 Fermées",
+    no_bottles_scope: "Aucune bouteille dans ce périmètre.",
+    shop_card_title: "🛒 Mode Caviste — vérifier avant d'acheter",
+    shop_q_ph: "Nom de la bouteille (ou photo ci-dessous)",
+    shop_price_ph: "Prix en rayon (€)",
+    shop_upload_compact: "Appuyer pour photo / fichier",
+    verify_btn: "🔍 Vérifier",
+    wishlist_title: "⭐ Ma Wishlist ({n})",
+    wl_ph: "Ajouter une bouteille à surveiller...",
+    wl_target: "Cible : {p}",
+    wl_add_bar: "+ Bar",
+    wl_empty: "Aucun souhait enregistré.",
+    audit_budget_lbl: "Budget indicatif par nouvelle bouteille (€)",
+    audit_go_btn: "🎯 Analyser ma collection",
+    ck_ready_title: "Tous les ingrédients sont dans votre bar et garde-manger",
+    ck_ready_badge: "✅ Prêt à faire",
+    ck_missing_badge: "🛒 Manque {n}",
+    ck_copy_missing: "📋 Copier manquants",
+    ck_fav_on: "★ Favori",
+    ck_fav_off: "☆ Favori",
+    ck_you_miss: "⚠️ Il vous manque :",
+    ck_bar_lbl: "🥃 Bar :",
+    ck_extra_lbl: "🍋 Compléments :",
+    ck_garnish_lbl: "✨ Décor :",
+    fav_cocktails_title: "⭐ Mes recettes favorites ({n})",
+    fav_cocktails_empty: "Aucune recette favorite — enregistrez-en depuis les propositions ci-dessus.",
+    no_bottle_filter: "Aucune bouteille dans ce filtre.",
+    open_arrow: "Ouvrir →",
+    no_bottle_avail: "Aucune bouteille disponible.",
+    bm_thinking: "⏳ Le Barman IA sélectionne les meilleures bouteilles...",
+    bm_local_fallback: "ℹ️ Recommandation locale (IA : {err}) — priorité aux bouteilles ouvertes / à finir.",
+    no_rec_found: "Aucune proposition trouvée.",
+    flight_min_2: "Il faut au moins 2 bouteilles pour un flight.",
+    flight_creating: "⏳ Création du flight comparatif (3 verres)...",
+    flight_default_title: "Flight comparatif",
+    flight_glass: "Verre {n}",
+    flight_focus: "👃 À comparer : {txt}",
+    copied_missing_toast: "Ingrédients manquants copiés 📋",
+    fav_removed_toast: "Recette retirée des favoris.",
+    ck_creating: "⏳ Création de recettes sur mesure...",
+    ck_total_missing: "🛒 <b>{n}</b> ingrédient(s) manquant(s) au total",
+    ck_copy_all: "📋 Copier tous les manquants",
+    ck_export_txt: "📥 Exporter (.txt)",
+    ck_none_found: "Aucun cocktail trouvé.",
+    ck_next_buy: "🎯 Prochain achat utile (débloque le plus de cocktails)",
+    copy_btn: "📋 Copier",
+    ck_unlocks: "débloque {u}",
+    ck_copied_n: "{n} ingrédient(s) copié(s) 📋",
+    ck_txt_header: "Liste de courses cocktails (Spiritueux)\n\n",
+    ck_txt_filename: "courses-cocktails-",
+    ck_sugg_copied: "Suggestions copiées 📋",
+    fav_added_toast: "Cocktail ajouté aux favoris ⭐",
+    shop_need_input: "Saisissez un nom ou choisissez une photo.",
+    shop_checking: "⏳ Vérification prix &amp; doublons en cours...",
+    v_deal: "🟢 Bonne affaire",
+    v_fair: "🟠 Prix correct",
+    v_overpriced: "🔴 Trop cher",
+    v_unknown: "ℹ️ Prix à confirmer",
+    d_owned: "🔴 Déjà dans votre bar !",
+    d_similar: "🟠 Profil proche de vos bouteilles",
+    d_new: "🟢 Nouveau style pour le bar",
+    fair_price_badge: "Juste prix : {min}–{max} €",
+    similar_to: "Proche de :",
+    add_wishlist_btn: "⭐ + Wishlist",
+    wishlist_added_toast: "Ajoutée à la wishlist ⭐",
+    wishlist_moved_toast: "Transférée au bar 🥃",
+    audit_running: "⏳ Audit du bar en cours...",
+    audit_strengths: "✅ Points forts",
+    audit_gaps: "🔍 Styles à compléter",
+    journal_title: "📓 Journal, Infinity & Palais",
+    j_tab_tasting: "🥃 Notes ({n})",
+    j_tab_exits: "📦 Sorties ({n})",
+    j_tab_infinity: "♾️ Infinity ({n})",
+    j_tab_stats: "📊 Palais",
+    j_tastings_cnt: "Dégustations",
+    j_finished_cnt: "Terminées",
+    j_avg_rating: "Note moy.",
+    j_all_tastings: "Toutes ({n})",
+    j_pending: "⏳ À noter ({n})",
+    j_pending_short: "⏳ À noter",
+    j_finished_badge: "🏁 Terminée",
+    j_no_tastings: "Aucune dégustation enregistrée.",
+    j_sold: "Vendues",
+    j_gifted: "Offertes",
+    j_cash: "Encaissé",
+    j_sale: "💰 Vente",
+    j_gift: "🎁 Cadeau",
+    j_no_exits: "Aucune sortie enregistrée.",
+    inf_new: "♾️ Nouvelle Infinity Bottle (carafe perpétuelle)",
+    inf_ph: "ex. Mon Blend Tourbé",
+    inf_cap_title: "Contenance (ml)",
+    inf_avg_abv: "{v}% ABV moy.",
+    inf_pick_src: "-- Choisir une bouteille du bar --",
+    inf_ml_title: "ml versés",
+    inf_finish_lbl: "Terminer",
+    inf_pour_btn: "+ Verser",
+    inf_empty: "Aucune Infinity Bottle pour le moment — créez-en une pour recycler vos fonds de bouteilles !",
+    inf_select_src: "Sélectionnez une bouteille source.",
+    inf_poured_toast: "Versé dans l'Infinity Bottle ♾️",
+    stat_avg_abv: "Degré moy.",
+    stat_avg_val: "Valeur moy.",
+    palate_title: "👅 Mon Profil de Palais ({sub})",
+    palate_sub_rated: "d'après {n} notes ≥ 4★",
+    palate_sub_opened: "d'après bouteilles ouvertes",
+    stat_by_cat: "🥃 Répartition par catégorie",
+    stat_no_data: "Aucune donnée.",
+    stat_origins: "🌍 Origines &amp; Régions",
+    stat_regions: "Régions",
+    inv_title: "📸 Inventaire visuel du bar",
+    inv_sub_title: "Contrôle multi-photos",
+    inv_last_badge: "Dernier inventaire : {d}",
+    inv_never: "jamais effectué",
+    inv_desc: "Sélectionnez <b>1 à 6 photos</b> de votre bar (ex. 1–2 photos par étagère). Gemini compare avec vos <b id=\"inv-bar-count\">{n}</b> bouteilles enregistrées pour repérer ouvertures, baisses de niveau, nouvelles bouteilles et absentes.",
+    inv_bar_lbl: "Bar contrôlé",
+    inv_photos_lbl: "Photos du bar (jusqu'à 6 images)",
+    inv_upload_title: "Appuyer pour choisir 1 à 6 photos du bar",
+    inv_upload_sub: "Appareil photo ou galerie · sélection multiple",
+    inv_apply_btn: "💾 Appliquer l'inventaire",
+    inv_levels_kpi: "📉 Niveau(x)",
+    inv_new_kpi: "🆕 Nouvelle(s)",
+    inv_miss_kpi: "❓ Non repérée(s)",
+    inv_unchanged_kpi: "✅ Inchangée(s)",
+    inv_ok_banner: "✅ Aucun écart détecté — votre inventaire est parfaitement à jour !",
+    inv_changes_hdr: "📉 Ouvertures &amp; niveaux modifiés ({n})",
+    inv_before: "Avant :",
+    inv_new_hdr: "🆕 Nouvelles bouteilles détectées ({n})",
+    inv_miss_hdr: "❓ Non repérées sur les photos ({n})",
+    inv_miss_hint: "Peuvent simplement être cachées au 2e rang — cochez uniquement les bouteilles terminées.",
+    inv_mark_done: "Marquer terminée",
+    inv_apply_n: "💾 Appliquer ({n} changement{s})",
+    inv_apply_none: "✅ Valider l'inventaire (aucun changement)",
+    inv_photo_step: "⏳ Analyse photo {i} / {n} en cours...",
+    inv_photo_ok: "✅ Photo {i} : {m} reconnue(s){nw}",
+    inv_photo_new: " + {n} nouv.",
+    inv_photo_err: "⚠️ Photo {i} : erreur",
+    inv_none_ok: "❌ Aucune photo n'a pu être analysée.",
+    inv_merging: "🔄 Fusion des observations avec votre bar...",
+    inv_done_status: "✅ Analyse terminée ({m} / {t} bouteilles identifiées sur {p} photo(s)).",
+    inv_applied_toast: "✅ Inventaire mis à jour ({u} modifiée(s), {n} ajoutée(s), {f} terminée(s))",
+    set_title: "⚙️ Gérer le bar",
+    set_shelves_of: "Étagères de « {name} »",
+    set_cap: "cap. {n}",
+    set_up: "Monter",
+    set_down: "Descendre",
+    set_del: "Supprimer",
+    set_new_shelf_ph: "Nouvelle étagère...",
+    set_bars_hdr: "Espaces Bar ({n})",
+    set_new_bar_ph: "Nouveau bar (ex. Cave à cigares, Salon)...",
+    set_ai_today: "IA aujourd'hui : {c} appel(s) · {t} tokens",
+    set_last_inv: "Dernier inventaire photo :",
+    set_never: "jamais",
+    set_enrich_all: "✨ Enrichir IA ({n})",
+    set_csv: "📥 Export CSV",
+    set_enriching: "⏳ Enrichissement : {d} / {t} complétée(s)...",
+    set_enriched_done: "✅ {n} fiche(s) enrichie(s).",
+    set_enriched_toast: "✨ {n} fiche(s) enrichie(s)",
+    csv_headers: ["Nom", "Catégorie", "Style", "Pays", "Âge", "ABV", "Statut", "Niveau%", "Ouverture", "Prix", "Valeur"],
+    unknown_src: "Inconnu",
+  },
+  en: {
+    shelf_default: "Shelf",
+    btl_short: "btl.",
+    bottles_lbl: "Bottles",
+    opened_lbl: "Opened",
+    to_finish_lbl: "To finish",
+    value_lbl: "Value",
+    full_value_title: "Full value: {v} €",
+    show_all_title: "Show all bottles",
+    filter_opened_title: "Filter opened bottles",
+    finish_count_title: "{u} urgent · {s} soon",
+    guest_menu_title: "Guest Menu mode",
+    bar_settings_title: "Bar settings",
+    add_btn: "Add",
+    inventory_btn: "Inventory",
+    barman_btn: "AI Bartender",
+    journal_btn: "Journal",
+    view_shelves: "Shelves",
+    view_list: "List",
+    filter_all: "All",
+    filter_opened: "Opened",
+    filter_sealed: "Sealed",
+    filter_finish: "To finish",
+    add_on_shelf_title: "Add to {name}",
+    no_filter_match: "No bottles match the active filter.",
+    all_categories: "All categories",
+    search_placeholder: "🔍 Search whisky, rum, cask, country...",
+    sort_name: "Name A→Z",
+    sort_value: "Value ↓",
+    sort_price: "Price ↓",
+    sort_abv: "ABV ↓",
+    sort_fill: "Fill ↑",
+    sort_open: "Opened ↑",
+    no_bottles_found: "No bottles found.",
+    sealed_badge: "🔒 Sealed",
+    guest_title: "📖 Bar Menu — {name}",
+    guest_refs: "bottles",
+    guest_exit: "Exit guest mode",
+    guest_search: "🔍 Search whisky, rum, flavor...",
+    guest_all: "All ({n})",
+    guest_none: "No bottles match this search.",
+    guest_open_badge: "🔓 Open",
+    guest_req_badge: "🔒 On request",
+    guest_house_cocktails: "🍸 House Cocktails ({n})",
+    guest_garnish: "Garnish: {g}",
+    moved_toast: "📦 {name} moved to {shelf}",
+    moved_short_toast: "📦 Moved to {shelf}",
+    err_prefix: "Error: {msg}",
+    copied_default: "Copied to clipboard 📋",
+    copy_failed: "Clipboard copy unavailable on this browser.",
+    edit_spirit_title: "✏️ Edit Spirit",
+    add_spirit_title: "🥃 Add Spirit",
+    tab_photo: "📷 Photo AI",
+    tab_barcode: "🏷️ Barcode",
+    tab_search: "🔍 Search AI",
+    tab_form: "✍️ Form",
+    pmode_single: "🍾 1 bottle",
+    pmode_shelf: "🥃 Full shelf",
+    photo_help_shelf: "Take or choose a shelf photo (ideally 5–12 bottles): Gemini detects every bottle and shows an editable list before import.",
+    photo_help_single: "Take or choose a bottle label photo: Gemini automatically identifies the spirit, ABV, price, flavors, and serving tips.",
+    target_bar: "Target bar",
+    target_shelf: "Target shelf",
+    photo_label: "Bottle / shelf photo",
+    upload_title: "Tap to take a photo or choose a file",
+    upload_sub: "Camera · Photo library · JPG / PNG",
+    barcode_help: "Enter the EAN/UPC barcode (8–14 digits) or snap a photo: verified lookup (Open Food Facts, UPCitemdb &amp; Web — zero guessing).",
+    barcode_code_lbl: "EAN / UPC Code",
+    search_btn: "Search",
+    barcode_photo_lbl: "Or barcode photo",
+    barcode_upload_title: "Tap to photograph the barcode",
+    barcode_upload_sub: "Browser detector + AI digit OCR (iOS / Android)",
+    search_query_lbl: "Spirit name to search",
+    search_query_ph: "e.g. Lagavulin 16, Diplomatico Reserva, Monkey 47...",
+    f_name: "Full name *",
+    f_name_ph: "e.g. Lagavulin 16 Years Old",
+    f_category: "Category",
+    f_substyle: "Substyle",
+    f_substyle_ph: "Islay Single Malt, Aged Rum...",
+    f_brand: "Brand / House",
+    f_distillery: "Distillery / Producer",
+    f_country: "Country",
+    f_region: "Region",
+    f_age: "Age statement",
+    f_age_ph: "16 Years, XO, VSOP...",
+    f_abv: "ABV (%)",
+    f_volume: "Volume",
+    f_cask: "Cask / Maturation",
+    f_cask_ph: "Ex-Bourbon & Sherry",
+    f_price: "Purchase price (€)",
+    f_estval: "Estimated value (€)",
+    f_bar: "Bar",
+    f_shelf: "Shelf",
+    f_qty: "Quantity",
+    f_status: "Status",
+    f_opened_opt: "🔓 Opened",
+    f_fill: "Remaining fill (%)",
+    f_odate: "Opened date",
+    f_shelfmonths: "Recommended opened shelf life (months)",
+    f_shape: "Bottle shape",
+    f_color: "Liquid color",
+    f_tasting: "Tasting notes",
+    f_aromas: "Flavor profile (Axis:NN|...)",
+    f_aromas_ph: "Tourbé:40|Boisé:25|Marin:20|Épicé:15",
+    f_serving: "Serving advice",
+    f_serving_ph: "Neat in a Glencairn glass...",
+    f_when: "When to drink",
+    f_when_ph: "After-dinner sipper, aperitif...",
+    f_pairings: "Pairings",
+    f_pairings_ph: "70% dark chocolate, aged cheese...",
+    f_cocktails: "Cocktail ideas",
+    f_notes: "Personal notes",
+    ib_summary: "🏷️ Independent Bottler (IB) &amp; Barcode",
+    f_bottler: "Independent bottler",
+    f_bottler_ph: "Hunter Laing, Duncan Taylor...",
+    f_casknum: "Cask number",
+    f_casknum_ph: "e.g. 2364",
+    f_botyear: "Bottling year",
+    f_botyear_ph: "e.g. 2024",
+    f_outturn: "Outturn",
+    f_outturn_ph: "e.g. 250 bottles",
+    f_ean: "EAN Barcode",
+    f_caskstr: "Cask Strength",
+    f_natcol: "Non-chill filtered / Natural color",
+    cancel: "Cancel",
+    save: "Save",
+    add_to_bar: "Add to bar",
+    conf_high: "🟢 High",
+    conf_medium: "🟠 Check",
+    conf_low: "🔴 Uncertain",
+    empty_box_badge: "📦 Empty box?",
+    detected_selected: "<b>{total}</b> detected · <b>{checked}</b> selected",
+    check_all: "Check all",
+    hide_uncertain: "Hide uncertain / boxes",
+    bottle_name_ph: "Bottle name",
+    price_eur_ph: "Price €",
+    add_n_bottles: "💾 Add {n} bottle{s}",
+    ean_invalid: "❌ Invalid EAN code (8–14 digits required).",
+    ean_reading: "⏳ Reading barcode and running verified lookup...",
+    ean_searching: "⏳ Verified lookup for EAN {code}...",
+    ean_none: "❌ No readable barcode on this photo — enter digits or use 📷 Photo AI.",
+    ean_not_found_html: "ℹ️ Barcode <b>{code}</b> not found in product databases (common for craft distilleries or independent bottlers).",
+    ean_fallback_photo: "📷 Identify via bottle label photo",
+    ean_unknown: "❌ Barcode not recognized ({err}).",
+    ean_found: "✅ Identified{src}: {name}",
+    ean_found_toast: "✅ Found{src}: {name}",
+    ean_err: "❌ Barcode lookup failed.",
+    ean_ai_ocr: "⏳ Reading barcode digits with AI...",
+    ean_img_err: "❌ Could not read barcode from image.",
+    shelf_analyzing: "⏳ Gemini shelf scan in progress (~10–25s)...",
+    analysis_failed: "❌ Analysis failed ({err}).",
+    shelf_none: "❌ No bottles detected in this photo.",
+    shelf_ready: "✅ Review, adjust, or uncheck items below before importing.",
+    single_analyzing: "⏳ Gemini label analysis in progress...",
+    single_ready: "✅ Bottle recognized! Review fields below.",
+    photo_err: "❌ Photo analysis error.",
+    select_one_named: "Select at least one named bottle.",
+    batch_added: "✅ {n} bottle{s} added to bar 🥃",
+    ai_searching: "⏳ Searching with Gemini...",
+    ai_unavailable: "❌ AI unavailable ({err}).",
+    ai_no_results: "No results found.",
+    choose_btn: "Select",
+    network_err: "❌ Network error.",
+    name_required: "Name is required.",
+    spirit_updated: "Spirit updated ✓",
+    spirit_added: "Added to bar 🥃",
+    val_remaining: "Remaining value: {rem} (full: {full})",
+    val_full: "Value: {full}",
+    buy_price: "Paid: {p}",
+    cask_strength_badge: "🔥 Cask Strength",
+    non_chill_badge: "Non-chill filtered",
+    det_service: "🥃 Serving",
+    det_when: "⏰ When to drink",
+    det_pairings: "🍫 Pairings",
+    det_cocktails: "🍸 Cocktails",
+    det_tasting: "📝 Tasting notes",
+    det_notes: "📌 Personal notes",
+    det_opened_hdr: "🔓 Opened bottle",
+    det_sealed_hdr: "🔒 Sealed bottle",
+    det_fill_lbl: "Remaining fill ({fill}%)",
+    det_mark_sealed: "🔒 Mark sealed",
+    det_open_now: "🔓 Open this bottle (100% · today)",
+    det_move_lbl: "📍 Location (move to)",
+    det_aroma_profile: "Flavor Profile",
+    close: "Close",
+    det_taste_btn: "🥃 Taste / Rate",
+    det_enrich_btn: "✨ Enrich AI",
+    det_edit_btn: "✏️ Edit",
+    det_dup_btn: "📋 Duplicate",
+    det_release_btn: "🤝 Sell / Gift",
+    opened_toast: "Bottle marked opened 🔓",
+    removed_toast: "Bottle removed.",
+    enriched_toast: "Details & valuation enriched ✨",
+    taste_title: "🥃 Tasting — {name}",
+    my_rating: "My rating",
+    serve_mode: "Serve mode",
+    date_lbl: "Date",
+    fill_after: "Remaining fill after pour",
+    unchanged_opened: "Unchanged ({fill}%)",
+    unchanged_sealed: "Unchanged (will open at 100%)",
+    finish_bottle_opt: "🏁 Bottle finished (remove from bar)",
+    taste_comment: "Tasting notes",
+    taste_comment_ph: "Aromas noticed, with water or ice, pairing...",
+    rate_later: "⏳ Rate later",
+    validate_btn: "🥃 Save tasting",
+    taste_later_toast: "Saved to rate later in journal ⏳",
+    taste_saved_toast: "Tasting logged 🥃",
+    service_lbl: "Serve",
+    comment_lbl: "Notes",
+    back_journal: "← Journal",
+    taste_updated_toast: "Tasting updated ✓",
+    release_title: "🤝 Sell / Gift — {name}",
+    reason_lbl: "Reason",
+    gift_opt: "🎁 Gift",
+    sell_opt: "💰 Sell",
+    recipient_lbl: "Recipient / Buyer",
+    recipient_ph: "Name...",
+    sale_price_lbl: "Sale price (€)",
+    release_validate: "Confirm removal",
+    sale_saved_toast: "Sale logged 💰",
+    gift_saved_toast: "Gift logged 🎁",
+    barman_title: "🍸 AI Bartender & Advice",
+    all_bars: "🏛️ All bars",
+    this_bar_fallback: "This bar",
+    bm_tab_rec: "🥃 What to drink?",
+    bm_tab_cocktails: "🍹 Cocktails",
+    bm_tab_finish: "⏰ To finish ({n})",
+    bm_tab_shop: "🛒 Bottle Shop",
+    bm_tab_audit: "🎯 Audit",
+    pour_picker_title: "🎲 Pour Picker",
+    pour_urgent: "To finish / Watch",
+    pick_for_me: "Pick for me",
+    bm_notes_ph: "Free request (e.g. spiced rum mood, apple dessert...)",
+    bm_opened_only: "Only pick from already opened bottles",
+    bm_ask_btn: "✨ Ask AI Bartender",
+    bm_flight_btn: "🥃 Tasting Flight (3)",
+    pantry_summary: "🍋 My Cocktail Pantry ({n} selected)",
+    ck_pref_ph: "Desired style (e.g. crisp citrus, Old Fashioned, tiki...)",
+    ck_opened_only: "Only use already opened bottles",
+    ck_go_btn: "🍹 Suggest cocktails",
+    grp_urgent: "🔴 Drink urgently",
+    grp_soon: "🟠 Watch soon",
+    grp_ok: "🟢 Opened — good condition",
+    grp_sealed: "🔒 Sealed",
+    no_bottles_scope: "No bottles in this bar scope.",
+    shop_card_title: "🛒 Bottle Shop Mode — check before buying",
+    shop_q_ph: "Bottle name (or snap label below)",
+    shop_price_ph: "Shelf price (€)",
+    shop_upload_compact: "Tap for photo / file",
+    verify_btn: "🔍 Check",
+    wishlist_title: "⭐ My Wishlist ({n})",
+    wl_ph: "Add a bottle to watch for...",
+    wl_target: "Target: {p}",
+    wl_add_bar: "+ Bar",
+    wl_empty: "No wishlist items yet.",
+    audit_budget_lbl: "Target budget per bottle (€)",
+    audit_go_btn: "🎯 Audit my collection",
+    ck_ready_title: "All ingredients are in your bar and pantry",
+    ck_ready_badge: "✅ Ready to make",
+    ck_missing_badge: "🛒 Missing {n}",
+    ck_copy_missing: "📋 Copy missing",
+    ck_fav_on: "★ Favorite",
+    ck_fav_off: "☆ Favorite",
+    ck_you_miss: "⚠️ You are missing:",
+    ck_bar_lbl: "🥃 Bar:",
+    ck_extra_lbl: "🍋 Mixers & extras:",
+    ck_garnish_lbl: "✨ Garnish:",
+    fav_cocktails_title: "⭐ Favorite Cocktails ({n})",
+    fav_cocktails_empty: "No favorite cocktails yet — save any recipe above.",
+    no_bottle_filter: "No bottles in this filter.",
+    open_arrow: "Open →",
+    no_bottle_avail: "No bottles available.",
+    bm_thinking: "⏳ AI Bartender is selecting the best pours...",
+    bm_local_fallback: "ℹ️ Local fallback (AI: {err}) — prioritizing opened / low-fill bottles.",
+    no_rec_found: "No suggestions found.",
+    flight_min_2: "At least 2 bottles are required for a flight.",
+    flight_creating: "⏳ Building a 3-glass tasting flight...",
+    flight_default_title: "Tasting Flight",
+    flight_glass: "Glass {n}",
+    flight_focus: "👃 Compare: {txt}",
+    copied_missing_toast: "Missing ingredients copied 📋",
+    fav_removed_toast: "Removed from favorites.",
+    ck_creating: "⏳ Crafting custom cocktail recipes...",
+    ck_total_missing: "🛒 <b>{n}</b> missing ingredient(s) total",
+    ck_copy_all: "📋 Copy all missing",
+    ck_export_txt: "📥 Export (.txt)",
+    ck_none_found: "No cocktails found.",
+    ck_next_buy: "🎯 Best next buy (unlocks the most cocktails)",
+    copy_btn: "📋 Copy",
+    ck_unlocks: "unlocks {u}",
+    ck_copied_n: "{n} ingredient(s) copied 📋",
+    ck_txt_header: "Cocktail Shopping List (Spiritueux)\n\n",
+    ck_txt_filename: "cocktail-shopping-list-",
+    ck_sugg_copied: "Suggestions copied 📋",
+    fav_added_toast: "Cocktail saved to favorites ⭐",
+    shop_need_input: "Enter a name or choose a label photo.",
+    shop_checking: "⏳ Checking price fairness &amp; duplicates...",
+    v_deal: "🟢 Great deal",
+    v_fair: "🟠 Fair price",
+    v_overpriced: "🔴 Overpriced",
+    v_unknown: "ℹ️ Price unverified",
+    d_owned: "🔴 Already in your bar!",
+    d_similar: "🟠 Similar to bottles you own",
+    d_new: "🟢 New style for your bar",
+    fair_price_badge: "Fair price: {min}–{max} €",
+    similar_to: "Similar to:",
+    add_wishlist_btn: "⭐ + Wishlist",
+    wishlist_added_toast: "Added to wishlist ⭐",
+    wishlist_moved_toast: "Moved to bar 🥃",
+    audit_running: "⏳ Auditing your collection...",
+    audit_strengths: "✅ Strengths",
+    audit_gaps: "🔍 Missing styles",
+    journal_title: "📓 Journal, Infinity & Palate",
+    j_tab_tasting: "🥃 Notes ({n})",
+    j_tab_exits: "📦 Exits ({n})",
+    j_tab_infinity: "♾️ Infinity ({n})",
+    j_tab_stats: "📊 Palate",
+    j_tastings_cnt: "Tastings",
+    j_finished_cnt: "Finished",
+    j_avg_rating: "Avg. rating",
+    j_all_tastings: "All ({n})",
+    j_pending: "⏳ Rate later ({n})",
+    j_pending_short: "⏳ Rate later",
+    j_finished_badge: "🏁 Finished",
+    j_no_tastings: "No tastings logged yet.",
+    j_sold: "Sold",
+    j_gifted: "Gifted",
+    j_cash: "Revenue",
+    j_sale: "💰 Sale",
+    j_gift: "🎁 Gift",
+    j_no_exits: "No exits logged yet.",
+    inf_new: "♾️ New Infinity Bottle (perpetual decanter)",
+    inf_ph: "e.g. My Peated Blend",
+    inf_cap_title: "Capacity (ml)",
+    inf_avg_abv: "{v}% avg. ABV",
+    inf_pick_src: "-- Choose a bottle from your bar --",
+    inf_ml_title: "ml poured",
+    inf_finish_lbl: "Finish bottle",
+    inf_pour_btn: "+ Pour",
+    inf_empty: "No Infinity Bottles yet — create one to blend bottle heels!",
+    inf_select_src: "Select a source bottle.",
+    inf_poured_toast: "Poured into Infinity Bottle ♾️",
+    stat_avg_abv: "Avg. ABV",
+    stat_avg_val: "Avg. value",
+    palate_title: "👅 My Palate Profile ({sub})",
+    palate_sub_rated: "from {n} ratings ≥ 4★",
+    palate_sub_opened: "from opened bottles",
+    stat_by_cat: "🥃 Breakdown by Category",
+    stat_no_data: "No data yet.",
+    stat_origins: "🌍 Origins &amp; Regions",
+    stat_regions: "Regions",
+    inv_title: "📸 Visual Bar Inventory",
+    inv_sub_title: "Multi-photo audit",
+    inv_last_badge: "Last inventory: {d}",
+    inv_never: "never completed",
+    inv_desc: "Select <b>1 to 6 photos</b> of your bar (e.g. 1–2 per shelf). Gemini compares against your <b id=\"inv-bar-count\">{n}</b> recorded bottles to spot openings, lower levels, new bottles, and missing ones.",
+    inv_bar_lbl: "Audited bar",
+    inv_photos_lbl: "Bar photos (up to 6 images)",
+    inv_upload_title: "Tap to choose 1 to 6 bar photos",
+    inv_upload_sub: "Camera or photo library · multiple selection",
+    inv_apply_btn: "💾 Apply inventory",
+    inv_levels_kpi: "📉 Fill change(s)",
+    inv_new_kpi: "🆕 New bottle(s)",
+    inv_miss_kpi: "❓ Not spotted",
+    inv_unchanged_kpi: "✅ Unchanged",
+    inv_ok_banner: "✅ No discrepancies detected — your bar inventory is up to date!",
+    inv_changes_hdr: "📉 Openings &amp; changed fill levels ({n})",
+    inv_before: "Before:",
+    inv_new_hdr: "🆕 New bottles detected ({n})",
+    inv_miss_hdr: "❓ Not spotted in photos ({n})",
+    inv_miss_hint: "They may simply be hidden in a back row — only check bottles that are actually finished.",
+    inv_mark_done: "Mark finished",
+    inv_apply_n: "💾 Apply ({n} change{s})",
+    inv_apply_none: "✅ Confirm inventory (no changes)",
+    inv_photo_step: "⏳ Analyzing photo {i} / {n}...",
+    inv_photo_ok: "✅ Photo {i}: {m} matched{nw}",
+    inv_photo_new: " + {n} new",
+    inv_photo_err: "⚠️ Photo {i}: error",
+    inv_none_ok: "❌ None of the photos could be analyzed.",
+    inv_merging: "🔄 Merging observations with your bar...",
+    inv_done_status: "✅ Audit complete ({m} / {t} bottles identified across {p} photo(s)).",
+    inv_applied_toast: "✅ Inventory updated ({u} updated, {n} added, {f} finished)",
+    set_title: "⚙️ Bar Settings",
+    set_shelves_of: "Shelves in \"{name}\"",
+    set_cap: "cap. {n}",
+    set_up: "Move up",
+    set_down: "Move down",
+    set_del: "Delete",
+    set_new_shelf_ph: "New shelf...",
+    set_bars_hdr: "Bar Spaces ({n})",
+    set_new_bar_ph: "New bar (e.g. Cigar Room, Lounge)...",
+    set_ai_today: "AI today: {c} call(s) · {t} tokens",
+    set_last_inv: "Last photo inventory:",
+    set_never: "never",
+    set_enrich_all: "✨ Enrich AI ({n})",
+    set_csv: "📥 Export CSV",
+    set_enriching: "⏳ Enriching: {d} / {t} completed...",
+    set_enriched_done: "✅ {n} bottle(s) enriched.",
+    set_enriched_toast: "✨ {n} bottle(s) enriched",
+    csv_headers: ["Name", "Category", "Style", "Country", "Age", "ABV", "Status", "Fill%", "Opened", "Price", "Value"],
+    unknown_src: "Unknown",
+  },
+};
 
 const DEFAULT_DATA = () => ({
   bars: [{ id: "main", name: "Mon Bar", shelves: [{ id: "sh_main", name: "Étagère principale", capacity: 12, style: "oak" }] }],
@@ -118,7 +956,8 @@ function parseDateIso(raw) {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-function computeConservation(spirit, refDate = null) {
+function computeConservation(spirit, refDate = null, lang = "fr") {
+  const isFr = String(lang || "fr").toLowerCase().startsWith("fr");
   const today = refDate || new Date();
   const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
   const cat = CATEGORIES[spirit?.category] || CATEGORIES.other;
@@ -130,14 +969,23 @@ function computeConservation(spirit, refDate = null) {
       const daysLeft = Math.round((bb.getTime() - todayUtc) / 86400000);
       const monthsLeft = Math.round((daysLeft / 30.4375) * 10) / 10;
       if (daysLeft <= 0) {
-        return { state: "urgent", months_open: 0, effective_months: 0, remaining_months: monthsLeft, reason: `Fermée — DLUO dépassée (${spirit.best_before})` };
+        return {
+          state: "urgent", months_open: 0, effective_months: 0, remaining_months: monthsLeft,
+          reason: isFr ? `Fermée — DLUO dépassée (${spirit.best_before})` : `Sealed — best before passed (${spirit.best_before})`,
+        };
       }
       if (daysLeft <= 60) {
-        return { state: "soon", months_open: 0, effective_months: 0, remaining_months: monthsLeft, reason: `Fermée — à boire avant ${spirit.best_before}` };
+        return {
+          state: "soon", months_open: 0, effective_months: 0, remaining_months: monthsLeft,
+          reason: isFr ? `Fermée — à boire avant ${spirit.best_before}` : `Sealed — drink before ${spirit.best_before}`,
+        };
       }
     }
     const base = parseInt(spirit?.open_shelf_months, 10) || cat.open_months;
-    return { state: "sealed", months_open: 0, effective_months: base, remaining_months: base, reason: "Fermée — conservation optimale" };
+    return {
+      state: "sealed", months_open: 0, effective_months: base, remaining_months: base,
+      reason: isFr ? "Fermée — conservation optimale" : "Sealed — optimal storage",
+    };
   }
 
   const base = Math.max(1, parseInt(spirit?.open_shelf_months, 10) || cat.open_months);
@@ -155,25 +1003,37 @@ function computeConservation(spirit, refDate = null) {
   const monthsLbl = monthsOpen >= 1 ? Math.round(monthsOpen) : monthsOpen;
 
   let state = "ok";
-  let reason = `Ouverte depuis ${monthsLbl} mois · niveau ${fill}% (bonne tenue)`;
+  let reason = isFr
+    ? `Ouverte depuis ${monthsLbl} mois · niveau ${fill}% (bonne tenue)`
+    : `Open ${monthsLbl} mo · ${fill}% full (good condition)`;
   if (remaining <= 0 || (fill <= 15 && monthsOpen >= 2)) {
     state = "urgent";
     reason = fill <= 15
-      ? `Ouverte depuis ${monthsLbl} mois · fond de bouteille (${fill}%) — oxydation rapide`
-      : `Ouverte depuis ${monthsLbl} mois (seuil conseillé : ${effective} mois)`;
+      ? (isFr ? `Ouverte depuis ${monthsLbl} mois · fond de bouteille (${fill}%) — oxydation rapide` : `Open ${monthsLbl} mo · heel (${fill}%) — rapid oxidation`)
+      : (isFr ? `Ouverte depuis ${monthsLbl} mois (seuil conseillé : ${effective} mois)` : `Open ${monthsLbl} mo (recommended max: ${effective} mo)`);
   } else if (remaining <= Math.max(1, 0.25 * effective) || fill <= 25) {
     state = "soon";
     reason = fill <= 25
-      ? `Niveau bas (${fill}%) · ouverte depuis ${monthsLbl} mois — à finir sous ${Math.max(0, Math.round(remaining))} mois`
-      : `Ouverte depuis ${monthsLbl} mois · reste ~${Math.max(1, Math.round(remaining))} mois conseillés`;
+      ? (isFr ? `Niveau bas (${fill}%) · ouverte depuis ${monthsLbl} mois — à finir sous ${Math.max(0, Math.round(remaining))} mois` : `Low fill (${fill}%) · open ${monthsLbl} mo — finish within ${Math.max(0, Math.round(remaining))} mo`)
+      : (isFr ? `Ouverte depuis ${monthsLbl} mois · reste ~${Math.max(1, Math.round(remaining))} mois conseillés` : `Open ${monthsLbl} mo · ~${Math.max(1, Math.round(remaining))} mo recommended left`);
   }
   return { state, months_open: monthsOpen, effective_months: effective, remaining_months: remaining, reason };
 }
 
 function parseAromaProfile(str) {
   if (!str || typeof str !== "string") return null;
-  const norm = (x) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const norm = (x) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
   const map = Object.fromEntries(AROMA_AXES.map((a) => [norm(a), a]));
+  Object.assign(map, {
+    peaty: "Tourbé", peat: "Tourbé", smoky: "Tourbé",
+    woody: "Boisé", oaky: "Boisé", oak: "Boisé",
+    fruity: "Fruité", fruit: "Fruité",
+    spicy: "Épicé", spice: "Épicé",
+    floral: "Floral",
+    sweet: "Gourmand", rich: "Gourmand", "rich & sweet": "Gourmand",
+    maritime: "Marin", briny: "Marin", coastal: "Marin",
+    citrus: "Agrumes",
+  });
   const out = {};
   for (const part of str.split(/[|,;]/)) {
     const m = part.match(/^\s*([^:%]+?)\s*[:\s]\s*(\d{1,3})\s*%?\s*$/);
@@ -902,13 +1762,64 @@ class SpiritueuxCard extends HTMLElement {
     };
   }
 
+  _lang() {
+    const raw =
+      this._config?.language ||
+      this._hass?.locale?.language ||
+      this._hass?.language ||
+      (typeof navigator !== "undefined" ? navigator.language : "") ||
+      "fr";
+    return String(raw).toLowerCase().startsWith("fr") ? "fr" : "en";
+  }
+
+  _t(key, vars = {}) {
+    const lang = this._lang();
+    let txt = I18N[lang]?.[key] ?? I18N.fr[key] ?? key;
+    for (const [k, v] of Object.entries(vars)) {
+      txt = txt.replaceAll(`{${k}}`, String(v ?? ""));
+    }
+    return txt;
+  }
+
+  _catLabel(catKey) {
+    const c = CATEGORIES[catKey] || CATEGORIES.other;
+    return this._lang() === "en" ? (c.label_en || c.label) : c.label;
+  }
+
+  _shelfStyleLabel(styleKey) {
+    if (this._lang() === "en") return SHELF_STYLES_EN[styleKey] || SHELF_STYLES[styleKey] || styleKey;
+    return SHELF_STYLES[styleKey] || styleKey;
+  }
+
+  _aromaLabel(axis) {
+    return this._lang() === "en" ? (AROMA_LABELS_EN[axis] || axis) : axis;
+  }
+
+  _fillLabel(v) {
+    const item = FILL_LEVELS.find((x) => x.v === v);
+    if (!item) return `${v}%`;
+    return this._lang() === "en" ? (item.label_en || item.label) : item.label;
+  }
+
+  _serveLabel(m) {
+    return this._lang() === "en" ? (SERVE_MODES_EN[m] || m) : m;
+  }
+
+  _moodLabel(m) {
+    return this._lang() === "en" ? (BARMAN_MOODS_EN[m] || m) : m;
+  }
+
+  _pantryLabel(row) {
+    return this._lang() === "en" ? (row[2] || row[1]) : row[1];
+  }
+
   async _callService(service, data) {
     try {
       await this._hass.callService(DOMAIN, service, data);
       await this._fetchData();
       return true;
     } catch (err) {
-      this._showToast("error", `Erreur : ${err?.message || err}`);
+      this._showToast("error", this._t("err_prefix", { msg: err?.message || err }));
       return false;
     }
   }
@@ -923,13 +1834,14 @@ class SpiritueuxCard extends HTMLElement {
     setTimeout(() => el.remove(), 3200);
   }
 
-  async _copyText(text, successMsg = "Copié dans le presse-papiers 📋") {
+  async _copyText(text, successMsg = null) {
+    const okMsg = successMsg || this._t("copied_default");
     const val = String(text || "").trim();
     if (!val) return;
     try {
       if (navigator?.clipboard?.writeText) {
         await navigator.clipboard.writeText(val);
-        this._showToast("success", successMsg);
+        this._showToast("success", okMsg);
         return;
       }
     } catch (e) {}
@@ -942,9 +1854,9 @@ class SpiritueuxCard extends HTMLElement {
       ta.select();
       document.execCommand("copy");
       document.body.removeChild(ta);
-      this._showToast("success", successMsg);
+      this._showToast("success", okMsg);
     } catch (err) {
-      this._showToast("error", "Copie impossible sur ce navigateur.");
+      this._showToast("error", this._t("copy_failed"));
     }
   }
 
@@ -958,7 +1870,7 @@ class SpiritueuxCard extends HTMLElement {
       const sh = (b.shelves || []).find((x) => x.id === spirit?.shelf_id);
       if (sh) return sh.name;
     }
-    return "Étagère";
+    return this._t("shelf_default");
   }
 
   _nextShelfPos(barId, shelfId) {
@@ -973,8 +1885,9 @@ class SpiritueuxCard extends HTMLElement {
     if (this._quickFilter === "opened") list = list.filter((s) => s.status === "opened");
     else if (this._quickFilter === "sealed") list = list.filter((s) => s.status !== "opened");
     else if (this._quickFilter === "urgent") {
+      const lang = this._lang();
       list = list.filter((s) => {
-        const st = computeConservation(s).state;
+        const st = computeConservation(s, null, lang).state;
         return st === "urgent" || st === "soon";
       });
     }
@@ -1000,9 +1913,9 @@ class SpiritueuxCard extends HTMLElement {
 
   _statusBadgeHTML(s, compact = false) {
     if (s.status !== "opened") {
-      return `<span class="sp-bstat sp-bstat--sealed">${compact ? "🔒" : "🔒 Fermée"}</span>`;
+      return `<span class="sp-bstat sp-bstat--sealed">${compact ? "🔒" : this._t("sealed_badge")}</span>`;
     }
-    const cons = computeConservation(s);
+    const cons = computeConservation(s, null, this._lang());
     const fill = parseInt(s.fill_level ?? 100, 10);
     const dot = cons.state === "urgent" ? "🔴" : cons.state === "soon" ? "🟠" : "🟢";
     const cls = cons.state === "urgent" ? "sp-bstat--urgent" : cons.state === "soon" ? "sp-bstat--soon" : "sp-bstat--ok";
@@ -1014,9 +1927,10 @@ class SpiritueuxCard extends HTMLElement {
     const data = this._data || DEFAULT_DATA();
     const spirits = data.spirits || [];
     const bar = data.bar || data.bars[0];
+    const lang = this._lang();
     const openedCount = spirits.filter((s) => s.status === "opened").length;
-    const urgentCount = spirits.filter((s) => computeConservation(s).state === "urgent").length;
-    const soonCount = spirits.filter((s) => computeConservation(s).state === "soon").length;
+    const urgentCount = spirits.filter((s) => computeConservation(s, null, lang).state === "urgent").length;
+    const soonCount = spirits.filter((s) => computeConservation(s, null, lang).state === "soon").length;
     const toFinishCount = urgentCount + soonCount;
     const totalVal = spirits.reduce((sum, s) => sum + remainingValue(s), 0);
     const fullVal = spirits.reduce((sum, s) => sum + (parseFloat(s.estimated_value || s.price || 0) || 0), 0);
@@ -1037,7 +1951,7 @@ class SpiritueuxCard extends HTMLElement {
           <div class="sp-shelf sp-shelf--${styleKey}" data-shelf-id="${esc(sh.id)}">
             <div class="sp-shelf-head">
               <b>${esc(sh.name)}</b>
-              <span>${onShelf.length} / ${sh.capacity || 12} bout.</span>
+              <span>${onShelf.length} / ${sh.capacity || 12} ${esc(this._t("btl_short"))}</span>
             </div>
             <div class="sp-cabinet">
               <div class="sp-shelf-grid">
@@ -1049,38 +1963,37 @@ class SpiritueuxCard extends HTMLElement {
                     </div>
                     <div class="sp-slot-apron">
                       <div class="sp-bname">${esc(s.name)}</div>
-                      <div class="sp-bmeta">${[s.age, s.abv ? `${s.abv}%` : ""].filter(Boolean).map(esc).join(" · ") || esc((CATEGORIES[s.category] || CATEGORIES.other).label)}</div>
+                      <div class="sp-bmeta">${[s.age, s.abv ? `${s.abv}%` : ""].filter(Boolean).map(esc).join(" · ") || esc(this._catLabel(s.category))}</div>
                     </div>
                   </div>`).join("")}
-                <div class="sp-add-ghost" data-add-shelf="${esc(sh.id)}" title="Ajouter sur ${esc(sh.name)}">
+                <div class="sp-add-ghost" data-add-shelf="${esc(sh.id)}" title="${esc(this._t("add_on_shelf_title", { name: sh.name }))}">
                   <div class="sp-slot-stage"><div class="sp-add-card">+</div></div>
-                  <div class="sp-slot-apron"><div class="sp-bmeta" style="margin-top:6px">Ajouter</div></div>
+                  <div class="sp-slot-apron"><div class="sp-bmeta" style="margin-top:6px">${esc(this._t("add_btn"))}</div></div>
                 </div>
               </div>
             </div>
           </div>`;
-      }).join("") || `<div class="sp-empty">Aucune bouteille ne correspond au filtre actif.</div>`}</div>`;
+      }).join("") || `<div class="sp-empty">${esc(this._t("no_filter_match"))}</div>`}</div>`;
     } else {
-      const catOpts = [`<option value="">Toutes catégories</option>`]
-        .concat(Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${this._catFilter === k ? "selected" : ""}>${v.emoji} ${v.label}</option>`))
+      const catOpts = [`<option value="">${esc(this._t("all_categories"))}</option>`]
+        .concat(Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${this._catFilter === k ? "selected" : ""}>${v.emoji} ${esc(this._catLabel(k))}</option>`))
         .join("");
       bodyHTML = `
         <div class="sp-filters">
-          <input class="sp-input" id="sp-search" type="text" placeholder="🔍 Rechercher un whisky, rhum, fût, pays..." value="${esc(this._search)}">
+          <input class="sp-input" id="sp-search" type="text" placeholder="${esc(this._t("search_placeholder"))}" value="${esc(this._search)}">
           <select class="sp-select" id="sp-cat">${catOpts}</select>
           <select class="sp-select" id="sp-sort">
-            <option value="name" ${this._sort === "name" ? "selected" : ""}>Nom A→Z</option>
-            <option value="value_desc" ${this._sort === "value_desc" ? "selected" : ""}>Valeur ↓</option>
-            <option value="price_desc" ${this._sort === "price_desc" ? "selected" : ""}>Prix ↓</option>
-            <option value="abv_desc" ${this._sort === "abv_desc" ? "selected" : ""}>Degré ↓</option>
-            <option value="fill_asc" ${this._sort === "fill_asc" ? "selected" : ""}>Niveau ↑</option>
-            <option value="open_asc" ${this._sort === "open_asc" ? "selected" : ""}>Ouverture ↑</option>
+            <option value="name" ${this._sort === "name" ? "selected" : ""}>${esc(this._t("sort_name"))}</option>
+            <option value="value_desc" ${this._sort === "value_desc" ? "selected" : ""}>${esc(this._t("sort_value"))}</option>
+            <option value="price_desc" ${this._sort === "price_desc" ? "selected" : ""}>${esc(this._t("sort_price"))}</option>
+            <option value="abv_desc" ${this._sort === "abv_desc" ? "selected" : ""}>${esc(this._t("sort_abv"))}</option>
+            <option value="fill_asc" ${this._sort === "fill_asc" ? "selected" : ""}>${esc(this._t("sort_fill"))}</option>
+            <option value="open_asc" ${this._sort === "open_asc" ? "selected" : ""}>${esc(this._t("sort_open"))}</option>
           </select>
         </div>
         <div class="sp-list">
           ${filtered.length ? filtered.map((s) => {
-            const cat = CATEGORIES[s.category] || CATEGORIES.other;
-            const sub = [cat.label, s.substyle, s.age, s.abv ? `${s.abv}%` : "", this._shelfNameOf(s)].filter(Boolean).map(esc).join(" · ");
+            const sub = [this._catLabel(s.category), s.substyle, s.age, s.abv ? `${s.abv}%` : "", this._shelfNameOf(s)].filter(Boolean).map(esc).join(" · ");
             return `
               <div class="sp-lrow" data-open-id="${esc(s.id)}">
                 ${bottleSVG(s)}
@@ -1093,7 +2006,7 @@ class SpiritueuxCard extends HTMLElement {
                   <span class="sp-bmeta">${esc(fmtEur(remainingValue(s)))}</span>
                 </div>
               </div>`;
-          }).join("") : `<div class="sp-empty">Aucune bouteille trouvée.</div>`}
+          }).join("") : `<div class="sp-empty">${esc(this._t("no_bottles_found"))}</div>`}
         </div>`;
     }
 
@@ -1119,25 +2032,25 @@ class SpiritueuxCard extends HTMLElement {
         <div class="sp-card">
           <div class="sp-head sp-head--guest">
             <div class="sp-brand">
-              <span class="sp-title">📖 Carte du Bar — ${esc(bar.name)}</span>
+              <span class="sp-title">${esc(this._t("guest_title", { name: bar.name }))}</span>
             </div>
             <div class="sp-kpis">
-              <span class="sp-kpi"><b>${spirits.length}</b> références</span>
-              ${!this._config?.guest_mode ? `<button class="sp-btn sp-btn--ghost" id="btn-guest-exit" style="padding:5px 10px;font-size:0.78rem">Quitter mode invités</button>` : ""}
+              <span class="sp-kpi"><b>${spirits.length}</b> ${esc(this._t("guest_refs"))}</span>
+              ${!this._config?.guest_mode ? `<button class="sp-btn sp-btn--ghost" id="btn-guest-exit" style="padding:5px 10px;font-size:0.78rem">${esc(this._t("guest_exit"))}</button>` : ""}
             </div>
           </div>
           <div class="sp-filters">
-            <input class="sp-input" id="sp-search" type="text" placeholder="🔍 Chercher un whisky, rhum, arôme..." value="${esc(this._search)}">
+            <input class="sp-input" id="sp-search" type="text" placeholder="${esc(this._t("guest_search"))}" value="${esc(this._search)}">
           </div>
           <div class="sp-chips" style="margin-bottom:12px">
-            <button class="sp-chip ${!this._catFilter ? "active" : ""}" data-gcat="">Tout (${spirits.length})</button>
-            ${guestCats.map(([k, v]) => `<button class="sp-chip ${this._catFilter === k ? "active" : ""}" data-gcat="${esc(k)}">${v.emoji} ${esc(v.label)}</button>`).join("")}
+            <button class="sp-chip ${!this._catFilter ? "active" : ""}" data-gcat="">${esc(this._t("guest_all", { n: spirits.length }))}</button>
+            ${guestCats.map(([k, v]) => `<button class="sp-chip ${this._catFilter === k ? "active" : ""}" data-gcat="${esc(k)}">${v.emoji} ${esc(this._catLabel(k))}</button>`).join("")}
           </div>
           <div class="sp-list">
             ${[...grouped.entries()].map(([ck, items]) => {
               const ci = CATEGORIES[ck] || CATEGORIES.other;
               return `
-                <div style="font-size:0.78rem;font-weight:700;color:var(--sp-gold);margin:8px 0 4px">${ci.emoji} ${esc(ci.label)} (${items.length})</div>
+                <div style="font-size:0.78rem;font-weight:700;color:var(--sp-gold);margin:8px 0 4px">${ci.emoji} ${esc(this._catLabel(ck))} (${items.length})</div>
                 ${items.map((s) => `
                   <div class="sp-lrow" data-open-id="${esc(s.id)}">
                     ${bottleSVG(s)}
@@ -1147,19 +2060,19 @@ class SpiritueuxCard extends HTMLElement {
                       ${s.tasting_notes ? `<div class="sp-lrow-sub" style="white-space:normal;color:#cfc2b3">${esc(s.tasting_notes)}</div>` : ""}
                     </div>
                     <div class="sp-lrow-right">
-                      <span class="sp-bstat ${s.status === "opened" ? "sp-bstat--ok" : ""}">${s.status === "opened" ? "🔓 Ouverte" : "🔒 Sur demande"}</span>
+                      <span class="sp-bstat ${s.status === "opened" ? "sp-bstat--ok" : ""}">${s.status === "opened" ? esc(this._t("guest_open_badge")) : esc(this._t("guest_req_badge"))}</span>
                     </div>
                   </div>`).join("")}`;
-            }).join("") || `<div class="sp-empty">Aucune bouteille ne correspond à cette recherche.</div>`}
+            }).join("") || `<div class="sp-empty">${esc(this._t("guest_none"))}</div>`}
           </div>
           ${(data.favorite_cocktails || []).length ? `
-            <div style="font-size:0.86rem;font-weight:700;color:var(--sp-gold);margin:14px 0 6px">🍸 Cocktails de la maison (${data.favorite_cocktails.length})</div>
+            <div style="font-size:0.86rem;font-weight:700;color:var(--sp-gold);margin:14px 0 6px">${esc(this._t("guest_house_cocktails", { n: data.favorite_cocktails.length }))}</div>
             <div class="sp-list">
               ${data.favorite_cocktails.map((c) => `
                 <div class="sp-lrow" style="cursor:default">
                   <div class="sp-lrow-main">
                     <div class="sp-lrow-title">${esc(c.name)} ${c.glass ? `<span class="sp-bstat">${esc(c.glass)}</span>` : ""}</div>
-                    <div class="sp-lrow-sub">${[c.bar_ingredients, c.garnish ? `Décor : ${c.garnish}` : ""].filter(Boolean).map(esc).join(" · ")}</div>
+                    <div class="sp-lrow-sub">${[c.bar_ingredients, c.garnish ? this._t("guest_garnish", { g: c.garnish }) : ""].filter(Boolean).map(esc).join(" · ")}</div>
                   </div>
                 </div>`).join("")}
             </div>` : ""}
@@ -1189,58 +2102,58 @@ class SpiritueuxCard extends HTMLElement {
             </div>
           </div>
           <div class="sp-head-utils">
-            ${!this._config?.guest_mode ? `<button class="sp-icon-btn" id="btn-guest" title="Mode Carte Invités" aria-label="Carte des invités">${icoBook}</button>` : ""}
-            <button class="sp-icon-btn" id="btn-settings" title="Paramètres du bar" aria-label="Paramètres du bar">${icoGear}</button>
+            ${!this._config?.guest_mode ? `<button class="sp-icon-btn" id="btn-guest" title="${esc(this._t("guest_menu_title"))}" aria-label="${esc(this._t("guest_menu_title"))}">${icoBook}</button>` : ""}
+            <button class="sp-icon-btn" id="btn-settings" title="${esc(this._t("bar_settings_title"))}" aria-label="${esc(this._t("bar_settings_title"))}">${icoGear}</button>
           </div>
         </div>
         <div class="sp-stat-strip">
-          <button class="sp-stat-cell" data-qf="all" title="Afficher toutes les bouteilles">
+          <button class="sp-stat-cell" data-qf="all" title="${esc(this._t("show_all_title"))}">
             <span class="sp-stat-val"><b>${spirits.length}</b></span>
-            <span class="sp-stat-lbl">Bouteilles</span>
+            <span class="sp-stat-lbl">${esc(this._t("bottles_lbl"))}</span>
           </button>
-          <button class="sp-stat-cell" data-qf="opened" title="Filtrer les bouteilles ouvertes">
+          <button class="sp-stat-cell" data-qf="opened" title="${esc(this._t("filter_opened_title"))}">
             <span class="sp-stat-val"><b>${openedCount}</b></span>
-            <span class="sp-stat-lbl">Ouvertes</span>
+            <span class="sp-stat-lbl">${esc(this._t("opened_lbl"))}</span>
           </button>
-          <button class="sp-stat-cell" data-qf="urgent" title="${urgentCount} urgente(s) · ${soonCount} bientôt">
+          <button class="sp-stat-cell" data-qf="urgent" title="${esc(this._t("finish_count_title", { u: urgentCount, s: soonCount }))}">
             <span class="sp-stat-val ${finishStateCls}"><b>${toFinishCount}</b>${toFinishCount > 0 ? `<span class="sp-dot ${finishDotCls}"></span>` : ""}</span>
-            <span class="sp-stat-lbl">À finir</span>
+            <span class="sp-stat-lbl">${esc(this._t("to_finish_lbl"))}</span>
           </button>
-          <div class="sp-stat-cell sp-stat-cell--static" title="Valeur pleine : ${Math.round(fullVal)} €">
+          <div class="sp-stat-cell sp-stat-cell--static" title="${esc(this._t("full_value_title", { v: Math.round(fullVal) }))}">
             <span class="sp-stat-val sp-stat-val--gold"><b>${fmtEurInt(totalVal)}</b></span>
-            <span class="sp-stat-lbl">Valeur</span>
+            <span class="sp-stat-lbl">${esc(this._t("value_lbl"))}</span>
           </div>
         </div>
         <div class="sp-action-dock">
           <button class="sp-dock-btn sp-dock-btn--gold" id="btn-add">
             <span class="sp-dock-ico">${icoPlus}</span>
-            <span class="sp-dock-lbl">Ajouter</span>
+            <span class="sp-dock-lbl">${esc(this._t("add_btn"))}</span>
           </button>
           <button class="sp-dock-btn" id="btn-inventory">
             <span class="sp-dock-ico">${icoCam}</span>
-            <span class="sp-dock-lbl">Inventaire</span>
+            <span class="sp-dock-lbl">${esc(this._t("inventory_btn"))}</span>
           </button>
           <button class="sp-dock-btn" id="btn-barman">
             <span class="sp-dock-ico">${icoGlass}</span>
-            <span class="sp-dock-lbl">Barman IA</span>
+            <span class="sp-dock-lbl">${esc(this._t("barman_btn"))}</span>
           </button>
           <button class="sp-dock-btn" id="btn-journal">
             ${pendingReviews > 0 ? `<span class="sp-dock-badge">⏳ ${pendingReviews}</span>` : ""}
             <span class="sp-dock-ico">${icoJournal}</span>
-            <span class="sp-dock-lbl">Journal</span>
+            <span class="sp-dock-lbl">${esc(this._t("journal_btn"))}</span>
           </button>
         </div>
         <div class="sp-divider"></div>
         <div class="sp-collection-nav">
           <div class="sp-seg">
-            <button class="sp-seg-btn ${this._view === "shelves" ? "active" : ""}" data-view="shelves">Étagères</button>
-            <button class="sp-seg-btn ${this._view === "list" ? "active" : ""}" data-view="list">Liste</button>
+            <button class="sp-seg-btn ${this._view === "shelves" ? "active" : ""}" data-view="shelves">${esc(this._t("view_shelves"))}</button>
+            <button class="sp-seg-btn ${this._view === "list" ? "active" : ""}" data-view="list">${esc(this._t("view_list"))}</button>
           </div>
           <div class="sp-filter-tabs">
-            <button class="sp-ftab ${this._quickFilter === "all" ? "active" : ""}" data-qf="all">Toutes</button>
-            <button class="sp-ftab ${this._quickFilter === "opened" ? "active" : ""}" data-qf="opened">Ouvertes</button>
-            <button class="sp-ftab ${this._quickFilter === "sealed" ? "active" : ""}" data-qf="sealed">Fermées</button>
-            <button class="sp-ftab ${this._quickFilter === "urgent" ? "active" : ""}" data-qf="urgent">${toFinishCount > 0 ? `<span class="sp-dot ${finishDotCls}"></span>` : ""}À finir${toFinishCount > 0 ? ` (${toFinishCount})` : ""}</button>
+            <button class="sp-ftab ${this._quickFilter === "all" ? "active" : ""}" data-qf="all">${esc(this._t("filter_all"))}</button>
+            <button class="sp-ftab ${this._quickFilter === "opened" ? "active" : ""}" data-qf="opened">${esc(this._t("filter_opened"))}</button>
+            <button class="sp-ftab ${this._quickFilter === "sealed" ? "active" : ""}" data-qf="sealed">${esc(this._t("filter_sealed"))}</button>
+            <button class="sp-ftab ${this._quickFilter === "urgent" ? "active" : ""}" data-qf="urgent">${toFinishCount > 0 ? `<span class="sp-dot ${finishDotCls}"></span>` : ""}${esc(this._t("filter_finish"))}${toFinishCount > 0 ? ` (${toFinishCount})` : ""}</button>
           </div>
         </div>
         ${bodyHTML}
@@ -1339,7 +2252,7 @@ class SpiritueuxCard extends HTMLElement {
           shelf_id: targetShelfId,
           position: this._nextShelfPos(targetBarId, targetShelfId),
         })) {
-          this._showToast("success", `📦 ${sp.name} déplacée vers ${targetShelf?.name || "l'étagère"}`);
+          this._showToast("success", this._t("moved_toast", { name: sp.name, shelf: targetShelf?.name || this._t("shelf_default") }));
         }
       });
     });
@@ -1427,80 +2340,80 @@ class SpiritueuxCard extends HTMLElement {
     const status = seed.status === "opened" ? "opened" : "sealed";
     const pmode = this._photoMode || "single";
     const photoHelp = pmode === "shelf"
-      ? "Prenez en photo ou choisissez une photo d'étagère (idéalement 5 à 12 bouteilles) : Gemini détecte toutes les bouteilles et vous affiche une liste éditable avant l'import."
-      : "Prenez en photo ou sélectionnez l'étiquette d'une bouteille : Gemini identifie automatiquement le spiritueux, son degré, son prix, ses arômes et ses conseils de service.";
+      ? this._t("photo_help_shelf")
+      : this._t("photo_help_single");
 
     return `
       <div class="spm-header">
-        <span class="spm-title">${isEdit ? "✏️ Modifier le spiritueux" : "🥃 Ajouter un spiritueux"}</span>
+        <span class="spm-title">${esc(isEdit ? this._t("edit_spirit_title") : this._t("add_spirit_title"))}</span>
         <button class="spm-close" data-close>✕</button>
       </div>
       <div class="spm-body">
         ${!isEdit ? `
         <div class="spm-tabs spm-tabs--grid" id="add-tabs">
-          <button type="button" class="spm-tab ${tab === "photo" ? "active" : ""}" data-atab="photo">📷 Photo IA</button>
-          <button type="button" class="spm-tab ${tab === "barcode" ? "active" : ""}" data-atab="barcode">🏷️ Code-barres</button>
-          <button type="button" class="spm-tab ${tab === "search" ? "active" : ""}" data-atab="search">🔍 Recherche IA</button>
-          <button type="button" class="spm-tab ${tab === "form" ? "active" : ""}" data-atab="form">✍️ Formulaire</button>
+          <button type="button" class="spm-tab ${tab === "photo" ? "active" : ""}" data-atab="photo">${esc(this._t("tab_photo"))}</button>
+          <button type="button" class="spm-tab ${tab === "barcode" ? "active" : ""}" data-atab="barcode">${esc(this._t("tab_barcode"))}</button>
+          <button type="button" class="spm-tab ${tab === "search" ? "active" : ""}" data-atab="search">${esc(this._t("tab_search"))}</button>
+          <button type="button" class="spm-tab ${tab === "form" ? "active" : ""}" data-atab="form">${esc(this._t("tab_form"))}</button>
         </div>
         <div id="add-pane-photo" style="display:${tab === "photo" ? "block" : "none"}">
           <div class="spm-scope">
-            <button type="button" class="spm-scope-btn ${pmode === "single" ? "active" : ""}" data-pmode="single">🍾 1 bouteille</button>
-            <button type="button" class="spm-scope-btn ${pmode === "shelf" ? "active" : ""}" data-pmode="shelf">🥃 Étagère complète</button>
+            <button type="button" class="spm-scope-btn ${pmode === "single" ? "active" : ""}" data-pmode="single">${esc(this._t("pmode_single"))}</button>
+            <button type="button" class="spm-scope-btn ${pmode === "shelf" ? "active" : ""}" data-pmode="shelf">${esc(this._t("pmode_shelf"))}</button>
           </div>
           <div class="spm-card" id="sp-photo-help">${esc(photoHelp)}</div>
           <div class="spm-grid" id="sp-scan-target" style="display:${pmode === "shelf" ? "grid" : "none"}">
             <div class="spm-field">
-              <label class="spm-label">Bar cible</label>
+              <label class="spm-label">${esc(this._t("target_bar"))}</label>
               <select class="spm-select" id="sp-scan-bar">
                 ${bars.map((b) => `<option value="${esc(b.id)}" ${b.id === targetBar?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}
               </select>
             </div>
             <div class="spm-field">
-              <label class="spm-label">Étagère cible</label>
+              <label class="spm-label">${esc(this._t("target_shelf"))}</label>
               <select class="spm-select" id="sp-scan-shelf">
                 ${shelves.map((s) => `<option value="${esc(s.id)}" ${s.id === targetShelf ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
               </select>
             </div>
           </div>
           <div class="spm-field">
-            <label class="spm-label">Photo de la bouteille / étagère</label>
+            <label class="spm-label">${esc(this._t("photo_label"))}</label>
             <label class="spm-upload" for="sp-photo-inp">
               <input type="file" id="sp-photo-inp" accept="image/*">
               <span class="spm-upload-ico">📷</span>
-              <span class="spm-upload-title">Appuyer pour prendre une photo ou choisir un fichier</span>
-              <span class="spm-upload-sub">Appareil photo · Galerie · JPG / PNG</span>
+              <span class="spm-upload-title">${esc(this._t("upload_title"))}</span>
+              <span class="spm-upload-sub">${esc(this._t("upload_sub"))}</span>
             </label>
           </div>
           <div id="sp-photo-status" class="spm-muted"></div>
           <div id="sp-shelf-review"></div>
         </div>
         <div id="add-pane-barcode" style="display:${tab === "barcode" ? "block" : "none"}">
-          <div class="spm-card">Saisissez le code EAN (8 à 14 chiffres) ou photographiez-le : recherche vérifiée (Open Food Facts, UPCitemdb &amp; Web — sans invention).</div>
+          <div class="spm-card">${this._t("barcode_help")}</div>
           <div class="spm-field">
-            <label class="spm-label">Code EAN / UPC</label>
+            <label class="spm-label">${esc(this._t("barcode_code_lbl"))}</label>
             <div style="display:flex;gap:8px">
               <input class="spm-input" type="text" inputmode="numeric" id="sp-ean-inp" value="${esc(seed.ean || "")}" placeholder="ex. 5000281005409">
-              <button type="button" class="spm-btn spm-btn--gold" id="sp-ean-go">Chercher</button>
+              <button type="button" class="spm-btn spm-btn--gold" id="sp-ean-go">${esc(this._t("search_btn"))}</button>
             </div>
           </div>
           <div class="spm-field">
-            <label class="spm-label">Ou photo du code-barres</label>
+            <label class="spm-label">${esc(this._t("barcode_photo_lbl"))}</label>
             <label class="spm-upload" for="sp-ean-file">
               <input type="file" id="sp-ean-file" accept="image/*">
               <span class="spm-upload-ico">🏷️</span>
-              <span class="spm-upload-title">Appuyer pour photographier le code-barres</span>
-              <span class="spm-upload-sub">Détection navigateur + lecture IA des chiffres (iOS / Android)</span>
+              <span class="spm-upload-title">${esc(this._t("barcode_upload_title"))}</span>
+              <span class="spm-upload-sub">${esc(this._t("barcode_upload_sub"))}</span>
             </label>
           </div>
           <div id="sp-ean-status" class="spm-muted"></div>
         </div>
         <div id="add-pane-search" style="display:${tab === "search" ? "block" : "none"}">
           <div class="spm-field">
-            <label class="spm-label">Nom du spiritueux à rechercher</label>
+            <label class="spm-label">${esc(this._t("search_query_lbl"))}</label>
             <div style="display:flex;gap:8px">
-              <input class="spm-input" type="text" id="sp-ai-query" placeholder="ex. Lagavulin 16, Diplomatico Reserva, Monkey 47...">
-              <button type="button" class="spm-btn spm-btn--gold" id="sp-ai-go">Chercher</button>
+              <input class="spm-input" type="text" id="sp-ai-query" placeholder="${esc(this._t("search_query_ph"))}">
+              <button type="button" class="spm-btn spm-btn--gold" id="sp-ai-go">${esc(this._t("search_btn"))}</button>
             </div>
           </div>
           <div id="sp-ai-results"></div>
@@ -1509,161 +2422,161 @@ class SpiritueuxCard extends HTMLElement {
         <div id="add-pane-form" style="display:${tab === "form" ? "block" : "none"}">
           <div class="spm-grid">
             <div class="spm-field spm-field--full">
-              <label class="spm-label">Nom complet *</label>
-              <input class="spm-input" id="f-name" value="${esc(seed.name || "")}" placeholder="ex. Lagavulin 16 ans">
+              <label class="spm-label">${esc(this._t("f_name"))}</label>
+              <input class="spm-input" id="f-name" value="${esc(seed.name || "")}" placeholder="${esc(this._t("f_name_ph"))}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">Catégorie</label>
+              <label class="spm-label">${esc(this._t("f_category"))}</label>
               <select class="spm-select" id="f-category">
-                ${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${cat === k ? "selected" : ""}>${v.emoji} ${v.label}</option>`).join("")}
+                ${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${cat === k ? "selected" : ""}>${v.emoji} ${esc(this._catLabel(k))}</option>`).join("")}
               </select>
             </div>
             <div class="spm-field">
-              <label class="spm-label">Style / Appellation</label>
-              <input class="spm-input" id="f-substyle" value="${esc(seed.substyle || "")}" placeholder="Single Malt Islay, Rhum Agricole...">
+              <label class="spm-label">${esc(this._t("f_substyle"))}</label>
+              <input class="spm-input" id="f-substyle" value="${esc(seed.substyle || "")}" placeholder="${esc(this._t("f_substyle_ph"))}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">Marque / Maison</label>
+              <label class="spm-label">${esc(this._t("f_brand"))}</label>
               <input class="spm-input" id="f-brand" value="${esc(seed.brand || "")}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">Distillerie</label>
+              <label class="spm-label">${esc(this._t("f_distillery"))}</label>
               <input class="spm-input" id="f-distillery" value="${esc(seed.distillery || "")}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">Pays</label>
+              <label class="spm-label">${esc(this._t("f_country"))}</label>
               <input class="spm-input" id="f-country" value="${esc(seed.country || "")}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">Région</label>
+              <label class="spm-label">${esc(this._t("f_region"))}</label>
               <input class="spm-input" id="f-region" value="${esc(seed.region || "")}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">Âge / Compte d'âge</label>
-              <input class="spm-input" id="f-age" value="${esc(seed.age || "")}" placeholder="16 ans, XO, VSOP...">
+              <label class="spm-label">${esc(this._t("f_age"))}</label>
+              <input class="spm-input" id="f-age" value="${esc(seed.age || "")}" placeholder="${esc(this._t("f_age_ph"))}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">Degré (% ABV)</label>
+              <label class="spm-label">${esc(this._t("f_abv"))}</label>
               <input class="spm-input" id="f-abv" type="number" step="0.1" value="${esc(seed.abv || "")}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">Contenance</label>
+              <label class="spm-label">${esc(this._t("f_volume"))}</label>
               <input class="spm-input" id="f-volume" value="${esc(seed.volume || "70cl")}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">Fût / Vieillissement</label>
-              <input class="spm-input" id="f-cask" value="${esc(seed.cask || "")}" placeholder="Ex-Bourbon & Sherry">
+              <label class="spm-label">${esc(this._t("f_cask"))}</label>
+              <input class="spm-input" id="f-cask" value="${esc(seed.cask || "")}" placeholder="${esc(this._t("f_cask_ph"))}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">Prix d'achat (€)</label>
+              <label class="spm-label">${esc(this._t("f_price"))}</label>
               <input class="spm-input" id="f-price" type="number" step="0.5" value="${esc(seed.price || "")}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">Valeur estimée (€)</label>
+              <label class="spm-label">${esc(this._t("f_estval"))}</label>
               <input class="spm-input" id="f-estval" type="number" step="0.5" value="${esc(seed.estimated_value || seed.price || "")}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">Bar</label>
+              <label class="spm-label">${esc(this._t("f_bar"))}</label>
               <select class="spm-select" id="f-bar">
                 ${bars.map((b) => `<option value="${esc(b.id)}" ${b.id === targetBar?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}
               </select>
             </div>
             <div class="spm-field">
-              <label class="spm-label">Étagère</label>
+              <label class="spm-label">${esc(this._t("f_shelf"))}</label>
               <select class="spm-select" id="f-shelf">
                 ${shelves.map((s) => `<option value="${esc(s.id)}" ${s.id === targetShelf ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
               </select>
             </div>
             ${!isEdit ? `
             <div class="spm-field">
-              <label class="spm-label">Quantité</label>
+              <label class="spm-label">${esc(this._t("f_qty"))}</label>
               <input class="spm-input" id="f-qty" type="number" min="1" max="12" value="1">
             </div>` : ""}
             <div class="spm-field">
-              <label class="spm-label">Statut d'ouverture</label>
+              <label class="spm-label">${esc(this._t("f_status"))}</label>
               <select class="spm-select" id="f-status">
-                <option value="sealed" ${status === "sealed" ? "selected" : ""}>🔒 Fermée</option>
-                <option value="opened" ${status === "opened" ? "selected" : ""}>🔓 Ouverte</option>
+                <option value="sealed" ${status === "sealed" ? "selected" : ""}>${esc(this._t("sealed_badge"))}</option>
+                <option value="opened" ${status === "opened" ? "selected" : ""}>${esc(this._t("f_opened_opt"))}</option>
               </select>
             </div>
             <div class="spm-field" id="f-fill-wrap" style="display:${status === "opened" ? "flex" : "none"}">
-              <label class="spm-label">Niveau restant (%)</label>
+              <label class="spm-label">${esc(this._t("f_fill"))}</label>
               <select class="spm-select" id="f-fill">
-                ${FILL_LEVELS.map((fl) => `<option value="${fl.v}" ${(parseInt(seed.fill_level ?? 100, 10) === fl.v) ? "selected" : ""}>${fl.label}</option>`).join("")}
+                ${FILL_LEVELS.map((fl) => `<option value="${fl.v}" ${(parseInt(seed.fill_level ?? 100, 10) === fl.v) ? "selected" : ""}>${esc(this._fillLabel(fl.v))}</option>`).join("")}
               </select>
             </div>
             <div class="spm-field" id="f-odate-wrap" style="display:${status === "opened" ? "flex" : "none"}">
-              <label class="spm-label">Date d'ouverture</label>
+              <label class="spm-label">${esc(this._t("f_odate"))}</label>
               <input class="spm-input" id="f-odate" type="date" value="${esc(seed.opened_date || today)}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">Tenue ouverte conseillée (mois)</label>
+              <label class="spm-label">${esc(this._t("f_shelfmonths"))}</label>
               <input class="spm-input" id="f-shelfmonths" type="number" min="1" max="120" value="${esc(seed.open_shelf_months || CATEGORIES[cat].open_months)}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">Forme de bouteille</label>
+              <label class="spm-label">${esc(this._t("f_shape"))}</label>
               <select class="spm-select" id="f-shape">
                 ${Object.keys(SHAPE_PATHS).map((sh) => `<option value="${sh}" ${(seed.bottle_shape || CATEGORIES[cat].shape) === sh ? "selected" : ""}>${sh}</option>`).join("")}
               </select>
             </div>
             <div class="spm-field">
-              <label class="spm-label">Couleur liquide</label>
+              <label class="spm-label">${esc(this._t("f_color"))}</label>
               <input class="spm-input" id="f-color" type="color" value="${esc(seed.liquid_color || CATEGORIES[cat].color)}" style="height:36px;padding:3px">
             </div>
             <div class="spm-field spm-field--full">
-              <label class="spm-label">Notes de dégustation</label>
+              <label class="spm-label">${esc(this._t("f_tasting"))}</label>
               <textarea class="spm-textarea" id="f-tasting">${esc(seed.tasting_notes || "")}</textarea>
             </div>
             <div class="spm-field spm-field--full">
-              <label class="spm-label">Profil aromatique (Axe:NN|...)</label>
-              <input class="spm-input" id="f-aromas" value="${esc(seed.aroma_profile || "")}" placeholder="Tourbé:40|Boisé:25|Marin:20|Épicé:15">
+              <label class="spm-label">${esc(this._t("f_aromas"))}</label>
+              <input class="spm-input" id="f-aromas" value="${esc(seed.aroma_profile || "")}" placeholder="${esc(this._t("f_aromas_ph"))}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">Conseil de service</label>
-              <input class="spm-input" id="f-serving" value="${esc(seed.serving_advice || "")}" placeholder="Pur dans un verre tulipe...">
+              <label class="spm-label">${esc(this._t("f_serving"))}</label>
+              <input class="spm-input" id="f-serving" value="${esc(seed.serving_advice || "")}" placeholder="${esc(this._t("f_serving_ph"))}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">Quand la boire</label>
-              <input class="spm-input" id="f-when" value="${esc(seed.when_to_drink || "")}" placeholder="Digestif, apéritif...">
+              <label class="spm-label">${esc(this._t("f_when"))}</label>
+              <input class="spm-input" id="f-when" value="${esc(seed.when_to_drink || "")}" placeholder="${esc(this._t("f_when_ph"))}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">Accords</label>
-              <input class="spm-input" id="f-pairings" value="${esc(seed.pairings || "")}" placeholder="Chocolat noir 70%, Roquefort...">
+              <label class="spm-label">${esc(this._t("f_pairings"))}</label>
+              <input class="spm-input" id="f-pairings" value="${esc(seed.pairings || "")}" placeholder="${esc(this._t("f_pairings_ph"))}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">Idées cocktails</label>
+              <label class="spm-label">${esc(this._t("f_cocktails"))}</label>
               <input class="spm-input" id="f-cocktails" value="${esc(seed.cocktails || "")}">
             </div>
             <div class="spm-field spm-field--full">
-              <label class="spm-label">Notes personnelles</label>
+              <label class="spm-label">${esc(this._t("f_notes"))}</label>
               <input class="spm-input" id="f-notes" value="${esc(seed.notes || "")}">
             </div>
             <details class="spm-field spm-field--full" style="background:#211b16;border:1px solid #372d25;border-radius:10px;padding:8px 10px" ${(seed.bottler || seed.cask_number || seed.bottling_year || seed.outturn || seed.ean || seed.cask_strength || seed.natural_color) ? "open" : ""}>
-              <summary style="cursor:pointer;font-size:0.8rem;font-weight:600;color:#d49b4b">🏷️ Embouteilleur indépendant (IB) &amp; Code-barres</summary>
+              <summary style="cursor:pointer;font-size:0.8rem;font-weight:600;color:#d49b4b">${this._t("ib_summary")}</summary>
               <div class="spm-grid" style="margin-top:8px">
                 <div class="spm-field">
-                  <label class="spm-label">Embouteilleur</label>
-                  <input class="spm-input" id="f-bottler" value="${esc(seed.bottler || "")}" placeholder="Hunter Laing, Duncan Taylor...">
+                  <label class="spm-label">${esc(this._t("f_bottler"))}</label>
+                  <input class="spm-input" id="f-bottler" value="${esc(seed.bottler || "")}" placeholder="${esc(this._t("f_bottler_ph"))}">
                 </div>
                 <div class="spm-field">
-                  <label class="spm-label">N° de fût (Cask)</label>
-                  <input class="spm-input" id="f-casknum" value="${esc(seed.cask_number || "")}" placeholder="ex. 2364">
+                  <label class="spm-label">${esc(this._t("f_casknum"))}</label>
+                  <input class="spm-input" id="f-casknum" value="${esc(seed.cask_number || "")}" placeholder="${esc(this._t("f_casknum_ph"))}">
                 </div>
                 <div class="spm-field">
-                  <label class="spm-label">Année d'embouteillage</label>
-                  <input class="spm-input" id="f-botyear" value="${esc(seed.bottling_year || "")}" placeholder="ex. 2024">
+                  <label class="spm-label">${esc(this._t("f_botyear"))}</label>
+                  <input class="spm-input" id="f-botyear" value="${esc(seed.bottling_year || "")}" placeholder="${esc(this._t("f_botyear_ph"))}">
                 </div>
                 <div class="spm-field">
-                  <label class="spm-label">Tirage (Outturn)</label>
-                  <input class="spm-input" id="f-outturn" value="${esc(seed.outturn || "")}" placeholder="ex. 250 bouteilles">
+                  <label class="spm-label">${esc(this._t("f_outturn"))}</label>
+                  <input class="spm-input" id="f-outturn" value="${esc(seed.outturn || "")}" placeholder="${esc(this._t("f_outturn_ph"))}">
                 </div>
                 <div class="spm-field">
-                  <label class="spm-label">Code-barres EAN</label>
+                  <label class="spm-label">${esc(this._t("f_ean"))}</label>
                   <input class="spm-input" id="f-ean" value="${esc(seed.ean || "")}">
                 </div>
                 <div class="spm-field" style="justify-content:center;gap:6px">
-                  <label style="display:flex;align-items:center;gap:6px;font-size:0.78rem;cursor:pointer"><input type="checkbox" id="f-caskstr" ${seed.cask_strength ? "checked" : ""}> Brut de fût (Cask Strength)</label>
-                  <label style="display:flex;align-items:center;gap:6px;font-size:0.78rem;cursor:pointer"><input type="checkbox" id="f-natcol" ${seed.natural_color ? "checked" : ""}> Non filtré / Couleur naturelle</label>
+                  <label style="display:flex;align-items:center;gap:6px;font-size:0.78rem;cursor:pointer"><input type="checkbox" id="f-caskstr" ${seed.cask_strength ? "checked" : ""}> ${esc(this._t("f_caskstr"))}</label>
+                  <label style="display:flex;align-items:center;gap:6px;font-size:0.78rem;cursor:pointer"><input type="checkbox" id="f-natcol" ${seed.natural_color ? "checked" : ""}> ${esc(this._t("f_natcol"))}</label>
                 </div>
               </div>
             </details>
@@ -1671,9 +2584,9 @@ class SpiritueuxCard extends HTMLElement {
         </div>
       </div>
       <div class="spm-footer">
-        <button class="spm-btn spm-btn--ghost" data-close>Annuler</button>
-        <button type="button" class="spm-btn spm-btn--gold" id="sp-shelf-import" style="display:none">💾 Ajouter (0)</button>
-        <button class="spm-btn spm-btn--gold" id="f-save" style="display:${tab === "form" ? "inline-flex" : "none"}">💾 ${isEdit ? "Enregistrer" : "Ajouter au bar"}</button>
+        <button class="spm-btn spm-btn--ghost" data-close>${esc(this._t("cancel"))}</button>
+        <button type="button" class="spm-btn spm-btn--gold" id="sp-shelf-import" style="display:none">${esc(this._t("add_n_bottles", { n: 0, s: "" }))}</button>
+        <button class="spm-btn spm-btn--gold" id="f-save" style="display:${tab === "form" ? "inline-flex" : "none"}">💾 ${esc(isEdit ? this._t("save") : this._t("add_to_bar"))}</button>
       </div>`;
   }
 
@@ -1681,25 +2594,25 @@ class SpiritueuxCard extends HTMLElement {
     const list = bottles || [];
     if (!list.length) return "";
     const confMeta = {
-      high: { cls: "high", label: "🟢 Haute" },
-      medium: { cls: "medium", label: "🟠 À vérifier" },
-      low: { cls: "low", label: "🔴 Incertaine" },
+      high: { cls: "high", label: this._t("conf_high") },
+      medium: { cls: "medium", label: this._t("conf_medium") },
+      low: { cls: "low", label: this._t("conf_low") },
     };
     const checkedCount = list.filter((b) => !b.is_empty_box).length;
     return `
       ${summary ? `<div class="spm-banner spm-banner--ok">${esc(summary)}</div>` : ""}
       <div class="spm-scan-toolbar">
-        <span class="spm-muted"><b>${list.length}</b> détectée(s) · <b>${checkedCount}</b> sélectionnée(s)</span>
+        <span class="spm-muted">${this._t("detected_selected", { total: list.length, checked: checkedCount })}</span>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button type="button" class="spm-chip" id="sp-scan-all">Tout cocher</button>
-          <button type="button" class="spm-chip" id="sp-scan-sure">Masquer incertaines / boîtes</button>
+          <button type="button" class="spm-chip" id="sp-scan-all">${esc(this._t("check_all"))}</button>
+          <button type="button" class="spm-chip" id="sp-scan-sure">${esc(this._t("hide_uncertain"))}</button>
         </div>
       </div>
       ${list.map((b, idx) => {
         const checked = !b.is_empty_box;
         const conf = confMeta[b.confidence] || confMeta.medium;
         const badgeCls = b.is_empty_box ? "low" : conf.cls;
-        const badgeLbl = b.is_empty_box ? "📦 Boîte vide ?" : conf.label;
+        const badgeLbl = b.is_empty_box ? this._t("empty_box_badge") : conf.label;
         const rowCls = [
           "spm-scan-row",
           conf.cls === "medium" ? "spm-scan-row--medium" : "",
@@ -1717,18 +2630,18 @@ class SpiritueuxCard extends HTMLElement {
             </div>
             ${b.warning ? `<div class="spm-scan-warn">⚠️ ${esc(b.warning)}</div>` : ""}
             <div class="spm-scan-grid">
-              <input class="spm-input spm-scan-name" data-sf="name" value="${esc(b.name || "")}" placeholder="Nom de la bouteille">
+              <input class="spm-input spm-scan-name" data-sf="name" value="${esc(b.name || "")}" placeholder="${esc(this._t("bottle_name_ph"))}">
               <select class="spm-select" data-sf="category">
-                ${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${(b.category || "other") === k ? "selected" : ""}>${v.emoji} ${v.label}</option>`).join("")}
+                ${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${(b.category || "other") === k ? "selected" : ""}>${v.emoji} ${esc(this._catLabel(k))}</option>`).join("")}
               </select>
               <input class="spm-input" data-sf="abv" type="number" step="0.1" value="${esc(b.abv || "")}" placeholder="% ABV">
-              <input class="spm-input" data-sf="price" type="number" step="0.5" value="${esc(b.price || "")}" placeholder="Prix €">
+              <input class="spm-input" data-sf="price" type="number" step="0.5" value="${esc(b.price || "")}" placeholder="${esc(this._t("price_eur_ph"))}">
               <select class="spm-select" data-sf="status">
-                <option value="sealed" ${st === "sealed" ? "selected" : ""}>🔒 Fermée</option>
-                <option value="opened" ${st === "opened" ? "selected" : ""}>🔓 Ouverte</option>
+                <option value="sealed" ${st === "sealed" ? "selected" : ""}>${esc(this._t("sealed_badge"))}</option>
+                <option value="opened" ${st === "opened" ? "selected" : ""}>${esc(this._t("f_opened_opt"))}</option>
               </select>
               <select class="spm-select" data-sf="fill_level" ${st !== "opened" ? "disabled" : ""}>
-                ${FILL_LEVELS.map((lv) => `<option value="${lv.v}" ${fl === lv.v ? "selected" : ""}>${lv.label}</option>`).join("")}
+                ${FILL_LEVELS.map((lv) => `<option value="${lv.v}" ${fl === lv.v ? "selected" : ""}>${esc(this._fillLabel(lv.v))}</option>`).join("")}
               </select>
             </div>
           </div>`;
@@ -1749,7 +2662,7 @@ class SpiritueuxCard extends HTMLElement {
       impBtn.style.display = show ? "inline-flex" : "none";
       if (show) {
         const cnt = box.querySelectorAll("#sp-shelf-review .sp-scan-chk:checked").length;
-        impBtn.textContent = `💾 Ajouter ${cnt} bouteille${cnt > 1 ? "s" : ""}`;
+        impBtn.textContent = this._t("add_n_bottles", { n: cnt, s: cnt > 1 ? "s" : "" });
         impBtn.disabled = cnt === 0;
       }
     };
@@ -1774,8 +2687,8 @@ class SpiritueuxCard extends HTMLElement {
       const help = box.querySelector("#sp-photo-help");
       if (help) {
         help.textContent = this._photoMode === "shelf"
-          ? "Prenez en photo ou choisissez une photo d'étagère (idéalement 5 à 12 bouteilles) : Gemini détecte toutes les bouteilles et vous affiche une liste éditable avant l'import."
-          : "Prenez en photo ou sélectionnez l'étiquette d'une bouteille : Gemini identifie automatiquement le spiritueux, son degré, son prix, ses arômes et ses conseils de service.";
+          ? this._t("photo_help_shelf")
+          : this._t("photo_help_single");
       }
       const tgt = box.querySelector("#sp-scan-target");
       if (tgt) tgt.style.display = this._photoMode === "shelf" ? "grid" : "none";
@@ -1830,25 +2743,25 @@ class SpiritueuxCard extends HTMLElement {
     const doLookupBarcode = async (rawCode, statusEl, extraPayload = null) => {
       const code = String(rawCode || "").replace(/\D/g, "");
       if (!extraPayload && (code.length < 8 || code.length > 14)) {
-        if (statusEl) statusEl.textContent = "❌ Code EAN invalide (8 à 14 chiffres requis).";
+        if (statusEl) statusEl.textContent = this._t("ean_invalid");
         return;
       }
       if (statusEl) {
         statusEl.textContent = extraPayload
-          ? "⏳ Lecture du code-barres et recherche vérifiée..."
-          : `⏳ Recherche vérifiée EAN ${code}...`;
+          ? this._t("ean_reading")
+          : this._t("ean_searching", { code });
       }
       try {
         const msg = extraPayload
-          ? { type: `${DOMAIN}/lookup_barcode`, ...extraPayload }
-          : { type: `${DOMAIN}/lookup_barcode`, ean: code };
+          ? { type: `${DOMAIN}/lookup_barcode`, language: this._lang(), ...extraPayload }
+          : { type: `${DOMAIN}/lookup_barcode`, ean: code, language: this._lang() };
         const res = await this._hass.connection.sendMessagePromise(msg);
         if (res?.ean) {
           const inp = box.querySelector("#sp-ean-inp");
           if (inp) inp.value = res.ean;
         }
         if (res?.error === "no_barcode") {
-          if (statusEl) statusEl.textContent = "❌ Aucun code-barres lisible sur cette photo — saisissez les chiffres ou utilisez 📷 Photo IA.";
+          if (statusEl) statusEl.textContent = this._t("ean_none");
           return;
         }
         if (res?.error === "not_found" || (!res?.error && !res?.spirit)) {
@@ -1856,23 +2769,23 @@ class SpiritueuxCard extends HTMLElement {
           if (statusEl) {
             statusEl.innerHTML = `
               <div class="spm-card" style="margin-top:8px;border-color:rgba(229,154,60,0.45)">
-                <div>ℹ️ Code-barres <b>${esc(shownCode)}</b> introuvable dans les bases produits (fréquent pour les distilleries artisanales ou embouteilleurs indépendants).</div>
-                <button type="button" class="spm-btn spm-btn--gold" id="sp-ean-fallback-photo" style="margin-top:8px">📷 Identifier par photo de l'étiquette</button>
+                <div>${this._t("ean_not_found_html", { code: esc(shownCode) })}</div>
+                <button type="button" class="spm-btn spm-btn--gold" id="sp-ean-fallback-photo" style="margin-top:8px">${esc(this._t("ean_fallback_photo"))}</button>
               </div>`;
             statusEl.querySelector("#sp-ean-fallback-photo")?.addEventListener("click", () => switchTab("photo"));
           }
           return;
         }
         if (res?.error || !res?.spirit) {
-          if (statusEl) statusEl.textContent = `❌ Code-barres non reconnu (${res?.error || "inconnu"}).`;
+          if (statusEl) statusEl.textContent = this._t("ean_unknown", { err: res?.error || this._t("unknown_src") });
           return;
         }
         const srcBadge = res.source ? ` (${res.source})` : "";
-        if (statusEl) statusEl.textContent = `✅ Identifié${srcBadge} : ${res.spirit.name}`;
-        this._showToast("success", `✅ Trouvé${srcBadge} : ${res.spirit.name}`);
+        if (statusEl) statusEl.textContent = this._t("ean_found", { src: srcBadge, name: res.spirit.name });
+        this._showToast("success", this._t("ean_found_toast", { src: srcBadge, name: res.spirit.name }));
         fillFormFromAI(res.spirit);
       } catch (err) {
-        if (statusEl) statusEl.textContent = "❌ Erreur lors de la recherche code-barres.";
+        if (statusEl) statusEl.textContent = this._t("ean_err");
       }
     };
     box.querySelector("#sp-ean-go")?.addEventListener("click", () =>
@@ -1903,11 +2816,11 @@ class SpiritueuxCard extends HTMLElement {
           await doLookupBarcode(detected, st);
           return;
         }
-        if (st) st.textContent = "⏳ Lecture des chiffres du code-barres par IA...";
+        if (st) st.textContent = this._t("ean_ai_ocr");
         const b64 = await this._resizeImageBase64(file, 1600, 0.85);
         await doLookupBarcode("", st, { image_base64: b64, mime_type: "image/jpeg" });
       } catch (err) {
-        if (st) st.textContent = "❌ Impossible de lire le code-barres sur l'image.";
+        if (st) st.textContent = this._t("ean_img_err");
       } finally {
         e.target.value = "";
       }
@@ -1955,41 +2868,41 @@ class SpiritueuxCard extends HTMLElement {
           shelfScan = [];
           if (reviewEl) reviewEl.innerHTML = "";
           syncShelfImportBtn();
-          if (st) st.textContent = "⏳ Analyse Gemini de l'étagère en cours (~10–25 s)...";
+          if (st) st.textContent = this._t("shelf_analyzing");
           const b64 = await this._resizeImageBase64(file, 2048, 0.85);
           const res = await this._hass.connection.sendMessagePromise({
-            type: `${DOMAIN}/analyze_shelf_photo`, image_base64: b64, mime_type: "image/jpeg",
+            type: `${DOMAIN}/analyze_shelf_photo`, image_base64: b64, mime_type: "image/jpeg", language: this._lang(),
           });
           if (res?.error) {
-            if (st) st.textContent = `❌ Analyse impossible (${res.error}).`;
+            if (st) st.textContent = this._t("analysis_failed", { err: res.error });
             return;
           }
           const list = res?.bottles || [];
           if (!list.length) {
-            if (st) st.textContent = "❌ Aucune bouteille détectée sur cette photo.";
+            if (st) st.textContent = this._t("shelf_none");
             return;
           }
           shelfScan = list;
-          if (st) st.textContent = "✅ Vérifiez, corrigez ou décochez les éléments ci-dessous avant d'ajouter.";
+          if (st) st.textContent = this._t("shelf_ready");
           if (reviewEl) {
             reviewEl.innerHTML = this._shelfReviewHTML(shelfScan, res.summary || "");
             bindShelfReview();
           }
         } else {
-          if (st) st.textContent = "⏳ Analyse Gemini de l'étiquette en cours...";
+          if (st) st.textContent = this._t("single_analyzing");
           const b64 = await this._resizeImageBase64(file, 1280, 0.82);
           const res = await this._hass.connection.sendMessagePromise({
-            type: `${DOMAIN}/analyze_photo`, image_base64: b64, mime_type: "image/jpeg",
+            type: `${DOMAIN}/analyze_photo`, image_base64: b64, mime_type: "image/jpeg", language: this._lang(),
           });
           if (res?.error || !res?.spirit) {
-            if (st) st.textContent = `❌ Analyse impossible (${res?.error || "inconnu"}).`;
+            if (st) st.textContent = this._t("analysis_failed", { err: res?.error || this._t("unknown_src") });
             return;
           }
-          if (st) st.textContent = "✅ Bouteille reconnue ! Vérifiez les champs ci-dessous.";
+          if (st) st.textContent = this._t("single_ready");
           fillFormFromAI(res.spirit);
         }
       } catch (err) {
-        if (st) st.textContent = "❌ Erreur lors de l'analyse photo.";
+        if (st) st.textContent = this._t("photo_err");
       } finally {
         e.target.value = "";
       }
@@ -2028,7 +2941,7 @@ class SpiritueuxCard extends HTMLElement {
         });
       }
       if (!spirits.length) {
-        this._showToast("error", "Sélectionnez au moins une bouteille nommée.");
+        this._showToast("error", this._t("select_one_named"));
         return;
       }
       if (impBtn) impBtn.disabled = true;
@@ -2037,7 +2950,7 @@ class SpiritueuxCard extends HTMLElement {
       const ok = await this._callService("add_spirits_batch", { bar_id, shelf_id, spirits });
       if (ok) {
         this._closeModal();
-        this._showToast("success", `✅ ${spirits.length} bouteille${spirits.length > 1 ? "s" : ""} ajoutée${spirits.length > 1 ? "s" : ""} au bar 🥃`);
+        this._showToast("success", this._t("batch_added", { n: spirits.length, s: spirits.length > 1 ? "s" : "" }));
       } else if (impBtn) {
         impBtn.disabled = false;
       }
@@ -2047,25 +2960,27 @@ class SpiritueuxCard extends HTMLElement {
       const q = (box.querySelector("#sp-ai-query")?.value || "").trim();
       const out = box.querySelector("#sp-ai-results");
       if (!q || !out) return;
-      out.innerHTML = `<div class="spm-muted">⏳ Recherche Gemini...</div>`;
+      out.innerHTML = `<div class="spm-muted">${esc(this._t("ai_searching"))}</div>`;
       try {
-        const res = await this._hass.connection.sendMessagePromise({ type: `${DOMAIN}/search_spirit`, query: q });
-        if (res?.error) { out.innerHTML = `<div class="spm-muted">❌ IA indisponible (${esc(res.error)}).</div>`; return; }
+        const res = await this._hass.connection.sendMessagePromise({
+          type: `${DOMAIN}/search_spirit`, query: q, language: this._lang(),
+        });
+        if (res?.error) { out.innerHTML = `<div class="spm-muted">${esc(this._t("ai_unavailable", { err: res.error }))}</div>`; return; }
         const list = res?.results || [];
-        if (!list.length) { out.innerHTML = `<div class="spm-muted">Aucun résultat trouvé.</div>`; return; }
+        if (!list.length) { out.innerHTML = `<div class="spm-muted">${esc(this._t("ai_no_results"))}</div>`; return; }
         out.innerHTML = list.map((it, idx) => `
           <div class="spm-jrow spm-jrow--click" data-pick-ai="${idx}">
             <div>
               <b>${esc(it.name)}</b>
-              <div class="spm-muted">${[CATEGORIES[it.category]?.label, it.substyle, it.abv ? `${it.abv}%` : "", fmtEur(it.price)].filter(Boolean).map(esc).join(" · ")}</div>
+              <div class="spm-muted">${[it.category ? this._catLabel(it.category) : "", it.substyle, it.abv ? `${it.abv}%` : "", fmtEur(it.price)].filter(Boolean).map(esc).join(" · ")}</div>
             </div>
-            <span class="spm-badge">Choisir</span>
+            <span class="spm-badge">${esc(this._t("choose_btn"))}</span>
           </div>`).join("");
         out.querySelectorAll("[data-pick-ai]").forEach((row) =>
           row.addEventListener("click", () => fillFormFromAI(list[parseInt(row.dataset.pickAi, 10)]))
         );
       } catch (err) {
-        out.innerHTML = `<div class="spm-muted">❌ Erreur réseau.</div>`;
+        out.innerHTML = `<div class="spm-muted">${esc(this._t("network_err"))}</div>`;
       }
     };
     box.querySelector("#sp-ai-go")?.addEventListener("click", doAiSearch);
@@ -2088,7 +3003,7 @@ class SpiritueuxCard extends HTMLElement {
     box.querySelector("#f-save")?.addEventListener("click", async () => {
       const val = (id) => (box.querySelector(id)?.value || "").trim();
       const name = val("#f-name");
-      if (!name) { this._showToast("error", "Le nom est obligatoire."); return; }
+      if (!name) { this._showToast("error", this._t("name_required")); return; }
       const payload = {
         name,
         category: val("#f-category"),
@@ -2138,7 +3053,7 @@ class SpiritueuxCard extends HTMLElement {
             });
           }
           this._closeModal();
-          this._showToast("success", "Spiritueux mis à jour ✓");
+          this._showToast("success", this._t("spirit_updated"));
         }
       } else {
         payload.bar_id = val("#f-bar") || this._barId;
@@ -2146,7 +3061,7 @@ class SpiritueuxCard extends HTMLElement {
         payload.quantity = parseInt(val("#f-qty"), 10) || 1;
         if (await this._callService("add_spirit", payload)) {
           this._closeModal();
-          this._showToast("success", "Ajouté au bar 🥃");
+          this._showToast("success", this._t("spirit_added"));
         }
       }
     });
@@ -2179,25 +3094,25 @@ class SpiritueuxCard extends HTMLElement {
 
   _detailHTML(s) {
     const cat = CATEGORIES[s.category] || CATEGORIES.other;
-    const cons = computeConservation(s);
+    const cons = computeConservation(s, null, this._lang());
     const isOpen = s.status === "opened";
     const fill = parseInt(s.fill_level ?? 100, 10);
     const fullVal = parseFloat(s.estimated_value || s.price || 0) || 0;
     const remVal = remainingValue(s);
     const valBadge = fullVal > 0
       ? (isOpen && fill < 100
-          ? `<span class="spm-badge">Valeur restante : ${esc(fmtEur(remVal))} (pleine : ${esc(fmtEur(fullVal))})</span>`
-          : (s.estimated_value ? `<span class="spm-badge">Valeur : ${esc(fmtEur(fullVal))}</span>` : ""))
+          ? `<span class="spm-badge">${esc(this._t("val_remaining", { rem: fmtEur(remVal), full: fmtEur(fullVal) }))}</span>`
+          : (s.estimated_value ? `<span class="spm-badge">${esc(this._t("val_full", { full: fmtEur(fullVal) }))}</span>` : ""))
       : "";
     const aromas = parseAromaProfile(s.aroma_profile);
     const bannerCls = isOpen ? `spm-banner--${cons.state}` : `spm-banner--${cons.state === "sealed" ? "sealed" : cons.state}`;
     const infoRows = [
-      ["🥃 Service", s.serving_advice],
-      ["⏰ Quand la boire", s.when_to_drink],
-      ["🍫 Accords", s.pairings],
-      ["🍸 Cocktails", s.cocktails],
-      ["📝 Dégustation", s.tasting_notes],
-      ["📌 Notes perso", s.notes],
+      [this._t("det_service"), s.serving_advice],
+      [this._t("det_when"), s.when_to_drink],
+      [this._t("det_pairings"), s.pairings],
+      [this._t("det_cocktails"), s.cocktails],
+      [this._t("det_tasting"), s.tasting_notes],
+      [this._t("det_notes"), s.notes],
     ].filter((x) => x[1]);
 
     const bars = this._data?.bars || [];
@@ -2221,12 +3136,12 @@ class SpiritueuxCard extends HTMLElement {
               ${s.volume ? `<span class="spm-badge">${esc(s.volume)}</span>` : ""}
               ${s.cask ? `<span class="spm-badge">🪵 ${esc(s.cask)}</span>` : ""}
               ${s.bottler ? `<span class="spm-badge">🏷️ ${esc(s.bottler)}</span>` : ""}
-              ${s.cask_number ? `<span class="spm-badge">Fût #${esc(s.cask_number)}</span>` : ""}
-              ${s.bottling_year ? `<span class="spm-badge">Emb. ${esc(s.bottling_year)}</span>` : ""}
+              ${s.cask_number ? `<span class="spm-badge">Cask #${esc(s.cask_number)}</span>` : ""}
+              ${s.bottling_year ? `<span class="spm-badge">${esc(s.bottling_year)}</span>` : ""}
               ${s.outturn ? `<span class="spm-badge">${esc(s.outturn)}</span>` : ""}
-              ${s.cask_strength ? `<span class="spm-badge">🔥 Brut de fût</span>` : ""}
-              ${s.natural_color ? `<span class="spm-badge">Non filtré</span>` : ""}
-              ${(!this._guestMode && s.price) ? `<span class="spm-badge">Achat : ${esc(fmtEur(s.price))}</span>` : ""}
+              ${s.cask_strength ? `<span class="spm-badge">${esc(this._t("cask_strength_badge"))}</span>` : ""}
+              ${s.natural_color ? `<span class="spm-badge">${esc(this._t("non_chill_badge"))}</span>` : ""}
+              ${(!this._guestMode && s.price) ? `<span class="spm-badge">${esc(this._t("buy_price", { p: fmtEur(s.price) }))}</span>` : ""}
               ${!this._guestMode ? valBadge : ""}
               <span class="spm-badge">📍 ${esc(this._barNameOf(s))} · ${esc(this._shelfNameOf(s))}</span>
             </div>
@@ -2234,26 +3149,26 @@ class SpiritueuxCard extends HTMLElement {
         </div>
 
         <div class="spm-banner ${bannerCls}">
-          <b>${isOpen ? "🔓 Bouteille ouverte" : "🔒 Bouteille fermée"}</b> — ${esc(cons.reason)}
+          <b>${esc(isOpen ? this._t("det_opened_hdr") : this._t("det_sealed_hdr"))}</b> — ${esc(cons.reason)}
         </div>
 
         ${this._guestMode ? "" : (isOpen ? `
         <div class="spm-field">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-            <span class="spm-label">Niveau restant (${fill}%)</span>
-            <button type="button" class="spm-btn spm-btn--ghost" id="det-seal" style="padding:3px 8px;font-size:0.75rem">🔒 Marquer fermée</button>
+            <span class="spm-label">${esc(this._t("det_fill_lbl", { fill }))}</span>
+            <button type="button" class="spm-btn spm-btn--ghost" id="det-seal" style="padding:3px 8px;font-size:0.75rem">${esc(this._t("det_mark_sealed"))}</button>
           </div>
           <div class="spm-fillbar">
-            ${FILL_LEVELS.map((fl) => `<button type="button" class="spm-fillbtn ${fill === fl.v ? "active" : ""}" data-set-fill="${fl.v}">${fl.label}</button>`).join("")}
+            ${FILL_LEVELS.map((fl) => `<button type="button" class="spm-fillbtn ${fill === fl.v ? "active" : ""}" data-set-fill="${fl.v}">${esc(this._fillLabel(fl.v))}</button>`).join("")}
           </div>
         </div>` : `
         <div style="margin-bottom:12px">
-          <button type="button" class="spm-btn spm-btn--green" id="det-open" style="width:100%">🔓 Ouvrir cette bouteille (100% · aujourd'hui)</button>
+          <button type="button" class="spm-btn spm-btn--green" id="det-open" style="width:100%">${esc(this._t("det_open_now"))}</button>
         </div>`)}
 
         ${this._guestMode ? "" : `
         <div class="spm-field">
-          <label class="spm-label">📍 Emplacement (déplacer vers)</label>
+          <label class="spm-label">${esc(this._t("det_move_lbl"))}</label>
           <div style="display:grid;grid-template-columns:${bars.length > 1 ? "1fr 1fr" : "1fr"};gap:8px">
             ${bars.length > 1 ? `
             <select class="spm-select" id="det-move-bar">
@@ -2267,10 +3182,10 @@ class SpiritueuxCard extends HTMLElement {
 
         ${aromas ? `
         <div class="spm-card">
-          <div class="spm-label" style="margin-bottom:8px">Profil aromatique</div>
+          <div class="spm-label" style="margin-bottom:8px">${esc(this._t("det_aroma_profile"))}</div>
           ${AROMA_AXES.filter((a) => aromas[a] > 0).map((a) => `
             <div class="spm-aroma-row">
-              <span class="spm-aroma-lbl">${a}</span>
+              <span class="spm-aroma-lbl">${esc(this._aromaLabel(a))}</span>
               <div class="spm-aroma-track"><div class="spm-aroma-bar" style="width:${aromas[a]}%"></div></div>
               <span>${aromas[a]}</span>
             </div>`).join("")}
@@ -2278,17 +3193,17 @@ class SpiritueuxCard extends HTMLElement {
 
         ${infoRows.map(([lbl, txt]) => `
           <div class="spm-card">
-            <div class="spm-label" style="margin-bottom:3px">${lbl}</div>
+            <div class="spm-label" style="margin-bottom:3px">${esc(lbl)}</div>
             <div>${esc(txt)}</div>
           </div>`).join("")}
       </div>
       <div class="spm-footer">
-        ${this._guestMode ? `<button class="spm-btn spm-btn--ghost" data-close>Fermer</button>` : `
-        <button class="spm-btn spm-btn--gold" id="det-taste">🥃 Déguster / Noter</button>
-        <button class="spm-btn" id="det-enrich">✨ Enrichir IA</button>
-        <button class="spm-btn" id="det-edit">✏️ Modifier</button>
-        <button class="spm-btn" id="det-dup">📋 Dupliquer</button>
-        <button class="spm-btn" id="det-release">🤝 Vendre / Offrir</button>
+        ${this._guestMode ? `<button class="spm-btn spm-btn--ghost" data-close>${esc(this._t("close"))}</button>` : `
+        <button class="spm-btn spm-btn--gold" id="det-taste">${esc(this._t("det_taste_btn"))}</button>
+        <button class="spm-btn" id="det-enrich">${esc(this._t("det_enrich_btn"))}</button>
+        <button class="spm-btn" id="det-edit">${esc(this._t("det_edit_btn"))}</button>
+        <button class="spm-btn" id="det-dup">${esc(this._t("det_dup_btn"))}</button>
+        <button class="spm-btn" id="det-release">${esc(this._t("det_release_btn"))}</button>
         <button class="spm-btn spm-btn--danger" id="det-del">🗑️</button>`}
       </div>`;
   }
@@ -2298,7 +3213,7 @@ class SpiritueuxCard extends HTMLElement {
       if (await this._callService("set_bottle_status", { spirit_id: spirit.id, status: "opened", fill_level: 100 })) {
         const refreshed = (this._data?.all_spirits || []).find((x) => x.id === spirit.id);
         if (refreshed) this._openModal("detail", { spirit: refreshed });
-        this._showToast("success", "Bouteille marquée ouverte 🔓");
+        this._showToast("success", this._t("opened_toast"));
       }
     });
     box.querySelector("#det-seal")?.addEventListener("click", async () => {
@@ -2326,7 +3241,7 @@ class SpiritueuxCard extends HTMLElement {
       })) {
         const refreshed = (this._data?.all_spirits || []).find((x) => x.id === spirit.id);
         if (refreshed) this._openModal("detail", { spirit: refreshed });
-        this._showToast("success", `📦 Déplacée vers ${this._shelfNameOf({ ...spirit, bar_id: barId, shelf_id: shelfId })}`);
+        this._showToast("success", this._t("moved_short_toast", { shelf: this._shelfNameOf({ ...spirit, bar_id: barId, shelf_id: shelfId }) }));
       }
     };
     box.querySelector("#det-move-bar")?.addEventListener("change", async (e) => {
@@ -2350,7 +3265,7 @@ class SpiritueuxCard extends HTMLElement {
     box.querySelector("#det-del")?.addEventListener("click", async () => {
       if (await this._callService("remove_spirit", { spirit_id: spirit.id, reason: "remove" })) {
         this._closeModal();
-        this._showToast("success", "Bouteille retirée.");
+        this._showToast("success", this._t("removed_toast"));
       }
     });
     box.querySelector("#det-enrich")?.addEventListener("click", async () => {
@@ -2358,15 +3273,15 @@ class SpiritueuxCard extends HTMLElement {
       if (b) { b.disabled = true; b.textContent = "⏳ Gemini..."; }
       try {
         const res = await this._hass.connection.sendMessagePromise({
-          type: `${DOMAIN}/enrich_spirit`, spirit_id: spirit.id,
+          type: `${DOMAIN}/enrich_spirit`, spirit_id: spirit.id, language: this._lang(),
         });
-        if (res?.error) { this._showToast("error", `IA indisponible (${res.error})`); if (b) { b.disabled = false; b.textContent = "✨ Enrichir IA"; } return; }
+        if (res?.error) { this._showToast("error", this._t("ai_unavailable", { err: res.error })); if (b) { b.disabled = false; b.textContent = this._t("det_enrich_btn"); } return; }
         await this._fetchData();
         const refreshed = (this._data?.all_spirits || []).find((x) => x.id === spirit.id) || res.spirit;
         if (refreshed) this._openModal("detail", { spirit: refreshed });
-        this._showToast("success", "Fiche & estimation enrichies ✨");
+        this._showToast("success", this._t("enriched_toast"));
       } catch (err) {
-        if (b) { b.disabled = false; b.textContent = "✨ Enrichir IA"; }
+        if (b) { b.disabled = false; b.textContent = this._t("det_enrich_btn"); }
       }
     });
   }
@@ -2377,44 +3292,44 @@ class SpiritueuxCard extends HTMLElement {
     const today = new Date().toISOString().slice(0, 10);
     return `
       <div class="spm-header">
-        <span class="spm-title">🥃 Dégustation — ${esc(spirit.name)}</span>
+        <span class="spm-title">${esc(this._t("taste_title", { name: spirit.name }))}</span>
         <button class="spm-close" data-close>✕</button>
       </div>
       <div class="spm-body">
         <div class="spm-field">
-          <label class="spm-label">Ma note</label>
+          <label class="spm-label">${esc(this._t("my_rating"))}</label>
           <div class="spm-stars" id="t-stars">${[1,2,3,4,5].map((n) => `<span class="spm-star" data-star="${n}">☆</span>`).join("")}</div>
           <input type="hidden" id="t-rating" value="0">
         </div>
         <div class="spm-field">
-          <label class="spm-label">Mode de service</label>
+          <label class="spm-label">${esc(this._t("serve_mode"))}</label>
           <div class="spm-chips" id="t-modes">
-            ${SERVE_MODES.map((m, i) => `<button type="button" class="spm-chip ${i === 0 ? "active" : ""}" data-smode="${esc(m)}">${esc(m)}</button>`).join("")}
+            ${SERVE_MODES.map((m, i) => `<button type="button" class="spm-chip ${i === 0 ? "active" : ""}" data-smode="${esc(m)}">${esc(this._serveLabel(m))}</button>`).join("")}
           </div>
         </div>
         <div class="spm-grid">
           <div class="spm-field">
-            <label class="spm-label">Date</label>
+            <label class="spm-label">${esc(this._t("date_lbl"))}</label>
             <input class="spm-input" id="t-date" type="date" value="${today}">
           </div>
           <div class="spm-field">
-            <label class="spm-label">Niveau après dégustation</label>
+            <label class="spm-label">${esc(this._t("fill_after"))}</label>
             <select class="spm-select" id="t-nextfill">
-              <option value="keep">Inchangé (${spirit.status === "opened" ? `${spirit.fill_level}%` : "ouvrira à 100%"})</option>
-              ${FILL_LEVELS.map((fl) => `<option value="${fl.v}">${fl.label}</option>`).join("")}
-              <option value="finish">🏁 Bouteille terminée (retirer du bar)</option>
+              <option value="keep">${esc(spirit.status === "opened" ? this._t("unchanged_opened", { fill: spirit.fill_level }) : this._t("unchanged_sealed"))}</option>
+              ${FILL_LEVELS.map((fl) => `<option value="${fl.v}">${esc(this._fillLabel(fl.v))}</option>`).join("")}
+              <option value="finish">${esc(this._t("finish_bottle_opt"))}</option>
             </select>
           </div>
         </div>
         <div class="spm-field">
-          <label class="spm-label">Commentaire de dégustation</label>
-          <textarea class="spm-textarea" id="t-comment" placeholder="Arômes perçus, avec ou sans eau, accord..."></textarea>
+          <label class="spm-label">${esc(this._t("taste_comment"))}</label>
+          <textarea class="spm-textarea" id="t-comment" placeholder="${esc(this._t("taste_comment_ph"))}"></textarea>
         </div>
       </div>
       <div class="spm-footer">
-        <button class="spm-btn spm-btn--ghost" data-close>Annuler</button>
-        <button class="spm-btn" id="t-later">⏳ Noter plus tard</button>
-        <button class="spm-btn spm-btn--gold" id="t-submit">🥃 Valider</button>
+        <button class="spm-btn spm-btn--ghost" data-close>${esc(this._t("cancel"))}</button>
+        <button class="spm-btn" id="t-later">${esc(this._t("rate_later"))}</button>
+        <button class="spm-btn spm-btn--gold" id="t-submit">${esc(this._t("validate_btn"))}</button>
       </div>`;
   }
 
@@ -2461,7 +3376,7 @@ class SpiritueuxCard extends HTMLElement {
       if (nf !== "keep" && nf !== "finish") payload.new_fill_level = parseInt(nf, 10);
       if (await this._callService("log_tasting", payload)) {
         this._closeModal();
-        this._showToast("success", pending ? "À noter plus tard dans le journal ⏳" : "Dégustation enregistrée 🥃");
+        this._showToast("success", pending ? this._t("taste_later_toast") : this._t("taste_saved_toast"));
       }
     };
     box.querySelector("#t-later")?.addEventListener("click", () => submit(true));
@@ -2476,30 +3391,30 @@ class SpiritueuxCard extends HTMLElement {
       </div>
       <div class="spm-body">
         <div class="spm-field">
-          <label class="spm-label">Ma note</label>
+          <label class="spm-label">${esc(this._t("my_rating"))}</label>
           <div class="spm-stars" id="te-stars">${[1,2,3,4,5].map((n) => `<span class="spm-star" data-star="${n}">☆</span>`).join("")}</div>
           <input type="hidden" id="te-rating" value="${Math.round(parseFloat(entry.my_rating) || 0)}">
         </div>
         <div class="spm-grid">
           <div class="spm-field">
-            <label class="spm-label">Service</label>
+            <label class="spm-label">${esc(this._t("service_lbl"))}</label>
             <select class="spm-select" id="te-mode">
-              ${SERVE_MODES.map((m) => `<option value="${esc(m)}" ${entry.serve_mode === m ? "selected" : ""}>${esc(m)}</option>`).join("")}
+              ${SERVE_MODES.map((m) => `<option value="${esc(m)}" ${entry.serve_mode === m ? "selected" : ""}>${esc(this._serveLabel(m))}</option>`).join("")}
             </select>
           </div>
           <div class="spm-field">
-            <label class="spm-label">Date</label>
+            <label class="spm-label">${esc(this._t("date_lbl"))}</label>
             <input class="spm-input" id="te-date" type="date" value="${esc(entry.date || "")}">
           </div>
         </div>
         <div class="spm-field">
-          <label class="spm-label">Commentaire</label>
+          <label class="spm-label">${esc(this._t("comment_lbl"))}</label>
           <textarea class="spm-textarea" id="te-comment">${esc(entry.my_comment || "")}</textarea>
         </div>
       </div>
       <div class="spm-footer">
-        <button class="spm-btn spm-btn--ghost" id="te-back">← Journal</button>
-        <button class="spm-btn spm-btn--gold" id="te-save">💾 Enregistrer</button>
+        <button class="spm-btn spm-btn--ghost" id="te-back">${esc(this._t("back_journal"))}</button>
+        <button class="spm-btn spm-btn--gold" id="te-save">💾 ${esc(this._t("save"))}</button>
       </div>`;
   }
 
@@ -2517,7 +3432,7 @@ class SpiritueuxCard extends HTMLElement {
       });
       if (ok) {
         this._openModal("journal", {});
-        this._showToast("success", "Dégustation mise à jour ✓");
+        this._showToast("success", this._t("taste_updated_toast"));
       }
     });
   }
@@ -2528,39 +3443,39 @@ class SpiritueuxCard extends HTMLElement {
     const today = new Date().toISOString().slice(0, 10);
     return `
       <div class="spm-header">
-        <span class="spm-title">🤝 Vendre / Offrir — ${esc(spirit.name)}</span>
+        <span class="spm-title">${esc(this._t("release_title", { name: spirit.name }))}</span>
         <button class="spm-close" data-close>✕</button>
       </div>
       <div class="spm-body">
         <div class="spm-grid">
           <div class="spm-field">
-            <label class="spm-label">Motif</label>
+            <label class="spm-label">${esc(this._t("reason_lbl"))}</label>
             <select class="spm-select" id="rel-reason">
-              <option value="gift">🎁 Offrir (cadeau)</option>
-              <option value="sell">💰 Vendre</option>
+              <option value="gift">${esc(this._t("gift_opt"))}</option>
+              <option value="sell">${esc(this._t("sell_opt"))}</option>
             </select>
           </div>
           <div class="spm-field">
-            <label class="spm-label">Date</label>
+            <label class="spm-label">${esc(this._t("date_lbl"))}</label>
             <input class="spm-input" id="rel-date" type="date" value="${today}">
           </div>
           <div class="spm-field">
-            <label class="spm-label">Destinataire / Acheteur</label>
-            <input class="spm-input" id="rel-recipient" placeholder="Prénom...">
+            <label class="spm-label">${esc(this._t("recipient_lbl"))}</label>
+            <input class="spm-input" id="rel-recipient" placeholder="${esc(this._t("recipient_ph"))}">
           </div>
           <div class="spm-field" id="rel-price-wrap" style="display:none">
-            <label class="spm-label">Prix de vente (€)</label>
+            <label class="spm-label">${esc(this._t("sale_price_lbl"))}</label>
             <input class="spm-input" id="rel-price" type="number" step="0.5" value="${esc(spirit.estimated_value || spirit.price || "")}">
           </div>
           <div class="spm-field spm-field--full">
-            <label class="spm-label">Commentaire</label>
+            <label class="spm-label">${esc(this._t("comment_lbl"))}</label>
             <input class="spm-input" id="rel-comment">
           </div>
         </div>
       </div>
       <div class="spm-footer">
-        <button class="spm-btn spm-btn--ghost" data-close>Annuler</button>
-        <button class="spm-btn spm-btn--gold" id="rel-submit">Valider la sortie</button>
+        <button class="spm-btn spm-btn--ghost" data-close>${esc(this._t("cancel"))}</button>
+        <button class="spm-btn spm-btn--gold" id="rel-submit">${esc(this._t("release_validate"))}</button>
       </div>`;
   }
 
@@ -2580,7 +3495,7 @@ class SpiritueuxCard extends HTMLElement {
       if (reason === "sell") payload.sale_price = parseFloat(box.querySelector("#rel-price")?.value || "0") || 0;
       if (await this._callService("remove_spirit", payload)) {
         this._closeModal();
-        this._showToast("success", reason === "sell" ? "Vente enregistrée 💰" : "Cadeau enregistré 🎁");
+        this._showToast("success", reason === "sell" ? this._t("sale_saved_toast") : this._t("gift_saved_toast"));
       }
     });
   }
@@ -2605,14 +3520,15 @@ class SpiritueuxCard extends HTMLElement {
     const hasMulti = bars.length > 1;
     const scope = this._barmanScope || "all";
     const pool = this._barmanPool();
+    const lang = this._lang();
 
     const groups = { urgent: [], soon: [], ok: [], sealed: [] };
-    for (const s of pool) groups[computeConservation(s).state].push(s);
+    for (const s of pool) groups[computeConservation(s, null, lang).state].push(s);
 
     const renderGroup = (title, items) => items.length ? `
-      <div class="spm-label" style="margin:10px 0 6px">${title} (${items.length})</div>
+      <div class="spm-label" style="margin:10px 0 6px">${esc(title)} (${items.length})</div>
       ${items.map((s) => {
-        const c = computeConservation(s);
+        const c = computeConservation(s, null, lang);
         return `
           <div class="spm-jrow spm-jrow--click" data-bopen="${esc(s.id)}">
             <div>
@@ -2625,128 +3541,129 @@ class SpiritueuxCard extends HTMLElement {
 
     return `
       <div class="spm-header">
-        <span class="spm-title">🍸 Barman IA & Conseils</span>
+        <span class="spm-title">${esc(this._t("barman_title"))}</span>
         <button class="spm-close" data-close>✕</button>
       </div>
       <div class="spm-body">
         ${hasMulti ? `
         <div class="spm-scope" id="bm-scope">
-          <button type="button" class="spm-scope-btn ${scope === "all" ? "active" : ""}" data-bmscope="all">🏛️ Tous les bars</button>
-          <button type="button" class="spm-scope-btn ${scope === "bar" ? "active" : ""}" data-bmscope="bar">📍 ${esc(this._data?.bar?.name || "Ce bar")}</button>
+          <button type="button" class="spm-scope-btn ${scope === "all" ? "active" : ""}" data-bmscope="all">${esc(this._t("all_bars"))}</button>
+          <button type="button" class="spm-scope-btn ${scope === "bar" ? "active" : ""}" data-bmscope="bar">📍 ${esc(this._data?.bar?.name || this._t("this_bar_fallback"))}</button>
         </div>` : ""}
 
         <div class="spm-tabs">
-          <button type="button" class="spm-tab ${tab === "recommend" ? "active" : ""}" data-bmtab="recommend">🥃 Que boire ?</button>
-          <button type="button" class="spm-tab ${tab === "cocktails" ? "active" : ""}" data-bmtab="cocktails">🍹 Cocktails</button>
-          <button type="button" class="spm-tab ${tab === "finish" ? "active" : ""}" data-bmtab="finish">⏰ À finir (${groups.urgent.length + groups.soon.length})</button>
-          <button type="button" class="spm-tab ${tab === "shop" ? "active" : ""}" data-bmtab="shop">🛒 Caviste</button>
-          <button type="button" class="spm-tab ${tab === "audit" ? "active" : ""}" data-bmtab="audit">🎯 Audit</button>
+          <button type="button" class="spm-tab ${tab === "recommend" ? "active" : ""}" data-bmtab="recommend">${esc(this._t("bm_tab_rec"))}</button>
+          <button type="button" class="spm-tab ${tab === "cocktails" ? "active" : ""}" data-bmtab="cocktails">${esc(this._t("bm_tab_cocktails"))}</button>
+          <button type="button" class="spm-tab ${tab === "finish" ? "active" : ""}" data-bmtab="finish">${esc(this._t("bm_tab_finish", { n: groups.urgent.length + groups.soon.length }))}</button>
+          <button type="button" class="spm-tab ${tab === "shop" ? "active" : ""}" data-bmtab="shop">${esc(this._t("bm_tab_shop"))}</button>
+          <button type="button" class="spm-tab ${tab === "audit" ? "active" : ""}" data-bmtab="audit">${esc(this._t("bm_tab_audit"))}</button>
         </div>
 
         <div id="bm-pane-recommend" style="display:${tab === "recommend" ? "block" : "none"}">
           <div class="spm-card" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <span style="font-size:0.82rem;font-weight:600">🎲 Pour Picker</span>
+            <span style="font-size:0.82rem;font-weight:600">${esc(this._t("pour_picker_title"))}</span>
             <select class="spm-select" id="bm-pick-filter" style="flex:1;min-width:130px;padding:5px 8px;font-size:0.78rem">
-              <option value="opened">Ouvertes</option>
-              <option value="urgent">À finir / À surveiller</option>
-              <option value="all">Toutes</option>
+              <option value="opened">${esc(this._t("filter_opened"))}</option>
+              <option value="urgent">${esc(this._t("pour_urgent"))}</option>
+              <option value="all">${esc(this._t("filter_all"))}</option>
             </select>
-            <button type="button" class="spm-btn spm-btn--gold" id="bm-pick-go" style="padding:6px 10px;font-size:0.78rem">Choisis pour moi</button>
+            <button type="button" class="spm-btn spm-btn--gold" id="bm-pick-go" style="padding:6px 10px;font-size:0.78rem">${esc(this._t("pick_for_me"))}</button>
           </div>
           <div id="bm-pick-out"></div>
           <div class="spm-chips" id="bm-moods">
-            ${BARMAN_MOODS.map((m) => `<button type="button" class="spm-chip" data-mood="${esc(m)}">${esc(m)}</button>`).join("")}
+            ${BARMAN_MOODS.map((m) => `<button type="button" class="spm-chip" data-mood="${esc(m)}">${esc(this._moodLabel(m))}</button>`).join("")}
           </div>
           <div class="spm-field">
-            <input class="spm-input" id="bm-notes" placeholder="Précision libre (ex. envie de rhum épicé, dessert aux pommes...)">
+            <input class="spm-input" id="bm-notes" placeholder="${esc(this._t("bm_notes_ph"))}">
           </div>
           <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;margin-bottom:10px;cursor:pointer">
-            <input type="checkbox" id="bm-opened-only"> Privilégier uniquement les bouteilles déjà ouvertes
+            <input type="checkbox" id="bm-opened-only"> ${esc(this._t("bm_opened_only"))}
           </label>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-            <button type="button" class="spm-btn spm-btn--gold" id="bm-go" style="flex:1">✨ Demander au Barman</button>
-            <button type="button" class="spm-btn" id="bm-flight-go" style="flex:1">🥃 Flight (3 verres)</button>
+            <button type="button" class="spm-btn spm-btn--gold" id="bm-go" style="flex:1">${esc(this._t("bm_ask_btn"))}</button>
+            <button type="button" class="spm-btn" id="bm-flight-go" style="flex:1">${esc(this._t("bm_flight_btn"))}</button>
           </div>
           <div id="bm-rec-out"></div>
         </div>
 
         <div id="bm-pane-cocktails" style="display:${tab === "cocktails" ? "block" : "none"}">
           <details class="spm-card" style="padding:8px 10px">
-            <summary style="cursor:pointer;font-size:0.8rem;font-weight:600;color:#d49b4b">🍋 Mon garde-manger (${(this._data?.pantry || []).length} sélectionné(s))</summary>
+            <summary style="cursor:pointer;font-size:0.8rem;font-weight:600;color:#d49b4b">${esc(this._t("pantry_summary", { n: (this._data?.pantry || []).length }))}</summary>
             <div class="spm-chips" style="margin-top:8px;margin-bottom:2px">
-              ${PANTRY_ITEMS.map(([k, lbl]) => {
+              ${PANTRY_ITEMS.map((row) => {
+                const k = row[0];
                 const on = (this._data?.pantry || []).includes(k);
-                return `<button type="button" class="spm-chip ${on ? "active" : ""}" data-pantry="${esc(k)}">${esc(lbl)}</button>`;
+                return `<button type="button" class="spm-chip ${on ? "active" : ""}" data-pantry="${esc(k)}">${esc(this._pantryLabel(row))}</button>`;
               }).join("")}
             </div>
           </details>
           <div class="spm-field">
-            <input class="spm-input" id="bm-ck-pref" placeholder="Style souhaité (ex. frais et citronné, Old Fashioned, tiki...)">
+            <input class="spm-input" id="bm-ck-pref" placeholder="${esc(this._t("ck_pref_ph"))}">
           </div>
           <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;margin-bottom:10px;cursor:pointer">
-            <input type="checkbox" id="bm-ck-opened"> Utiliser uniquement des bouteilles déjà ouvertes
+            <input type="checkbox" id="bm-ck-opened"> ${esc(this._t("ck_opened_only"))}
           </label>
-          <button type="button" class="spm-btn spm-btn--gold" id="bm-ck-go" style="width:100%;margin-bottom:10px">🍹 Proposer des cocktails</button>
+          <button type="button" class="spm-btn spm-btn--gold" id="bm-ck-go" style="width:100%;margin-bottom:10px">${esc(this._t("ck_go_btn"))}</button>
           <div id="bm-ck-out"></div>
           <div id="bm-fav-cocktails">${this._favCocktailsHTML()}</div>
         </div>
 
         <div id="bm-pane-finish" style="display:${tab === "finish" ? "block" : "none"}">
-          ${renderGroup("🔴 À finir rapidement", groups.urgent)}
-          ${renderGroup("🟠 À surveiller", groups.soon)}
-          ${renderGroup("🟢 Ouvertes — bonne tenue", groups.ok)}
-          ${renderGroup("🔒 Fermées", groups.sealed)}
-          ${!pool.length ? `<div class="spm-muted">Aucune bouteille dans ce périmètre.</div>` : ""}
+          ${renderGroup(this._t("grp_urgent"), groups.urgent)}
+          ${renderGroup(this._t("grp_soon"), groups.soon)}
+          ${renderGroup(this._t("grp_ok"), groups.ok)}
+          ${renderGroup(this._t("grp_sealed"), groups.sealed)}
+          ${!pool.length ? `<div class="spm-muted">${esc(this._t("no_bottles_scope"))}</div>` : ""}
         </div>
 
         <div id="bm-pane-shop" style="display:${tab === "shop" ? "block" : "none"}">
           <div class="spm-card">
-            <div class="spm-label" style="margin-bottom:6px">🛒 Mode Caviste — vérifier avant d'acheter</div>
+            <div class="spm-label" style="margin-bottom:6px">${esc(this._t("shop_card_title"))}</div>
             <div class="spm-grid">
               <div class="spm-field">
-                <input class="spm-input" id="bm-shop-q" placeholder="Nom de la bouteille (ou photo ci-dessous)">
+                <input class="spm-input" id="bm-shop-q" placeholder="${esc(this._t("shop_q_ph"))}">
               </div>
               <div class="spm-field">
-                <input class="spm-input" id="bm-shop-price" type="number" step="0.5" placeholder="Prix en rayon (€)">
+                <input class="spm-input" id="bm-shop-price" type="number" step="0.5" placeholder="${esc(this._t("shop_price_ph"))}">
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               <label class="spm-upload spm-upload--compact" for="bm-shop-photo">
                 <input type="file" id="bm-shop-photo" accept="image/*">
                 <span class="spm-upload-ico">📷</span>
-                <span class="spm-upload-title">Appuyer pour photo / fichier</span>
+                <span class="spm-upload-title">${esc(this._t("shop_upload_compact"))}</span>
               </label>
-              <button type="button" class="spm-btn spm-btn--gold" id="bm-shop-go">🔍 Vérifier</button>
+              <button type="button" class="spm-btn spm-btn--gold" id="bm-shop-go">${esc(this._t("verify_btn"))}</button>
             </div>
           </div>
           <div id="bm-shop-out"></div>
           <div class="spm-card" style="margin-top:10px">
-            <div class="spm-label" style="margin-bottom:6px">⭐ Ma Wishlist (${(this._data?.wishlist || []).length})</div>
+            <div class="spm-label" style="margin-bottom:6px">${esc(this._t("wishlist_title", { n: (this._data?.wishlist || []).length }))}</div>
             <div style="display:flex;gap:6px;margin-bottom:8px">
-              <input class="spm-input" id="wl-name" placeholder="Ajouter une bouteille à surveiller...">
-              <input class="spm-input" id="wl-price" type="number" step="1" placeholder="Prix €" style="width:90px">
+              <input class="spm-input" id="wl-name" placeholder="${esc(this._t("wl_ph"))}">
+              <input class="spm-input" id="wl-price" type="number" step="1" placeholder="${esc(this._t("price_eur_ph"))}" style="width:90px">
               <button type="button" class="spm-btn spm-btn--gold" id="wl-add">+</button>
             </div>
             ${(this._data?.wishlist || []).length ? (this._data.wishlist || []).map((w) => `
               <div class="spm-jrow">
                 <div>
-                  <b>${esc(w.name)}</b> ${w.target_price > 0 ? `<span class="spm-badge">Cible : ${esc(fmtEur(w.target_price))}</span>` : ""}
+                  <b>${esc(w.name)}</b> ${w.target_price > 0 ? `<span class="spm-badge">${esc(this._t("wl_target", { p: fmtEur(w.target_price) }))}</span>` : ""}
                   <div class="spm-muted">${[w.substyle, w.region, w.age, w.abv ? `${w.abv}%` : ""].filter(Boolean).map(esc).join(" · ")}</div>
                 </div>
                 <div style="display:flex;gap:4px">
-                  <button type="button" class="spm-btn spm-btn--green" data-wladd="${esc(w.id)}" style="padding:4px 8px;font-size:0.74rem">+ Bar</button>
+                  <button type="button" class="spm-btn spm-btn--green" data-wladd="${esc(w.id)}" style="padding:4px 8px;font-size:0.74rem">${esc(this._t("wl_add_bar"))}</button>
                   <button type="button" class="spm-btn spm-btn--ghost" data-wldel="${esc(w.id)}" style="padding:4px 8px;font-size:0.74rem">✕</button>
                 </div>
-              </div>`).join("") : `<div class="spm-muted">Aucun souhait enregistré.</div>`}
+              </div>`).join("") : `<div class="spm-muted">${esc(this._t("wl_empty"))}</div>`}
           </div>
         </div>
 
         <div id="bm-pane-audit" style="display:${tab === "audit" ? "block" : "none"}">
           <div class="spm-field">
-            <label class="spm-label">Budget indicatif par nouvelle bouteille (€)</label>
+            <label class="spm-label">${esc(this._t("audit_budget_lbl"))}</label>
             <input class="spm-input" id="bm-budget" type="number" value="70" min="15" max="1000">
           </div>
-          <button type="button" class="spm-btn spm-btn--gold" id="bm-audit-go" style="width:100%;margin-bottom:10px">🎯 Analyser ma collection</button>
+          <button type="button" class="spm-btn spm-btn--gold" id="bm-audit-go" style="width:100%;margin-bottom:10px">${esc(this._t("audit_go_btn"))}</button>
           <div id="bm-audit-out"></div>
         </div>
       </div>`;
@@ -2758,8 +3675,8 @@ class SpiritueuxCard extends HTMLElement {
       : [];
     const ready = !missing.length && c?.ready_now !== false;
     const badge = ready
-      ? `<span class="spm-conf spm-conf--high" title="Tous les ingrédients sont dans votre bar et garde-manger">✅ Prêt à faire</span>`
-      : (missing.length ? `<span class="spm-conf spm-conf--medium">🛒 Manque ${missing.length}</span>` : "");
+      ? `<span class="spm-conf spm-conf--high" title="${esc(this._t("ck_ready_title"))}">${esc(this._t("ck_ready_badge"))}</span>`
+      : (missing.length ? `<span class="spm-conf spm-conf--medium">${esc(this._t("ck_missing_badge", { n: missing.length }))}</span>` : "");
     const copyTxt = missing.map((m) => `- ${m}`).join("\n");
     return `
       <div class="spm-card" ${missing.length ? 'style="border-color:rgba(229,154,60,0.42)"' : ""}>
@@ -2769,20 +3686,20 @@ class SpiritueuxCard extends HTMLElement {
             ${c.glass ? `<span class="spm-badge">${esc(c.glass)}</span>` : ""}
           </div>
           <div style="display:flex;gap:4px;flex-wrap:wrap">
-            ${missing.length ? `<button type="button" class="spm-btn" data-ckcopy="${esc(copyTxt)}" style="padding:3px 8px;font-size:0.74rem">📋 Copier manquants</button>` : ""}
-            ${opts.mode === "ai" ? `<button type="button" class="spm-btn" data-ckfav="${opts.idx}" style="padding:3px 8px;font-size:0.74rem">${opts.isFav ? "★ Favori" : "☆ Favori"}</button>` : ""}
+            ${missing.length ? `<button type="button" class="spm-btn" data-ckcopy="${esc(copyTxt)}" style="padding:3px 8px;font-size:0.74rem">${esc(this._t("ck_copy_missing"))}</button>` : ""}
+            ${opts.mode === "ai" ? `<button type="button" class="spm-btn" data-ckfav="${opts.idx}" style="padding:3px 8px;font-size:0.74rem">${esc(opts.isFav ? this._t("ck_fav_on") : this._t("ck_fav_off"))}</button>` : ""}
             ${opts.mode === "fav" ? `<button type="button" class="spm-btn spm-btn--ghost" data-favdel="${esc(c.id)}" style="padding:3px 8px;font-size:0.74rem">✕</button>` : ""}
           </div>
         </div>
         ${missing.length ? `
           <div class="spm-banner spm-banner--soon" style="margin:6px 0;padding:7px 9px">
-            <b>⚠️ Il vous manque :</b>
+            <b>${esc(this._t("ck_you_miss"))}</b>
             ${missing.map((m) => `<span class="spm-badge" style="border-color:#e59a3c;color:#ffd9a3;margin-left:4px">${esc(m)}</span>`).join("")}
           </div>` : ""}
-        <div class="spm-muted" style="margin-top:4px">🥃 Bar : ${esc(c.bar_ingredients)}</div>
-        ${c.extra_ingredients ? `<div class="spm-muted">🍋 Compléments : ${esc(c.extra_ingredients)}</div>` : ""}
+        <div class="spm-muted" style="margin-top:4px">${esc(this._t("ck_bar_lbl"))} ${esc(c.bar_ingredients)}</div>
+        ${c.extra_ingredients ? `<div class="spm-muted">${esc(this._t("ck_extra_lbl"))} ${esc(c.extra_ingredients)}</div>` : ""}
         <div style="margin-top:4px">${esc(c.recipe)}</div>
-        ${c.garnish ? `<div class="spm-muted" style="margin-top:3px">✨ Décor : ${esc(c.garnish)}</div>` : ""}
+        ${c.garnish ? `<div class="spm-muted" style="margin-top:3px">${esc(this._t("ck_garnish_lbl"))} ${esc(c.garnish)}</div>` : ""}
       </div>`;
   }
 
@@ -2790,10 +3707,10 @@ class SpiritueuxCard extends HTMLElement {
     const favs = this._data?.favorite_cocktails || [];
     return `
       <div style="margin-top:12px">
-        <div class="spm-label" style="margin-bottom:6px">⭐ Mes recettes favorites (${favs.length})</div>
+        <div class="spm-label" style="margin-bottom:6px">${esc(this._t("fav_cocktails_title", { n: favs.length }))}</div>
         ${favs.length
           ? favs.map((f) => this._renderCocktailCard(f, { mode: "fav" })).join("")
-          : `<div class="spm-muted">Aucune recette favorite — enregistrez-en depuis les propositions ci-dessus.</div>`}
+          : `<div class="spm-muted">${esc(this._t("fav_cocktails_empty"))}</div>`}
       </div>`;
   }
 
@@ -2825,11 +3742,12 @@ class SpiritueuxCard extends HTMLElement {
       const mode = box.querySelector("#bm-pick-filter")?.value || "opened";
       const out = box.querySelector("#bm-pick-out");
       if (!out) return;
+      const lang = this._lang();
       let pool = this._barmanPool();
       if (mode === "opened") pool = pool.filter((s) => s.status === "opened");
-      else if (mode === "urgent") pool = pool.filter((s) => ["urgent", "soon"].includes(computeConservation(s).state));
+      else if (mode === "urgent") pool = pool.filter((s) => ["urgent", "soon"].includes(computeConservation(s, null, lang).state));
       if (!pool.length) {
-        out.innerHTML = `<div class="spm-muted" style="margin-bottom:8px">Aucune bouteille dans ce filtre.</div>`;
+        out.innerHTML = `<div class="spm-muted" style="margin-bottom:8px">${esc(this._t("no_bottle_filter"))}</div>`;
         return;
       }
       const pick = pool[Math.floor(Math.random() * pool.length)];
@@ -2840,7 +3758,7 @@ class SpiritueuxCard extends HTMLElement {
             <div class="spm-muted">${[pick.substyle, pick.age, pick.abv ? `${pick.abv}%` : "", this._barNameOf(pick)].filter(Boolean).map(esc).join(" · ")}</div>
             ${pick.serving_advice ? `<div class="spm-muted">🥃 ${esc(pick.serving_advice)}</div>` : ""}
           </div>
-          <span class="spm-badge">Ouvrir →</span>
+          <span class="spm-badge">${esc(this._t("open_arrow"))}</span>
         </div>`;
       out.querySelector("[data-pick-open]")?.addEventListener("click", () => this._openModal("detail", { spirit: pick }));
     });
@@ -2858,11 +3776,12 @@ class SpiritueuxCard extends HTMLElement {
       const notes = (box.querySelector("#bm-notes")?.value || "").trim();
       const onlyOpened = !!box.querySelector("#bm-opened-only")?.checked;
       const pool = this._barmanPool();
-      if (!pool.length) { out.innerHTML = `<div class="spm-muted">Aucune bouteille disponible.</div>`; return; }
-      out.innerHTML = `<div class="spm-muted">⏳ Le Barman IA sélectionne les meilleures bouteilles...</div>`;
+      const lang = this._lang();
+      if (!pool.length) { out.innerHTML = `<div class="spm-muted">${esc(this._t("no_bottle_avail"))}</div>`; return; }
+      out.innerHTML = `<div class="spm-muted">${esc(this._t("bm_thinking"))}</div>`;
       try {
         const res = await this._hass.connection.sendMessagePromise({
-          type: `${DOMAIN}/recommend`, mood, notes, only_opened: onlyOpened, bar_id: this._barmanBarParam(),
+          type: `${DOMAIN}/recommend`, mood, notes, only_opened: onlyOpened, bar_id: this._barmanBarParam(), language: lang,
         });
         if (res?.error) {
           // Repli local sans clé Gemini : priorise ouvertes + urgentes
@@ -2870,13 +3789,13 @@ class SpiritueuxCard extends HTMLElement {
             .filter((s) => !onlyOpened || s.status === "opened")
             .sort((a, b) => {
               const rank = { urgent: 0, soon: 1, ok: 2, sealed: 3 };
-              return rank[computeConservation(a).state] - rank[computeConservation(b).state];
+              return rank[computeConservation(a, null, lang).state] - rank[computeConservation(b, null, lang).state];
             })
             .slice(0, 5);
-          out.innerHTML = `<div class="spm-card">ℹ️ Recommandation locale (IA : ${esc(res.error)}) — priorité aux bouteilles ouvertes / à finir.</div>` +
+          out.innerHTML = `<div class="spm-card">${esc(this._t("bm_local_fallback", { err: res.error }))}</div>` +
             local.map((s) => `
               <div class="spm-jrow spm-jrow--click" data-rec-open="${esc(s.id)}">
-                <div><b>${esc(s.name)}</b><div class="spm-muted">${esc(computeConservation(s).reason)}</div></div>
+                <div><b>${esc(s.name)}</b><div class="spm-muted">${esc(computeConservation(s, null, lang).reason)}</div></div>
                 <span class="spm-badge">${esc(this._barNameOf(s))}</span>
               </div>`).join("");
         } else {
@@ -2892,7 +3811,7 @@ class SpiritueuxCard extends HTMLElement {
                   ${rec.pairing ? `<div class="spm-muted">🍫 ${esc(rec.pairing)}</div>` : ""}
                 </div>
                 <span class="spm-badge">${esc(this._barNameOf(sp))}</span>
-              </div>`).join("") : `<div class="spm-muted">Aucune proposition trouvée.</div>`);
+              </div>`).join("") : `<div class="spm-muted">${esc(this._t("no_rec_found"))}</div>`);
         }
         out.querySelectorAll("[data-rec-open]").forEach((row) =>
           row.addEventListener("click", () => {
@@ -2901,7 +3820,7 @@ class SpiritueuxCard extends HTMLElement {
           })
         );
       } catch (err) {
-        out.innerHTML = `<div class="spm-muted">❌ Erreur réseau.</div>`;
+        out.innerHTML = `<div class="spm-muted">${esc(this._t("network_err"))}</div>`;
       }
     });
 
@@ -2910,23 +3829,23 @@ class SpiritueuxCard extends HTMLElement {
       const theme = (box.querySelector("#bm-notes")?.value || mood || "").trim();
       const onlyOpened = !!box.querySelector("#bm-opened-only")?.checked;
       const pool = this._barmanPool();
-      if (pool.length < 2) { out.innerHTML = `<div class="spm-muted">Il faut au moins 2 bouteilles pour un flight.</div>`; return; }
-      out.innerHTML = `<div class="spm-muted">⏳ Création du flight comparatif (3 verres)...</div>`;
+      if (pool.length < 2) { out.innerHTML = `<div class="spm-muted">${esc(this._t("flight_min_2"))}</div>`; return; }
+      out.innerHTML = `<div class="spm-muted">${esc(this._t("flight_creating"))}</div>`;
       try {
         const res = await this._hass.connection.sendMessagePromise({
-          type: `${DOMAIN}/flight`, theme, only_opened: onlyOpened, bar_id: this._barmanBarParam(),
+          type: `${DOMAIN}/flight`, theme, only_opened: onlyOpened, bar_id: this._barmanBarParam(), language: this._lang(),
         });
-        if (res?.error) { out.innerHTML = `<div class="spm-muted">❌ IA indisponible (${esc(res.error)}).</div>`; return; }
+        if (res?.error) { out.innerHTML = `<div class="spm-muted">${esc(this._t("ai_unavailable", { err: res.error }))}</div>`; return; }
         const fl = res.result || {};
         const steps = (fl.steps || []).map((st) => ({ st, sp: pool.find((s) => s.id === st.id) })).filter((x) => x.sp);
         out.innerHTML = `
-          <div class="spm-card"><b>🥃 ${esc(fl.title || "Flight comparatif")}</b><div class="spm-muted" style="margin-top:3px">${esc(fl.intro || "")}</div></div>
+          <div class="spm-card"><b>🥃 ${esc(fl.title || this._t("flight_default_title"))}</b><div class="spm-muted" style="margin-top:3px">${esc(fl.intro || "")}</div></div>
           ${steps.map(({ st, sp }) => `
             <div class="spm-jrow spm-jrow--click" data-rec-open="${esc(sp.id)}">
               <div>
-                <b>Verre ${st.order} · ${esc(sp.name)}</b> ${sp.abv ? `<span class="spm-badge">${sp.abv}%</span>` : ""}
+                <b>${esc(this._t("flight_glass", { n: st.order }))} · ${esc(sp.name)}</b> ${sp.abv ? `<span class="spm-badge">${sp.abv}%</span>` : ""}
                 <div class="spm-muted">${esc(st.why || "")}</div>
-                ${st.focus ? `<div class="spm-muted">👃 À comparer : ${esc(st.focus)}</div>` : ""}
+                ${st.focus ? `<div class="spm-muted">${esc(this._t("flight_focus", { txt: st.focus }))}</div>` : ""}
               </div>
               <span class="spm-badge">${esc(this._barNameOf(sp))}</span>
             </div>`).join("")}`;
@@ -2937,7 +3856,7 @@ class SpiritueuxCard extends HTMLElement {
           })
         );
       } catch (err) {
-        out.innerHTML = `<div class="spm-muted">❌ Erreur réseau.</div>`;
+        out.innerHTML = `<div class="spm-muted">${esc(this._t("network_err"))}</div>`;
       }
     });
 
@@ -2958,14 +3877,14 @@ class SpiritueuxCard extends HTMLElement {
       const favBox = box.querySelector("#bm-fav-cocktails");
       if (!favBox) return;
       favBox.querySelectorAll("[data-ckcopy]").forEach((btn) =>
-        btn.addEventListener("click", () => this._copyText(btn.dataset.ckcopy, "Ingrédients manquants copiés 📋"))
+        btn.addEventListener("click", () => this._copyText(btn.dataset.ckcopy, this._t("copied_missing_toast")))
       );
       favBox.querySelectorAll("[data-favdel]").forEach((btn) =>
         btn.addEventListener("click", async () => {
           if (await this._callService("remove_favorite_cocktail", { cocktail_id: btn.dataset.favdel })) {
             favBox.innerHTML = this._favCocktailsHTML();
             bindFavCocktails();
-            this._showToast("success", "Recette retirée des favoris.");
+            this._showToast("success", this._t("fav_removed_toast"));
           }
         })
       );
@@ -2976,12 +3895,12 @@ class SpiritueuxCard extends HTMLElement {
       const out = box.querySelector("#bm-ck-out");
       const pref = (box.querySelector("#bm-ck-pref")?.value || "").trim();
       const onlyOpened = !!box.querySelector("#bm-ck-opened")?.checked;
-      out.innerHTML = `<div class="spm-muted">⏳ Création de recettes sur mesure...</div>`;
+      out.innerHTML = `<div class="spm-muted">${esc(this._t("ck_creating"))}</div>`;
       try {
         const res = await this._hass.connection.sendMessagePromise({
-          type: `${DOMAIN}/cocktail_ideas`, preference: pref, only_opened: onlyOpened, bar_id: this._barmanBarParam(),
+          type: `${DOMAIN}/cocktail_ideas`, preference: pref, only_opened: onlyOpened, bar_id: this._barmanBarParam(), language: this._lang(),
         });
-        if (res?.error) { out.innerHTML = `<div class="spm-muted">❌ IA indisponible (${esc(res.error)}).</div>`; return; }
+        if (res?.error) { out.innerHTML = `<div class="spm-muted">${esc(this._t("ai_unavailable", { err: res.error }))}</div>`; return; }
         const list = res.result?.cocktails || [];
         const nextBuy = res.result?.next_buy || [];
         const favMap = new Map(
@@ -3000,10 +3919,10 @@ class SpiritueuxCard extends HTMLElement {
         out.innerHTML =
           (allMissing.length ? `
             <div class="spm-scan-toolbar">
-              <span class="spm-muted">🛒 <b>${allMissing.length}</b> ingrédient(s) manquant(s) au total</span>
+              <span class="spm-muted">${this._t("ck_total_missing", { n: allMissing.length })}</span>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
-                <button type="button" class="spm-chip" id="bm-ck-copy-all">📋 Copier tous les manquants</button>
-                <button type="button" class="spm-chip" id="bm-ck-export-txt">📥 Exporter (.txt)</button>
+                <button type="button" class="spm-chip" id="bm-ck-copy-all">${esc(this._t("ck_copy_all"))}</button>
+                <button type="button" class="spm-chip" id="bm-ck-export-txt">${esc(this._t("ck_export_txt"))}</button>
               </div>
             </div>` : "") +
           (list.length ? list.map((c, idx) =>
@@ -3012,33 +3931,33 @@ class SpiritueuxCard extends HTMLElement {
               idx,
               isFav: favMap.has(String(c.name || "").trim().toLowerCase()),
             })
-          ).join("") : `<div class="spm-muted">Aucun cocktail trouvé.</div>`) +
+          ).join("") : `<div class="spm-muted">${esc(this._t("ck_none_found"))}</div>`) +
           (nextBuy.length ? `
             <div class="spm-card" style="border-color:rgba(212,155,75,0.45)">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">
-                <span class="spm-label">🎯 Prochain achat utile (débloque le plus de cocktails)</span>
-                <button type="button" class="spm-btn" id="bm-ck-copy-next" style="padding:3px 8px;font-size:0.74rem">📋 Copier</button>
+                <span class="spm-label">${esc(this._t("ck_next_buy"))}</span>
+                <button type="button" class="spm-btn" id="bm-ck-copy-next" style="padding:3px 8px;font-size:0.74rem">${esc(this._t("copy_btn"))}</button>
               </div>
-              ${nextBuy.map((nb) => `<div style="margin-top:4px;font-size:0.8rem"><b>${esc(nb.ingredient)}</b> — <span class="spm-muted">débloque ${esc(nb.unlocks)}</span>${nb.why ? `<div class="spm-muted">${esc(nb.why)}</div>` : ""}</div>`).join("")}
+              ${nextBuy.map((nb) => `<div style="margin-top:4px;font-size:0.8rem"><b>${esc(nb.ingredient)}</b> — <span class="spm-muted">${esc(this._t("ck_unlocks", { u: nb.unlocks }))}</span>${nb.why ? `<div class="spm-muted">${esc(nb.why)}</div>` : ""}</div>`).join("")}
             </div>` : "");
 
         out.querySelectorAll("[data-ckcopy]").forEach((btn) =>
-          btn.addEventListener("click", () => this._copyText(btn.dataset.ckcopy, "Ingrédients manquants copiés 📋"))
+          btn.addEventListener("click", () => this._copyText(btn.dataset.ckcopy, this._t("copied_missing_toast")))
         );
         out.querySelector("#bm-ck-copy-all")?.addEventListener("click", () =>
-          this._copyText(missingExportText, `${allMissing.length} ingrédient(s) copié(s) 📋`)
+          this._copyText(missingExportText, this._t("ck_copied_n", { n: allMissing.length }))
         );
         out.querySelector("#bm-ck-export-txt")?.addEventListener("click", () => {
-          const content = "Liste de courses cocktails (Spiritueux)\n\n" + missingExportText + "\n";
+          const content = this._t("ck_txt_header") + missingExportText + "\n";
           const a = document.createElement("a");
           a.href = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));
-          a.download = `courses-cocktails-${new Date().toISOString().slice(0, 10)}.txt`;
+          a.download = `${this._t("ck_txt_filename")}${new Date().toISOString().slice(0, 10)}.txt`;
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
         });
         out.querySelector("#bm-ck-copy-next")?.addEventListener("click", () =>
-          this._copyText(nextBuy.map((n) => `- ${n.ingredient} (${n.unlocks})`).join("\n"), "Suggestions copiées 📋")
+          this._copyText(nextBuy.map((n) => `- ${n.ingredient} (${n.unlocks})`).join("\n"), this._t("ck_sugg_copied"))
         );
         out.querySelectorAll("[data-ckfav]").forEach((btn) =>
           btn.addEventListener("click", async () => {
@@ -3050,13 +3969,13 @@ class SpiritueuxCard extends HTMLElement {
             );
             if (existing) {
               if (await this._callService("remove_favorite_cocktail", { cocktail_id: existing.id })) {
-                btn.textContent = "☆ Favori";
-                this._showToast("success", "Retiré des favoris.");
+                btn.textContent = this._t("ck_fav_off");
+                this._showToast("success", this._t("fav_removed_toast"));
               }
             } else {
               if (await this._callService("add_favorite_cocktail", c)) {
-                btn.textContent = "★ Favori";
-                this._showToast("success", "Cocktail ajouté aux favoris ⭐");
+                btn.textContent = this._t("ck_fav_on");
+                this._showToast("success", this._t("fav_added_toast"));
               }
             }
             const favBox = box.querySelector("#bm-fav-cocktails");
@@ -3067,7 +3986,7 @@ class SpiritueuxCard extends HTMLElement {
           })
         );
       } catch (err) {
-        out.innerHTML = `<div class="spm-muted">❌ Erreur réseau.</div>`;
+        out.innerHTML = `<div class="spm-muted">${esc(this._t("network_err"))}</div>`;
       }
     });
 
@@ -3076,28 +3995,28 @@ class SpiritueuxCard extends HTMLElement {
       const query = (box.querySelector("#bm-shop-q")?.value || "").trim();
       const shop_price = parseFloat(box.querySelector("#bm-shop-price")?.value || "0") || 0;
       if (!b64 && !query) {
-        out.innerHTML = `<div class="spm-muted">Saisissez un nom ou choisissez une photo.</div>`;
+        out.innerHTML = `<div class="spm-muted">${esc(this._t("shop_need_input"))}</div>`;
         return;
       }
-      out.innerHTML = `<div class="spm-muted">⏳ Vérification prix &amp; doublons en cours...</div>`;
+      out.innerHTML = `<div class="spm-muted">${this._t("shop_checking")}</div>`;
       try {
         const res = await this._hass.connection.sendMessagePromise({
-          type: `${DOMAIN}/shop_check`, image_base64: b64, query, shop_price, bar_id: this._barmanBarParam(),
+          type: `${DOMAIN}/shop_check`, image_base64: b64, query, shop_price, bar_id: this._barmanBarParam(), language: this._lang(),
         });
-        if (res?.error) { out.innerHTML = `<div class="spm-muted">❌ IA indisponible (${esc(res.error)}).</div>`; return; }
+        if (res?.error) { out.innerHTML = `<div class="spm-muted">${esc(this._t("ai_unavailable", { err: res.error }))}</div>`; return; }
         const r = res.result || {};
         this._shopLast = r;
         const b = r.bottle || {};
         const verdictMap = {
-          deal: { cls: "high", txt: "🟢 Bonne affaire" },
-          fair: { cls: "medium", txt: "🟠 Prix correct" },
-          overpriced: { cls: "low", txt: "🔴 Trop cher" },
-          unknown: { cls: "medium", txt: "ℹ️ Prix à confirmer" },
+          deal: { cls: "high", txt: this._t("v_deal") },
+          fair: { cls: "medium", txt: this._t("v_fair") },
+          overpriced: { cls: "low", txt: this._t("v_overpriced") },
+          unknown: { cls: "medium", txt: this._t("v_unknown") },
         };
         const dupMap = {
-          owned: { cls: "low", txt: "🔴 Déjà dans votre bar !" },
-          similar: { cls: "medium", txt: "🟠 Profil proche de vos bouteilles" },
-          new_style: { cls: "high", txt: "🟢 Nouveau style pour le bar" },
+          owned: { cls: "low", txt: this._t("d_owned") },
+          similar: { cls: "medium", txt: this._t("d_similar") },
+          new_style: { cls: "high", txt: this._t("d_new") },
         };
         const pv = verdictMap[r.price_verdict] || verdictMap.unknown;
         const dv = dupMap[r.duplicate_status] || dupMap.new_style;
@@ -3107,15 +4026,15 @@ class SpiritueuxCard extends HTMLElement {
             <b>${esc(b.name)}</b>
             <div class="spm-muted">${[b.substyle, b.region, b.age, b.abv ? `${b.abv}%` : ""].filter(Boolean).map(esc).join(" · ")}</div>
             <div class="spm-badges" style="margin:8px 0">
-              <span class="spm-conf spm-conf--${pv.cls}">${pv.txt}</span>
-              ${(r.fair_price_min || r.fair_price_max) ? `<span class="spm-badge">Juste prix : ${r.fair_price_min || "?"}–${r.fair_price_max || "?"} €</span>` : ""}
-              <span class="spm-conf spm-conf--${dv.cls}">${dv.txt}</span>
+              <span class="spm-conf spm-conf--${pv.cls}">${esc(pv.txt)}</span>
+              ${(r.fair_price_min || r.fair_price_max) ? `<span class="spm-badge">${esc(this._t("fair_price_badge", { min: r.fair_price_min || "?", max: r.fair_price_max || "?" }))}</span>` : ""}
+              <span class="spm-conf spm-conf--${dv.cls}">${esc(dv.txt)}</span>
             </div>
             ${r.advice ? `<div style="margin:6px 0">${esc(r.advice)}</div>` : ""}
-            ${sims.length ? `<div class="spm-muted">Proche de : ${sims.map((s) => `<b>${esc(s.name)}</b>`).join(", ")}</div>` : ""}
+            ${sims.length ? `<div class="spm-muted">${esc(this._t("similar_to"))} ${sims.map((s) => `<b>${esc(s.name)}</b>`).join(", ")}</div>` : ""}
             <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-              <button type="button" class="spm-btn" id="bm-shop-wl">⭐ + Wishlist</button>
-              <button type="button" class="spm-btn spm-btn--gold" id="bm-shop-add">+ Ajouter au bar</button>
+              <button type="button" class="spm-btn" id="bm-shop-wl">${esc(this._t("add_wishlist_btn"))}</button>
+              <button type="button" class="spm-btn spm-btn--gold" id="bm-shop-add">+ ${esc(this._t("add_to_bar"))}</button>
             </div>
           </div>`;
         out.querySelector("#bm-shop-wl")?.addEventListener("click", async () => {
@@ -3124,14 +4043,14 @@ class SpiritueuxCard extends HTMLElement {
             target_price: shop_price || r.fair_price_max || b.price || 0,
           });
           this._openModal("barman", {});
-          this._showToast("success", "Ajoutée à la wishlist ⭐");
+          this._showToast("success", this._t("wishlist_added_toast"));
         });
         out.querySelector("#bm-shop-add")?.addEventListener("click", () => {
           this._addTab = "form";
           this._openModal("add", { draft: { ...b, price: shop_price || b.price || 0 } });
         });
       } catch (err) {
-        out.innerHTML = `<div class="spm-muted">❌ Erreur réseau.</div>`;
+        out.innerHTML = `<div class="spm-muted">${esc(this._t("network_err"))}</div>`;
       }
     };
     box.querySelector("#bm-shop-go")?.addEventListener("click", () => runShopCheck(""));
@@ -3156,7 +4075,7 @@ class SpiritueuxCard extends HTMLElement {
       b.addEventListener("click", async () => {
         if (await this._callService("wishlist_to_bar", { wishlist_id: b.dataset.wladd, bar_id: this._barId })) {
           this._openModal("barman", {});
-          this._showToast("success", "Transférée au bar 🥃");
+          this._showToast("success", this._t("wishlist_moved_toast"));
         }
       })
     );
@@ -3169,22 +4088,22 @@ class SpiritueuxCard extends HTMLElement {
     box.querySelector("#bm-audit-go")?.addEventListener("click", async () => {
       const out = box.querySelector("#bm-audit-out");
       const budget = parseFloat(box.querySelector("#bm-budget")?.value || "70") || 70;
-      out.innerHTML = `<div class="spm-muted">⏳ Audit du bar en cours...</div>`;
+      out.innerHTML = `<div class="spm-muted">${esc(this._t("audit_running"))}</div>`;
       try {
         const res = await this._hass.connection.sendMessagePromise({
-          type: `${DOMAIN}/audit_bar`, budget, bar_id: this._barmanBarParam(),
+          type: `${DOMAIN}/audit_bar`, budget, bar_id: this._barmanBarParam(), language: this._lang(),
         });
-        if (res?.error) { out.innerHTML = `<div class="spm-muted">❌ IA indisponible (${esc(res.error)}).</div>`; return; }
+        if (res?.error) { out.innerHTML = `<div class="spm-muted">${esc(this._t("ai_unavailable", { err: res.error }))}</div>`; return; }
         const r = res.result || {};
         const suggs = r.suggestions || [];
         out.innerHTML = `
-          ${r.strengths?.length ? `<div class="spm-card"><b>✅ Points forts</b><ul>${r.strengths.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
-          ${r.gaps?.length ? `<div class="spm-card"><b>🔍 Styles à compléter</b><ul>${r.gaps.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+          ${r.strengths?.length ? `<div class="spm-card"><b>${esc(this._t("audit_strengths"))}</b><ul>${r.strengths.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+          ${r.gaps?.length ? `<div class="spm-card"><b>${esc(this._t("audit_gaps"))}</b><ul>${r.gaps.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
           ${suggs.map((s, idx) => `
             <div class="spm-card">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
                 <span><b>🛒 ${esc(s.name)}</b> ${s.est_price ? `<span class="spm-badge">~${s.est_price} €</span>` : ""}</span>
-                <button type="button" class="spm-btn" data-audwl="${idx}" style="padding:3px 8px;font-size:0.74rem">⭐ + Wishlist</button>
+                <button type="button" class="spm-btn" data-audwl="${idx}" style="padding:3px 8px;font-size:0.74rem">${esc(this._t("add_wishlist_btn"))}</button>
               </div>
               <div class="spm-muted">${esc(s.style || s.category || "")}</div>
               <div style="margin-top:4px">${esc(s.why || "")}</div>
@@ -3205,7 +4124,7 @@ class SpiritueuxCard extends HTMLElement {
           })
         );
       } catch (err) {
-        out.innerHTML = `<div class="spm-muted">❌ Erreur réseau.</div>`;
+        out.innerHTML = `<div class="spm-muted">${esc(this._t("network_err"))}</div>`;
       }
     });
   }
@@ -3236,7 +4155,7 @@ class SpiritueuxCard extends HTMLElement {
         const ml = Math.max(0, parseInt(p.volume_ml || 0, 10));
         if (!ml) continue;
         const abv = parseFloat(p.abv || 0) || 0;
-        const nm = p.spirit_name || "Inconnu";
+        const nm = p.spirit_name || this._t("unknown_src");
         total += ml; wAbv += ml * abv;
         byNm[nm] = (byNm[nm] || 0) + ml;
       }
@@ -3250,7 +4169,7 @@ class SpiritueuxCard extends HTMLElement {
     const aromaAcc = {}; const abvs = []; const vals = [];
     const byId = new Map(allSpirits.map((s) => [s.id, s]));
     for (const s of allSpirits) {
-      const cl = (CATEGORIES[s.category] || CATEGORIES.other).label;
+      const cl = this._catLabel(s.category || "other");
       byCat[cl] = (byCat[cl] || 0) + 1;
       if (s.country) byCountry[s.country] = (byCountry[s.country] || 0) + 1;
       if (s.region) byRegion[s.region] = (byRegion[s.region] || 0) + 1;
@@ -3286,65 +4205,68 @@ class SpiritueuxCard extends HTMLElement {
           <span>${cnt}</span>
         </div>`).join("");
     };
+    const palateSub = topRated.length
+      ? this._t("palate_sub_rated", { n: topRated.length })
+      : this._t("palate_sub_opened");
 
     return `
       <div class="spm-header">
-        <span class="spm-title">📓 Journal, Infinity & Palais</span>
+        <span class="spm-title">${esc(this._t("journal_title"))}</span>
         <button class="spm-close" data-close>✕</button>
       </div>
       <div class="spm-body">
         <div class="spm-tabs">
-          <button type="button" class="spm-tab ${tab === "tasting" ? "active" : ""}" data-jtab="tasting">🥃 Notes (${tastings.length})</button>
-          <button type="button" class="spm-tab ${tab === "exits" ? "active" : ""}" data-jtab="exits">📦 Sorties (${exits.length})</button>
-          <button type="button" class="spm-tab ${tab === "infinity" ? "active" : ""}" data-jtab="infinity">♾️ Infinity (${infinities.length})</button>
-          <button type="button" class="spm-tab ${tab === "stats" ? "active" : ""}" data-jtab="stats">📊 Palais</button>
+          <button type="button" class="spm-tab ${tab === "tasting" ? "active" : ""}" data-jtab="tasting">${esc(this._t("j_tab_tasting", { n: tastings.length }))}</button>
+          <button type="button" class="spm-tab ${tab === "exits" ? "active" : ""}" data-jtab="exits">${esc(this._t("j_tab_exits", { n: exits.length }))}</button>
+          <button type="button" class="spm-tab ${tab === "infinity" ? "active" : ""}" data-jtab="infinity">${esc(this._t("j_tab_infinity", { n: infinities.length }))}</button>
+          <button type="button" class="spm-tab ${tab === "stats" ? "active" : ""}" data-jtab="stats">${esc(this._t("j_tab_stats"))}</button>
         </div>
 
         ${tab === "tasting" ? `
           <div class="spm-kpis">
-            <div class="spm-kpi"><b>${tastings.length}</b><span>Dégustations</span></div>
-            <div class="spm-kpi"><b>${finishedCount}</b><span>Terminées</span></div>
-            <div class="spm-kpi"><b>${avg}</b><span>Note moy.</span></div>
+            <div class="spm-kpi"><b>${tastings.length}</b><span>${esc(this._t("j_tastings_cnt"))}</span></div>
+            <div class="spm-kpi"><b>${finishedCount}</b><span>${esc(this._t("j_finished_cnt"))}</span></div>
+            <div class="spm-kpi"><b>${avg}</b><span>${esc(this._t("j_avg_rating"))}</span></div>
           </div>
           ${pending.length ? `
           <div class="spm-chips">
-            <button type="button" class="spm-chip ${!this._journalPendingOnly ? "active" : ""}" data-jp="0">Toutes (${tastings.length})</button>
-            <button type="button" class="spm-chip ${this._journalPendingOnly ? "active" : ""}" data-jp="1">⏳ À noter (${pending.length})</button>
+            <button type="button" class="spm-chip ${!this._journalPendingOnly ? "active" : ""}" data-jp="0">${esc(this._t("j_all_tastings", { n: tastings.length }))}</button>
+            <button type="button" class="spm-chip ${this._journalPendingOnly ? "active" : ""}" data-jp="1">${esc(this._t("j_pending", { n: pending.length }))}</button>
           </div>` : ""}
           ${shown.length ? shown.map((t) => `
             <div class="spm-jrow spm-jrow--click" data-tedit="${esc(t.id)}">
               <div style="flex:1;min-width:0">
-                <b>${esc(t.name)}</b> ${t.finished_bottle ? `<span class="spm-badge">🏁 Terminée</span>` : ""}
-                <div class="spm-muted">${[t.serve_mode, t.date].filter(Boolean).map(esc).join(" · ")}</div>
+                <b>${esc(t.name)}</b> ${t.finished_bottle ? `<span class="spm-badge">${esc(this._t("j_finished_badge"))}</span>` : ""}
+                <div class="spm-muted">${[t.serve_mode ? this._serveLabel(t.serve_mode) : "", t.date].filter(Boolean).map(esc).join(" · ")}</div>
                 ${t.my_comment ? `<div style="margin-top:3px;font-size:0.8rem">« ${esc(t.my_comment)} »</div>` : ""}
-                <div style="margin-top:3px;color:#d49b4b;font-size:0.82rem">${t.pending_review && !(t.my_rating > 0) ? "⏳ À noter" : (t.my_rating > 0 ? "★".repeat(Math.round(t.my_rating)) + "☆".repeat(5 - Math.round(t.my_rating)) : "—")}</div>
+                <div style="margin-top:3px;color:#d49b4b;font-size:0.82rem">${t.pending_review && !(t.my_rating > 0) ? esc(this._t("j_pending_short")) : (t.my_rating > 0 ? "★".repeat(Math.round(t.my_rating)) + "☆".repeat(5 - Math.round(t.my_rating)) : "—")}</div>
               </div>
               <button type="button" class="spm-btn spm-btn--ghost" data-tdel="${esc(t.id)}" style="padding:4px 8px">✕</button>
-            </div>`).join("") : `<div class="spm-muted">Aucune dégustation enregistrée.</div>`}
+            </div>`).join("") : `<div class="spm-muted">${esc(this._t("j_no_tastings"))}</div>`}
         ` : tab === "exits" ? `
           <div class="spm-kpis">
-            <div class="spm-kpi"><b>${soldCount}</b><span>Vendues</span></div>
-            <div class="spm-kpi"><b>${giftCount}</b><span>Offertes</span></div>
-            <div class="spm-kpi"><b>${Math.round(cashIn)} €</b><span>Encaissé</span></div>
+            <div class="spm-kpi"><b>${soldCount}</b><span>${esc(this._t("j_sold"))}</span></div>
+            <div class="spm-kpi"><b>${giftCount}</b><span>${esc(this._t("j_gifted"))}</span></div>
+            <div class="spm-kpi"><b>${Math.round(cashIn)} €</b><span>${esc(this._t("j_cash"))}</span></div>
           </div>
           ${exits.length ? exits.map((e) => `
             <div class="spm-jrow">
               <div>
-                <b>${e.reason === "sell" ? "💰 Vente" : (e.reason === "finished" ? "🏁 Terminée" : "🎁 Cadeau")} · ${esc(e.name)}</b>
+                <b>${esc(e.reason === "sell" ? this._t("j_sale") : (e.reason === "finished" ? this._t("j_finished_badge") : this._t("j_gift")))} · ${esc(e.name)}</b>
                 <div class="spm-muted">${[e.recipient ? `→ ${e.recipient}` : "", e.date, e.sale_price != null ? `${e.sale_price} €` : ""].filter(Boolean).map(esc).join(" · ")}</div>
                 ${e.comment ? `<div style="font-size:0.8rem">« ${esc(e.comment)} »</div>` : ""}
               </div>
               <button type="button" class="spm-btn spm-btn--ghost" data-edel="${esc(e.id)}" style="padding:4px 8px">✕</button>
-            </div>`).join("") : `<div class="spm-muted">Aucune sortie enregistrée.</div>`}
+            </div>`).join("") : `<div class="spm-muted">${esc(this._t("j_no_exits"))}</div>`}
         ` : tab === "infinity" ? `
           <div class="spm-card">
-            <div class="spm-label" style="margin-bottom:6px">♾️ Nouvelle Infinity Bottle (carafe perpétuelle)</div>
+            <div class="spm-label" style="margin-bottom:6px">${esc(this._t("inf_new"))}</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <input class="spm-input" id="inf-name" placeholder="ex. Mon Blend Tourbé" style="flex:2;min-width:140px">
+              <input class="spm-input" id="inf-name" placeholder="${esc(this._t("inf_ph"))}" style="flex:2;min-width:140px">
               <select class="spm-select" id="inf-cat" style="width:120px">
-                ${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}">${v.emoji} ${v.label}</option>`).join("")}
+                ${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}">${v.emoji} ${esc(this._catLabel(k))}</option>`).join("")}
               </select>
-              <input class="spm-input" id="inf-vol" type="number" value="700" style="width:80px" title="Contenance (ml)">
+              <input class="spm-input" id="inf-vol" type="number" value="700" style="width:80px" title="${esc(this._t("inf_cap_title"))}">
               <button type="button" class="spm-btn spm-btn--gold" id="inf-create">+</button>
             </div>
           </div>
@@ -3356,7 +4278,7 @@ class SpiritueuxCard extends HTMLElement {
                   <div>
                     <b>♾️ ${esc(inf.name)}</b>
                     <span class="spm-badge">${st.total} / ${st.target} ml (${st.pct}%)</span>
-                    <span class="spm-badge">${st.avgAbv}% ABV moy.</span>
+                    <span class="spm-badge">${esc(this._t("inf_avg_abv", { v: st.avgAbv }))}</span>
                   </div>
                   <button type="button" class="spm-btn spm-btn--ghost" data-infdel="${esc(inf.id)}" style="padding:3px 8px">✕</button>
                 </div>
@@ -3369,42 +4291,42 @@ class SpiritueuxCard extends HTMLElement {
                   </div>`).join("")}
                 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center">
                   <select class="spm-select" data-inf-src style="flex:2;min-width:140px;padding:5px 7px;font-size:0.78rem">
-                    <option value="">-- Choisir une bouteille du bar --</option>
+                    <option value="">${esc(this._t("inf_pick_src"))}</option>
                     ${allSpirits.map((s) => `<option value="${esc(s.id)}">${esc(s.name)} (${s.abv || 40}%)</option>`).join("")}
                   </select>
-                  <input class="spm-input" data-inf-ml type="number" value="50" min="5" max="700" style="width:72px;padding:5px 7px;font-size:0.78rem" title="ml versés">
+                  <input class="spm-input" data-inf-ml type="number" value="50" min="5" max="700" style="width:72px;padding:5px 7px;font-size:0.78rem" title="${esc(this._t("inf_ml_title"))}">
                   <input class="spm-input" data-inf-abv type="number" step="0.1" placeholder="% ABV" style="width:72px;padding:5px 7px;font-size:0.78rem">
-                  <label style="font-size:0.75rem;display:flex;align-items:center;gap:4px"><input type="checkbox" data-inf-fin> Terminer</label>
-                  <button type="button" class="spm-btn spm-btn--gold" data-inf-pour="${esc(inf.id)}" style="padding:5px 10px;font-size:0.78rem">+ Verser</button>
+                  <label style="font-size:0.75rem;display:flex;align-items:center;gap:4px"><input type="checkbox" data-inf-fin> ${esc(this._t("inf_finish_lbl"))}</label>
+                  <button type="button" class="spm-btn spm-btn--gold" data-inf-pour="${esc(inf.id)}" style="padding:5px 10px;font-size:0.78rem">${esc(this._t("inf_pour_btn"))}</button>
                 </div>
               </div>`;
-          }).join("") : `<div class="spm-muted">Aucune Infinity Bottle pour le moment — créez-en une pour recycler vos fonds de bouteilles !</div>`}
+          }).join("") : `<div class="spm-muted">${esc(this._t("inf_empty"))}</div>`}
         ` : `
           <div class="spm-kpis" style="grid-template-columns:repeat(4,1fr)">
-            <div class="spm-kpi"><b>${allSpirits.length}</b><span>Bouteilles</span></div>
-            <div class="spm-kpi"><b>${abvs.length ? (abvs.reduce((a, b2) => a + b2, 0) / abvs.length).toFixed(1) : "—"}%</b><span>Degré moy.</span></div>
-            <div class="spm-kpi"><b>${vals.length ? Math.round(vals.reduce((a, b2) => a + b2, 0) / vals.length) : 0} €</b><span>Valeur moy.</span></div>
-            <div class="spm-kpi"><b>${avg}</b><span>Note moy.</span></div>
+            <div class="spm-kpi"><b>${allSpirits.length}</b><span>${esc(this._t("bottles_lbl"))}</span></div>
+            <div class="spm-kpi"><b>${abvs.length ? (abvs.reduce((a, b2) => a + b2, 0) / abvs.length).toFixed(1) : "—"}%</b><span>${esc(this._t("stat_avg_abv"))}</span></div>
+            <div class="spm-kpi"><b>${vals.length ? Math.round(vals.reduce((a, b2) => a + b2, 0) / vals.length) : 0} €</b><span>${esc(this._t("stat_avg_val"))}</span></div>
+            <div class="spm-kpi"><b>${avg}</b><span>${esc(this._t("j_avg_rating"))}</span></div>
           </div>
           ${aromaBars.length ? `
           <div class="spm-card">
-            <div class="spm-label" style="margin-bottom:6px">👅 Mon Profil de Palais (${topRated.length ? `d'après ${topRated.length} notes ≥ 4★` : "d'après bouteilles ouvertes"})</div>
+            <div class="spm-label" style="margin-bottom:6px">${esc(this._t("palate_title", { sub: palateSub }))}</div>
             ${aromaBars.map(([ax, pct]) => `
               <div class="spm-aroma-row">
-                <span class="spm-aroma-lbl">${esc(ax)}</span>
+                <span class="spm-aroma-lbl">${esc(this._aromaLabel(ax))}</span>
                 <div class="spm-aroma-track"><div class="spm-aroma-bar" style="width:${pct}%"></div></div>
                 <span>${pct}%</span>
               </div>`).join("")}
           </div>` : ""}
           <div class="spm-card">
-            <div class="spm-label" style="margin-bottom:6px">🥃 Répartition par catégorie</div>
-            ${barRows(byCat, 8) || `<div class="spm-muted">Aucune donnée.</div>`}
+            <div class="spm-label" style="margin-bottom:6px">${esc(this._t("stat_by_cat"))}</div>
+            ${barRows(byCat, 8) || `<div class="spm-muted">${esc(this._t("stat_no_data"))}</div>`}
           </div>
           ${Object.keys(byCountry).length ? `
           <div class="spm-card">
-            <div class="spm-label" style="margin-bottom:6px">🌍 Origines &amp; Régions</div>
+            <div class="spm-label" style="margin-bottom:6px">${this._t("stat_origins")}</div>
             ${barRows(byCountry, 5)}
-            ${Object.keys(byRegion).length ? `<div class="spm-label" style="margin:8px 0 4px">Régions</div>${barRows(byRegion, 5)}` : ""}
+            ${Object.keys(byRegion).length ? `<div class="spm-label" style="margin:8px 0 4px">${esc(this._t("stat_regions"))}</div>${barRows(byRegion, 5)}` : ""}
           </div>` : ""}
         `}
       </div>`;
@@ -3462,7 +4384,7 @@ class SpiritueuxCard extends HTMLElement {
         const volume_ml = parseInt(card?.querySelector("[data-inf-ml]")?.value || "50", 10) || 50;
         const abv = parseFloat(card?.querySelector("[data-inf-abv]")?.value || (sp?.abv || 40)) || 40;
         const finish_source = !!card?.querySelector("[data-inf-fin]")?.checked;
-        if (!spirit_id) { this._showToast("error", "Sélectionnez une bouteille source."); return; }
+        if (!spirit_id) { this._showToast("error", this._t("inf_select_src")); return; }
         if (await this._callService("add_infinity_pour", {
           infinity_id: b.dataset.infPour,
           spirit_id,
@@ -3472,7 +4394,7 @@ class SpiritueuxCard extends HTMLElement {
           finish_source,
         })) {
           this._openModal("journal", {});
-          this._showToast("success", "Versé dans l'Infinity Bottle ♾️");
+          this._showToast("success", this._t("inf_poured_toast"));
         }
       })
     );
@@ -3487,31 +4409,31 @@ class SpiritueuxCard extends HTMLElement {
     const count = (this._data?.all_spirits || []).filter((s) => (s.bar_id || "main") === curBar.id).length;
     return `
       <div class="spm-header">
-        <span class="spm-title">📸 Inventaire visuel du bar</span>
+        <span class="spm-title">${esc(this._t("inv_title"))}</span>
         <button class="spm-close" data-close>✕</button>
       </div>
       <div class="spm-body">
         <div class="spm-card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-            <b>Contrôle multi-photos</b>
-            <span class="spm-badge">Dernier inventaire : ${esc(lastInv || "jamais effectué")}</span>
+            <b>${esc(this._t("inv_sub_title"))}</b>
+            <span class="spm-badge">${esc(this._t("inv_last_badge", { d: lastInv || this._t("inv_never") }))}</span>
           </div>
-          <div class="spm-muted">Sélectionnez <b>1 à 6 photos</b> de votre bar (ex. 1–2 photos par étagère). Gemini compare avec vos <b id="inv-bar-count">${count}</b> bouteilles enregistrées pour repérer ouvertures, baisses de niveau, nouvelles bouteilles et absentes.</div>
+          <div class="spm-muted">${this._t("inv_desc", { n: count })}</div>
         </div>
         ${bars.length > 1 ? `
         <div class="spm-field">
-          <label class="spm-label">Bar contrôlé</label>
+          <label class="spm-label">${esc(this._t("inv_bar_lbl"))}</label>
           <select class="spm-select" id="inv-bar">
             ${bars.map((b) => `<option value="${esc(b.id)}" ${b.id === curBar.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}
           </select>
         </div>` : ""}
         <div class="spm-field">
-          <label class="spm-label">Photos du bar (jusqu'à 6 images)</label>
+          <label class="spm-label">${esc(this._t("inv_photos_lbl"))}</label>
           <label class="spm-upload" for="inv-files">
             <input type="file" id="inv-files" accept="image/*" multiple>
             <span class="spm-upload-ico">📸</span>
-            <span class="spm-upload-title">Appuyer pour choisir 1 à 6 photos du bar</span>
-            <span class="spm-upload-sub">Appareil photo ou galerie · sélection multiple</span>
+            <span class="spm-upload-title">${esc(this._t("inv_upload_title"))}</span>
+            <span class="spm-upload-sub">${esc(this._t("inv_upload_sub"))}</span>
           </label>
         </div>
         <div id="inv-status" class="spm-muted"></div>
@@ -3519,8 +4441,8 @@ class SpiritueuxCard extends HTMLElement {
         <div id="inv-diff"></div>
       </div>
       <div class="spm-footer">
-        <button type="button" class="spm-btn spm-btn--ghost" data-close>Fermer</button>
-        <button type="button" class="spm-btn spm-btn--gold" id="inv-apply" style="display:none">💾 Appliquer l'inventaire</button>
+        <button type="button" class="spm-btn spm-btn--ghost" data-close>${esc(this._t("close"))}</button>
+        <button type="button" class="spm-btn spm-btn--gold" id="inv-apply" style="display:none">${esc(this._t("inv_apply_btn"))}</button>
       </div>`;
   }
 
@@ -3530,28 +4452,28 @@ class SpiritueuxCard extends HTMLElement {
     const missing = diff?.missing || [];
     const unchanged = diff?.unchanged_count || 0;
     const confMeta = {
-      high: { cls: "high", label: "🟢 Haute" },
-      medium: { cls: "medium", label: "🟠 À vérifier" },
-      low: { cls: "low", label: "🔴 Incertaine" },
+      high: { cls: "high", label: this._t("conf_high") },
+      medium: { cls: "medium", label: this._t("conf_medium") },
+      low: { cls: "low", label: this._t("conf_low") },
     };
     const emptyDiff = !changes.length && !newBottles.length && !missing.length;
 
     return `
       <div class="spm-kpis" style="grid-template-columns:repeat(4,1fr);margin-top:8px">
-        <div class="spm-kpi"><b>${changes.length}</b><span>📉 Niveau(x)</span></div>
-        <div class="spm-kpi"><b>${newBottles.length}</b><span>🆕 Nouvelle(s)</span></div>
-        <div class="spm-kpi"><b>${missing.length}</b><span>❓ Non repérée(s)</span></div>
-        <div class="spm-kpi"><b>${unchanged}</b><span>✅ Inchangée(s)</span></div>
+        <div class="spm-kpi"><b>${changes.length}</b><span>${esc(this._t("inv_levels_kpi"))}</span></div>
+        <div class="spm-kpi"><b>${newBottles.length}</b><span>${esc(this._t("inv_new_kpi"))}</span></div>
+        <div class="spm-kpi"><b>${missing.length}</b><span>${esc(this._t("inv_miss_kpi"))}</span></div>
+        <div class="spm-kpi"><b>${unchanged}</b><span>${esc(this._t("inv_unchanged_kpi"))}</span></div>
       </div>
 
-      ${emptyDiff ? `<div class="spm-banner spm-banner--ok">✅ Aucun écart détecté — votre inventaire est parfaitement à jour !</div>` : ""}
+      ${emptyDiff ? `<div class="spm-banner spm-banner--ok">${esc(this._t("inv_ok_banner"))}</div>` : ""}
 
       ${changes.length ? `
-      <div class="spm-label" style="margin:10px 0 6px">📉 Ouvertures &amp; niveaux modifiés (${changes.length})</div>
+      <div class="spm-label" style="margin:10px 0 6px">${this._t("inv_changes_hdr", { n: changes.length })}</div>
       ${changes.map((c, idx) => {
         const checked = !!c.suggested_checked;
         const conf = confMeta[c.confidence] || confMeta.medium;
-        const oldLbl = c.old_status === "opened" ? `🔓 ${c.old_fill}%` : "🔒 Fermée";
+        const oldLbl = c.old_status === "opened" ? `🔓 ${c.old_fill}%` : this._t("sealed_badge");
         const newSt = c.new_status === "opened" ? "opened" : "sealed";
         const newFl = parseInt(c.new_fill ?? 100, 10);
         return `
@@ -3564,13 +4486,13 @@ class SpiritueuxCard extends HTMLElement {
             </div>
             ${c.note ? `<div class="spm-scan-warn">ℹ️ ${esc(c.note)}</div>` : ""}
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-              <span class="spm-muted">Avant : <b>${oldLbl}</b> →</span>
+              <span class="spm-muted">${esc(this._t("inv_before"))} <b>${oldLbl}</b> →</span>
               <select class="spm-select" data-if="status" style="width:auto;padding:4px 8px;font-size:0.78rem">
-                <option value="sealed" ${newSt === "sealed" ? "selected" : ""}>🔒 Fermée</option>
-                <option value="opened" ${newSt === "opened" ? "selected" : ""}>🔓 Ouverte</option>
+                <option value="sealed" ${newSt === "sealed" ? "selected" : ""}>${esc(this._t("sealed_badge"))}</option>
+                <option value="opened" ${newSt === "opened" ? "selected" : ""}>${esc(this._t("f_opened_opt"))}</option>
               </select>
               <select class="spm-select" data-if="fill_level" ${newSt !== "opened" ? "disabled" : ""} style="width:auto;padding:4px 8px;font-size:0.78rem">
-                ${FILL_LEVELS.map((lv) => `<option value="${lv.v}" ${newFl === lv.v ? "selected" : ""}>${lv.label}</option>`).join("")}
+                ${FILL_LEVELS.map((lv) => `<option value="${lv.v}" ${newFl === lv.v ? "selected" : ""}>${esc(this._fillLabel(lv.v))}</option>`).join("")}
               </select>
             </div>
           </div>`;
@@ -3578,7 +4500,7 @@ class SpiritueuxCard extends HTMLElement {
 
       ${newBottles.length ? `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 6px">
-        <span class="spm-label">🆕 Nouvelles bouteilles détectées (${newBottles.length})</span>
+        <span class="spm-label">${esc(this._t("inv_new_hdr", { n: newBottles.length }))}</span>
         <select class="spm-select" id="inv-new-shelf" style="width:auto;padding:4px 8px;font-size:0.78rem">
           ${(shelves || []).map((sh) => `<option value="${esc(sh.id)}">→ ${esc(sh.name)}</option>`).join("")}
         </select>
@@ -3596,26 +4518,26 @@ class SpiritueuxCard extends HTMLElement {
             </div>
             ${b.warning ? `<div class="spm-scan-warn">⚠️ ${esc(b.warning)}</div>` : ""}
             <div class="spm-scan-grid">
-              <input class="spm-input spm-scan-name" data-sf="name" value="${esc(b.name || "")}" placeholder="Nom de la bouteille">
+              <input class="spm-input spm-scan-name" data-sf="name" value="${esc(b.name || "")}" placeholder="${esc(this._t("bottle_name_ph"))}">
               <select class="spm-select" data-sf="category">
-                ${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${(b.category || "other") === k ? "selected" : ""}>${v.emoji} ${v.label}</option>`).join("")}
+                ${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${(b.category || "other") === k ? "selected" : ""}>${v.emoji} ${esc(this._catLabel(k))}</option>`).join("")}
               </select>
               <input class="spm-input" data-sf="abv" type="number" step="0.1" value="${esc(b.abv || "")}" placeholder="% ABV">
-              <input class="spm-input" data-sf="price" type="number" step="0.5" value="${esc(b.price || "")}" placeholder="Prix €">
+              <input class="spm-input" data-sf="price" type="number" step="0.5" value="${esc(b.price || "")}" placeholder="${esc(this._t("price_eur_ph"))}">
               <select class="spm-select" data-sf="status">
-                <option value="sealed" ${st === "sealed" ? "selected" : ""}>🔒 Fermée</option>
-                <option value="opened" ${st === "opened" ? "selected" : ""}>🔓 Ouverte</option>
+                <option value="sealed" ${st === "sealed" ? "selected" : ""}>${esc(this._t("sealed_badge"))}</option>
+                <option value="opened" ${st === "opened" ? "selected" : ""}>${esc(this._t("f_opened_opt"))}</option>
               </select>
               <select class="spm-select" data-sf="fill_level" ${st !== "opened" ? "disabled" : ""}>
-                ${FILL_LEVELS.map((lv) => `<option value="${lv.v}" ${fl === lv.v ? "selected" : ""}>${lv.label}</option>`).join("")}
+                ${FILL_LEVELS.map((lv) => `<option value="${lv.v}" ${fl === lv.v ? "selected" : ""}>${esc(this._fillLabel(lv.v))}</option>`).join("")}
               </select>
             </div>
           </div>`;
       }).join("")}` : ""}
 
       ${missing.length ? `
-      <div class="spm-label" style="margin:12px 0 4px">❓ Non repérées sur les photos (${missing.length})</div>
-      <div class="spm-muted" style="margin-bottom:6px">Peuvent simplement être cachées au 2e rang — cochez uniquement les bouteilles terminées.</div>
+      <div class="spm-label" style="margin:12px 0 4px">${esc(this._t("inv_miss_hdr", { n: missing.length }))}</div>
+      <div class="spm-muted" style="margin-bottom:6px">${esc(this._t("inv_miss_hint"))}</div>
       ${missing.map((m) => `
         <div class="spm-scan-row spm-scan-row--off" data-imiss="${esc(m.spirit_id)}">
           <div class="spm-scan-top" style="margin-bottom:0;justify-content:space-between">
@@ -3623,9 +4545,9 @@ class SpiritueuxCard extends HTMLElement {
               <input type="checkbox" class="inv-chk">
               <b>${esc(m.name)}</b>
               <span class="spm-badge">${esc(m.shelf_name || "")}</span>
-              <span class="spm-muted">${m.status === "opened" ? `🔓 ${m.fill_level}%` : "🔒 Fermée"}</span>
+              <span class="spm-muted">${m.status === "opened" ? `🔓 ${m.fill_level}%` : esc(this._t("sealed_badge"))}</span>
             </div>
-            <span class="spm-conf spm-conf--low">Marquer terminée</span>
+            <span class="spm-conf spm-conf--low">${esc(this._t("inv_mark_done"))}</span>
           </div>
         </div>`).join("")}` : ""}`;
   }
@@ -3641,8 +4563,8 @@ class SpiritueuxCard extends HTMLElement {
       btn.disabled = false;
       const cnt = box.querySelectorAll("#inv-diff .inv-chk:checked").length;
       btn.textContent = cnt > 0
-        ? `💾 Appliquer (${cnt} changement${cnt > 1 ? "s" : ""})`
-        : "✅ Valider l'inventaire (aucun changement)";
+        ? this._t("inv_apply_n", { n: cnt, s: cnt > 1 ? "s" : "" })
+        : this._t("inv_apply_none");
     };
 
     box.querySelector("#inv-bar")?.addEventListener("change", (e) => {
@@ -3667,7 +4589,7 @@ class SpiritueuxCard extends HTMLElement {
       const okResults = [];
       try {
         for (let i = 0; i < files.length; i++) {
-          if (st) st.textContent = `⏳ Analyse photo ${i + 1} / ${files.length} en cours...`;
+          if (st) st.textContent = this._t("inv_photo_step", { i: i + 1, n: files.length });
           try {
             const b64 = await this._resizeImageBase64(files[i], 2048, 0.85);
             const res = await this._hass.connection.sendMessagePromise({
@@ -3675,6 +4597,7 @@ class SpiritueuxCard extends HTMLElement {
               image_base64: b64,
               mime_type: "image/jpeg",
               bar_id: activeBarId,
+              language: this._lang(),
             });
             if (res?.error) {
               if (logEl) logEl.innerHTML += `<span class="spm-conf spm-conf--low">⚠️ Photo ${i + 1} : ${esc(res.error)}</span>`;
@@ -3682,18 +4605,19 @@ class SpiritueuxCard extends HTMLElement {
               okResults.push(res);
               const nMatched = (res.matched || []).length;
               const nNew = (res.new_bottles || []).length;
-              if (logEl) logEl.innerHTML += `<span class="spm-conf spm-conf--high">✅ Photo ${i + 1} : ${nMatched} reconnue(s)${nNew ? ` + ${nNew} nouv.` : ""}</span>`;
+              const nwTxt = nNew ? this._t("inv_photo_new", { n: nNew }) : "";
+              if (logEl) logEl.innerHTML += `<span class="spm-conf spm-conf--high">${esc(this._t("inv_photo_ok", { i: i + 1, m: nMatched, nw: nwTxt }))}</span>`;
             }
           } catch (err) {
-            if (logEl) logEl.innerHTML += `<span class="spm-conf spm-conf--low">⚠️ Photo ${i + 1} : erreur</span>`;
+            if (logEl) logEl.innerHTML += `<span class="spm-conf spm-conf--low">${esc(this._t("inv_photo_err", { i: i + 1 }))}</span>`;
           }
         }
 
         if (!okResults.length) {
-          if (st) st.textContent = "❌ Aucune photo n'a pu être analysée.";
+          if (st) st.textContent = this._t("inv_none_ok");
           return;
         }
-        if (st) st.textContent = "🔄 Fusion des observations avec votre bar...";
+        if (st) st.textContent = this._t("inv_merging");
         const diff = await this._hass.connection.sendMessagePromise({
           type: `${DOMAIN}/inventory_merge`,
           bar_id: activeBarId,
@@ -3701,7 +4625,7 @@ class SpiritueuxCard extends HTMLElement {
         });
         lastDiff = diff;
         const bar = (this._data?.bars || []).find((b) => b.id === activeBarId) || this._data?.bar;
-        if (st) st.textContent = `✅ Analyse terminée (${diff.matched_count} / ${diff.total_existing} bouteilles identifiées sur ${okResults.length} photo(s)).`;
+        if (st) st.textContent = this._t("inv_done_status", { m: diff.matched_count, t: diff.total_existing, p: okResults.length });
         if (diffEl) {
           diffEl.innerHTML = this._inventoryDiffHTML(diff, bar?.shelves || []);
           diffEl.querySelectorAll(".inv-chk").forEach((chk) => chk.addEventListener("change", (ev) => {
@@ -3779,7 +4703,7 @@ class SpiritueuxCard extends HTMLElement {
         this._closeModal();
         this._showToast(
           "success",
-          `✅ Inventaire mis à jour (${updates.length} modifiée(s), ${new_bottles.length} ajoutée(s), ${finished_ids.length} terminée(s))`
+          this._t("inv_applied_toast", { u: updates.length, n: new_bottles.length, f: finished_ids.length })
         );
       } else if (btn) {
         btn.disabled = false;
@@ -3799,49 +4723,49 @@ class SpiritueuxCard extends HTMLElement {
     ).length;
     return `
       <div class="spm-header">
-        <span class="spm-title">⚙️ Gérer le bar</span>
+        <span class="spm-title">${esc(this._t("set_title"))}</span>
         <button class="spm-close" data-close>✕</button>
       </div>
       <div class="spm-body">
         <div class="spm-card">
-          <div class="spm-label" style="margin-bottom:6px">Étagères de « ${esc(bar.name)} »</div>
+          <div class="spm-label" style="margin-bottom:6px">${esc(this._t("set_shelves_of", { name: bar.name }))}</div>
           ${shelves.map((sh, idx) => `
             <div class="spm-jrow">
-              <div><b>${esc(sh.name)}</b> <span class="spm-muted">(${SHELF_STYLES[sh.style] || sh.style} · cap. ${sh.capacity || 12})</span></div>
+              <div><b>${esc(sh.name)}</b> <span class="spm-muted">(${esc(this._shelfStyleLabel(sh.style))} · ${esc(this._t("set_cap", { n: sh.capacity || 12 }))})</span></div>
               ${shelves.length > 1 ? `
               <div style="display:flex;gap:4px;flex-shrink:0">
-                <button type="button" class="spm-btn spm-btn--ghost" data-shup="${esc(sh.id)}" ${idx === 0 ? "disabled" : ""} style="padding:3px 7px" title="Monter">↑</button>
-                <button type="button" class="spm-btn spm-btn--ghost" data-shdown="${esc(sh.id)}" ${idx === shelves.length - 1 ? "disabled" : ""} style="padding:3px 7px" title="Descendre">↓</button>
-                <button type="button" class="spm-btn spm-btn--ghost" data-shdel="${esc(sh.id)}" style="padding:3px 7px" title="Supprimer">✕</button>
+                <button type="button" class="spm-btn spm-btn--ghost" data-shup="${esc(sh.id)}" ${idx === 0 ? "disabled" : ""} style="padding:3px 7px" title="${esc(this._t("set_up"))}">↑</button>
+                <button type="button" class="spm-btn spm-btn--ghost" data-shdown="${esc(sh.id)}" ${idx === shelves.length - 1 ? "disabled" : ""} style="padding:3px 7px" title="${esc(this._t("set_down"))}">↓</button>
+                <button type="button" class="spm-btn spm-btn--ghost" data-shdel="${esc(sh.id)}" style="padding:3px 7px" title="${esc(this._t("set_del"))}">✕</button>
               </div>` : ""}
             </div>`).join("")}
           <div style="display:flex;gap:6px;margin-top:8px">
-            <input class="spm-input" id="st-shname" placeholder="Nouvelle étagère...">
+            <input class="spm-input" id="st-shname" placeholder="${esc(this._t("set_new_shelf_ph"))}">
             <select class="spm-select" id="st-shstyle" style="width:120px">
-              ${Object.entries(SHELF_STYLES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}
+              ${Object.keys(SHELF_STYLES).map((k) => `<option value="${k}">${esc(this._shelfStyleLabel(k))}</option>`).join("")}
             </select>
             <button type="button" class="spm-btn spm-btn--gold" id="st-shadd">+</button>
           </div>
         </div>
 
         <div class="spm-card">
-          <div class="spm-label" style="margin-bottom:6px">Espaces Bar (${bars.length})</div>
+          <div class="spm-label" style="margin-bottom:6px">${esc(this._t("set_bars_hdr", { n: bars.length }))}</div>
           ${bars.map((b) => `<div class="spm-jrow"><span><b>${esc(b.name)}</b></span>${bars.length > 1 ? `<button type="button" class="spm-btn spm-btn--ghost" data-bdel="${esc(b.id)}" style="padding:3px 8px">✕</button>` : ""}</div>`).join("")}
           <div style="display:flex;gap:6px;margin-top:8px">
-            <input class="spm-input" id="st-barname" placeholder="Nouveau bar (ex. Cave à cigares, Salon)...">
+            <input class="spm-input" id="st-barname" placeholder="${esc(this._t("set_new_bar_ph"))}">
             <button type="button" class="spm-btn spm-btn--gold" id="st-baradd">+</button>
           </div>
         </div>
 
         <div class="spm-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div class="spm-muted">
-            <div>IA aujourd'hui : ${au.calls || 0} appel(s) · ${(au.prompt || 0) + (au.output || 0)} tokens</div>
-            <div>Dernier inventaire photo : <b>${esc(this._data?.last_inventory_date || "jamais")}</b></div>
+            <div>${esc(this._t("set_ai_today", { c: au.calls || 0, t: (au.prompt || 0) + (au.output || 0) }))}</div>
+            <div>${esc(this._t("set_last_inv"))} <b>${esc(this._data?.last_inventory_date || this._t("set_never"))}</b></div>
             <div id="st-enrich-status"></div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            ${incompleteCount > 0 ? `<button type="button" class="spm-btn spm-btn--gold" id="st-enrich-all">✨ Enrichir IA (${incompleteCount})</button>` : ""}
-            <button type="button" class="spm-btn" id="st-csv">📥 Export CSV</button>
+            ${incompleteCount > 0 ? `<button type="button" class="spm-btn spm-btn--gold" id="st-enrich-all">${esc(this._t("set_enrich_all", { n: incompleteCount }))}</button>` : ""}
+            <button type="button" class="spm-btn" id="st-csv">${esc(this._t("set_csv"))}</button>
           </div>
         </div>
       </div>`;
@@ -3888,29 +4812,30 @@ class SpiritueuxCard extends HTMLElement {
       try {
         for (let loop = 0; loop < 15; loop++) {
           const res = await this._hass.connection.sendMessagePromise({
-            type: `${DOMAIN}/enrich_incomplete`, bar_id: "*", limit: 5,
+            type: `${DOMAIN}/enrich_incomplete`, bar_id: "*", limit: 5, language: this._lang(),
           });
           if (res?.error) {
-            if (st) st.textContent = `❌ IA indisponible (${res.error})`;
+            if (st) st.textContent = this._t("ai_unavailable", { err: res.error });
             break;
           }
           if (!total) total = res.total_incomplete || 0;
           done += res.enriched || 0;
-          if (st) st.textContent = `⏳ Enrichissement : ${done} / ${total || done} complétée(s)...`;
+          if (st) st.textContent = this._t("set_enriching", { d: done, t: total || done });
           if (!res.remaining || !(res.enriched > 0)) break;
         }
         await this._fetchData();
-        if (st) st.textContent = `✅ ${done} fiche(s) enrichie(s).`;
-        this._showToast("success", `✨ ${done} fiche(s) enrichie(s)`);
+        if (st) st.textContent = this._t("set_enriched_done", { n: done });
+        this._showToast("success", this._t("set_enriched_toast", { n: done }));
       } catch (err) {
-        if (st) st.textContent = "❌ Erreur réseau.";
+        if (st) st.textContent = this._t("network_err");
       } finally {
         if (btn) btn.disabled = false;
       }
     });
 
     box.querySelector("#st-csv")?.addEventListener("click", () => {
-      const rows = [["Nom", "Catégorie", "Style", "Pays", "Âge", "ABV", "Statut", "Niveau%", "Ouverture", "Prix", "Valeur"]];
+      const headers = I18N[this._lang()]?.csv_headers || I18N.fr.csv_headers;
+      const rows = [headers];
       for (const s of (this._data?.all_spirits || [])) {
         rows.push([s.name, s.category, s.substyle, s.country, s.age, s.abv, s.status, s.fill_level, s.opened_date, s.price, s.estimated_value]);
       }
@@ -3933,7 +4858,7 @@ if (!window.customCards.some((c) => c.type === "spiritueux-card")) {
   window.customCards.push({
     type: "spiritueux-card",
     name: "Spiritueux — Bar & Collection",
-    description: "Gestion visuelle de vos whiskys, rhums et spiritueux avec reconnaissance IA, niveaux et conseils.",
+    description: "Visual spirits cabinet card (whisky, rum, gin...) with AI bottle recognition, fill & oxidation tracking, cocktail bartender and visual inventory.",
     preview: true,
   });
 }

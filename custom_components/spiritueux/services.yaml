@@ -1,384 +1,384 @@
 add_spirit:
-  name: Ajouter un spiritueux
-  description: Ajoute une ou plusieurs bouteilles de spiritueux dans un bar et sur une étagère.
+  name: Add spirit
+  description: Adds one or more spirit bottles to a bar and shelf.
   fields:
     name:
-      description: Nom complet de la cuvée
+      description: Full bottle name
       required: true
     brand:
-      description: Marque ou maison
+      description: Brand or house
     distillery:
-      description: Distillerie ou producteur
+      description: Distillery or producer
     category:
-      description: "Catégorie (whisky, rum, gin, vodka, cognac, tequila, liqueur, vermouth, brandy, other)"
+      description: "Category (whisky, rum, gin, vodka, cognac, tequila, liqueur, vermouth, brandy, other)"
     substyle:
-      description: Style précis (ex. Single Malt Islay, Rhum Agricole Vieux)
+      description: Specific style (e.g. Single Malt Islay, Aged Agricole Rum)
     country:
-      description: Pays d'origine
+      description: Country of origin
     region:
-      description: Région ou île
+      description: Region or island
     age:
-      description: Mention d'âge (ex. 16 ans, XO)
+      description: Age statement (e.g. 16 Years, XO)
     vintage:
-      description: Millésime (YYYY)
+      description: Vintage year (YYYY)
     abv:
-      description: Degré d'alcool (%)
+      description: Alcohol by volume (%)
     volume:
-      description: Contenance (ex. 70cl)
+      description: Bottle volume (e.g. 70cl)
     cask:
-      description: Type de fût / finition
+      description: Cask / maturation type
     price:
-      description: Prix d'achat en euros
+      description: Purchase price in EUR
     estimated_value:
-      description: Valeur estimée actuelle en euros
+      description: Estimated full replacement value in EUR
     rating_ref:
-      description: Note de référence /5
+      description: Reference rating /5
     bar_id:
-      description: ID du bar (défaut main)
+      description: Target bar ID (default main)
     shelf_id:
-      description: ID de l'étagère
+      description: Target shelf ID
     status:
-      description: "Statut initial : sealed (fermée) ou opened (ouverte)"
+      description: "Initial status: sealed or opened"
     fill_level:
-      description: "Niveau de remplissage en % (100, 75, 50, 25, 10)"
+      description: "Remaining fill level in % (100, 75, 50, 25, 10)"
     opened_date:
-      description: Date d'ouverture (YYYY-MM-DD)
+      description: Opening date (YYYY-MM-DD)
     open_shelf_months:
-      description: Durée conseillée après ouverture (en mois)
+      description: Recommended shelf life once opened (months)
     best_before:
-      description: Date limite optimale éventuelle (YYYY-MM-DD)
+      description: Optional best-before date (YYYY-MM-DD)
     bottle_shape:
-      description: "Forme visuelle du flacon (whisky, rum, gin, tall, decanter, tequila, liqueur, wine)"
+      description: "Visual bottle silhouette (whisky, rum, gin, tall, decanter, tequila, liqueur, wine)"
     liquid_color:
-      description: Couleur hexadécimale du liquide (#RRGGBB)
+      description: Liquid hex color (#RRGGBB)
     tasting_notes:
-      description: Notes de dégustation
+      description: Tasting notes
     aroma_profile:
-      description: Profil aromatique 8 axes (Axe:NN|...)
+      description: 8-axis flavor profile (Axis:NN|...)
     serving_advice:
-      description: Conseils de service
+      description: Serving advice
     pairings:
-      description: Accords recommandés
+      description: Recommended pairings
     cocktails:
-      description: Idées de cocktails
+      description: Cocktail ideas
     when_to_drink:
-      description: Moment idéal de dégustation
+      description: Ideal drinking occasion
     occasion:
-      description: "Occasion / étiquette spéciale (keep, special, everyday)"
+      description: "Occasion / tag (keep, special, everyday)"
     notes:
-      description: Notes personnelles
+      description: Personal notes
     quantity:
-      description: Nombre d'exemplaires identiques à ajouter (1 à 12)
+      description: Number of identical bottles to add (1 to 12)
 
 update_spirit:
-  name: Modifier un spiritueux
-  description: Met à jour les métadonnées d'une bouteille existante.
+  name: Update spirit
+  description: Updates metadata for an existing bottle.
   fields:
     spirit_id:
-      description: ID du spiritueux
+      description: Spirit ID
       required: true
 
 set_bottle_status:
-  name: Modifier l'ouverture et le niveau
-  description: Bascule une bouteille entre Fermée et Ouverte et ajuste son niveau de remplissage.
+  name: Set bottle status & fill level
+  description: Switches a bottle between sealed and opened and updates remaining fill level.
   fields:
     spirit_id:
-      description: ID du spiritueux
+      description: Spirit ID
       required: true
     status:
-      description: "sealed (fermée) ou opened (ouverte)"
+      description: "sealed or opened"
       required: true
     fill_level:
-      description: "Niveau restant en % (100, 75, 50, 25, 10)"
+      description: "Remaining fill level in % (100, 75, 50, 25, 10)"
     opened_date:
-      description: Date d'ouverture (YYYY-MM-DD)
+      description: Opening date (YYYY-MM-DD)
 
 log_tasting:
-  name: Enregistrer une dégustation
-  description: Enregistre une dégustation au journal, ajuste éventuellement le niveau restant ou termine la bouteille.
+  name: Log tasting
+  description: Records a tasting entry, optionally adjusts remaining fill level or finishes the bottle.
   fields:
     spirit_id:
-      description: ID du spiritueux
+      description: Spirit ID
       required: true
     rating:
-      description: Note personnelle /5
+      description: Personal rating /5
     comment:
-      description: Commentaire de dégustation
+      description: Tasting comment
     serve_mode:
-      description: "Mode de service (Pur, 2 gouttes d'eau, Sur glace, Cocktail)"
+      description: "Serve mode (Pur, 2 gouttes d'eau, Sur glace, Cocktail)"
     date:
-      description: Date de dégustation (YYYY-MM-DD)
+      description: Tasting date (YYYY-MM-DD)
     pending_review:
-      description: "true pour noter plus tard dans le journal"
+      description: "true to rate later in the tasting log"
     new_fill_level:
-      description: "Nouveau niveau restant après dégustation (100, 75, 50, 25, 10)"
+      description: "Updated fill level after tasting (100, 75, 50, 25, 10)"
     finish_bottle:
-      description: "true si la bouteille est désormais terminée (retirée du bar)"
+      description: "true if the bottle is now finished and removed from the bar"
 
 update_tasting:
-  name: Modifier une dégustation
-  description: Met à jour la note, le commentaire, le service ou la date d'une dégustation du journal.
+  name: Update tasting entry
+  description: Updates rating, comment, serve mode, or date for a tasting log entry.
   fields:
     tasting_id:
-      description: ID de l'entrée du journal
+      description: Tasting log entry ID
       required: true
     rating:
-      description: Note personnelle /5
+      description: Personal rating /5
     comment:
-      description: Commentaire
+      description: Tasting comment
     serve_mode:
-      description: Mode de service
+      description: Serve mode
     date:
       description: Date (YYYY-MM-DD)
     pending_review:
-      description: Statut à noter plus tard
+      description: Pending review flag
 
 delete_tasting:
-  name: Supprimer une dégustation
-  description: Supprime une entrée du journal de dégustation.
+  name: Delete tasting entry
+  description: Removes an entry from the tasting log.
   fields:
     tasting_id:
-      description: ID de l'entrée
+      description: Tasting entry ID
       required: true
 
 remove_spirit:
-  name: Retirer / Vendre / Offrir un spiritueux
-  description: Retire une bouteille du bar avec motif simple, vente ou cadeau.
+  name: Remove / Sell / Gift spirit
+  description: Removes a bottle from the bar and logs remove, sell, or gift reason.
   fields:
     spirit_id:
-      description: ID du spiritueux
+      description: Spirit ID
       required: true
     reason:
-      description: "Motif : remove, sell ou gift"
+      description: "Reason: remove, sell, or gift"
     recipient:
-      description: Destinataire / acheteur
+      description: Recipient or buyer
     sale_price:
-      description: Prix de vente en euros
+      description: Sale price in EUR
     comment:
-      description: Commentaire
+      description: Comment
     date:
       description: Date (YYYY-MM-DD)
 
 delete_exit:
-  name: Supprimer une sortie
-  description: Supprime une entrée du journal Ventes & Cadeaux.
+  name: Delete exit entry
+  description: Deletes an entry from the sales and gifts log.
   fields:
     exit_id:
-      description: ID de la sortie
+      description: Exit log entry ID
       required: true
 
 add_bar:
-  name: Ajouter un bar
-  description: Crée un nouvel espace bar avec son étagère initiale.
+  name: Add bar
+  description: Creates a new bar space with an initial shelf.
   fields:
     name:
-      description: Nom du bar
+      description: Bar name
       required: true
 
 rename_bar:
-  name: Renommer un bar
-  description: Renomme un bar existant.
+  name: Rename bar
+  description: Renames an existing bar space.
   fields:
     bar_id:
-      description: ID du bar
+      description: Bar ID
       required: true
     name:
-      description: Nouveau nom
+      description: New bar name
       required: true
 
 remove_bar:
-  name: Supprimer un bar
-  description: Supprime un bar vide.
+  name: Remove bar
+  description: Deletes an empty bar space.
   fields:
     bar_id:
-      description: ID du bar
+      description: Bar ID
       required: true
 
 add_shelf:
-  name: Ajouter une étagère
-  description: Ajoute une étagère dans un bar.
+  name: Add shelf
+  description: Adds a shelf to a bar.
   fields:
     bar_id:
-      description: ID du bar
+      description: Bar ID
     name:
-      description: Nom de l'étagère
+      description: Shelf name
       required: true
     capacity:
-      description: Capacité indicative en bouteilles
+      description: Indicative bottle capacity
     style:
-      description: "Style visuel (oak, walnut, brass, slate)"
+      description: "Visual style (oak, walnut, brass, slate)"
 
 update_shelf:
-  name: Modifier une étagère
-  description: Modifie le nom, la capacité ou le style d'une étagère.
+  name: Update shelf
+  description: Updates shelf name, capacity, or visual style.
   fields:
     bar_id:
-      description: ID du bar
+      description: Bar ID
     shelf_id:
-      description: ID de l'étagère
+      description: Shelf ID
       required: true
     name:
-      description: Nouveau nom
+      description: New shelf name
     capacity:
-      description: Capacité indicative
+      description: Indicative capacity
     style:
-      description: Style visuel
+      description: Visual style
 
 remove_shelf:
-  name: Supprimer une étagère
-  description: Supprime une étagère vide (ou déplace ses bouteilles vers target_shelf_id).
+  name: Remove shelf
+  description: Removes an empty shelf (or moves bottles to target_shelf_id).
   fields:
     bar_id:
-      description: ID du bar
+      description: Bar ID
     shelf_id:
-      description: ID de l'étagère
+      description: Shelf ID
       required: true
     target_shelf_id:
-      description: Étagère de destination si l'étagère n'est pas vide
+      description: Destination shelf ID if shelf is non-empty
 
 reorder_shelves:
-  name: Réordonner les étagères
-  description: Modifie l'ordre d'affichage des étagères d'un bar.
+  name: Reorder shelves
+  description: Changes the display order of shelves in a bar.
   fields:
     bar_id:
-      description: ID du bar
+      description: Bar ID
     shelf_id:
-      description: ID de l'étagère à déplacer (avec direction)
+      description: Shelf ID to move (with direction)
     direction:
-      description: "Sens du déplacement : up ou down"
+      description: "Move direction: up or down"
     shelf_ids:
-      description: Liste ordonnée complète des IDs d'étagères (optionnel, prioritaire)
+      description: Complete ordered list of shelf IDs (optional, takes precedence)
 
 move_spirit:
-  name: Déplacer une bouteille
-  description: Déplace une bouteille vers un autre bar / étagère / position.
+  name: Move bottle
+  description: Moves a bottle to another bar, shelf, or position.
   fields:
     spirit_id:
-      description: ID du spiritueux
+      description: Spirit ID
       required: true
     bar_id:
-      description: ID du bar cible
+      description: Target bar ID
     shelf_id:
-      description: ID de l'étagère cible
+      description: Target shelf ID
     position:
-      description: Position sur l'étagère (index 0+)
+      description: Position index on shelf (0+)
 
 add_spirits_batch:
-  name: Ajouter plusieurs spiritueux
-  description: Ajoute un lot de spiritueux détectés (par ex. via scan photo d'étagère) sur une étagère.
+  name: Add multiple spirits
+  description: Adds a batch of detected spirits (e.g. from shelf scan) onto a shelf.
   fields:
     bar_id:
-      description: ID du bar (défaut main)
+      description: Bar ID (default main)
     shelf_id:
-      description: ID de l'étagère cible
+      description: Target shelf ID
     spirits:
-      description: Liste d'objets spiritueux à ajouter (max 30)
+      description: List of spirit objects to add (max 30)
       required: true
 
 apply_inventory:
-  name: Appliquer l'inventaire photo
-  description: Met à jour les niveaux des bouteilles existantes, ajoute les nouvelles et enregistre la date du dernier inventaire.
+  name: Apply visual inventory
+  description: Updates fill levels of existing bottles, adds new bottles, and records last inventory date.
   fields:
     bar_id:
-      description: ID du bar (défaut main)
+      description: Bar ID (default main)
     shelf_id:
-      description: ID de l'étagère cible pour les éventuelles nouvelles bouteilles
+      description: Target shelf ID for newly discovered bottles
     updates:
-      description: Liste d'objets {spirit_id, status, fill_level}
+      description: List of {spirit_id, status, fill_level}
     new_bottles:
-      description: Liste de nouvelles bouteilles à ajouter
+      description: List of new bottles to add
     finished_ids:
-      description: Liste des spirit_id à marquer terminés et retirer du bar
+      description: List of spirit IDs to mark finished and remove
 
 add_wishlist:
-  name: Ajouter à la wishlist
-  description: Ajoute une bouteille recherchée à la liste d'envies.
+  name: Add to wishlist
+  description: Adds a wanted bottle to the wishlist.
   fields:
     name:
-      description: Nom du spiritueux
+      description: Spirit name
       required: true
     target_price:
-      description: Prix cible en euros
+      description: Target price in EUR
 
 remove_wishlist:
-  name: Retirer de la wishlist
-  description: Supprime une entrée de la liste d'envies.
+  name: Remove from wishlist
+  description: Removes an item from the wishlist.
   fields:
     wishlist_id:
-      description: ID du souhait
+      description: Wishlist item ID
       required: true
 
 wishlist_to_bar:
-  name: Transférer un souhait au bar
-  description: Ajoute un spiritueux de la wishlist au bar et le retire de la wishlist.
+  name: Move wishlist item to bar
+  description: Adds a wishlist bottle to the bar and removes it from the wishlist.
   fields:
     wishlist_id:
-      description: ID du souhait
+      description: Wishlist item ID
       required: true
     bar_id:
-      description: ID du bar
+      description: Bar ID
     shelf_id:
-      description: ID de l'étagère
+      description: Shelf ID
 
 add_infinity:
-  name: Créer une Infinity Bottle
-  description: Crée une carafe perpétuelle pour assembler des fonds de bouteilles.
+  name: Create Infinity Bottle
+  description: Creates a perpetual bottle for blending bottle heels.
   fields:
     name:
-      description: Nom de l'Infinity Bottle
+      description: Infinity Bottle name
       required: true
     category:
-      description: Catégorie dominante
+      description: Dominant category
     target_volume_ml:
-      description: Volume cible en ml (défaut 700)
+      description: Target capacity in ml (default 700)
 
 add_infinity_pour:
-  name: Verser dans l'Infinity Bottle
-  description: Ajoute un fond de bouteille à une Infinity Bottle et termine éventuellement la bouteille source.
+  name: Pour into Infinity Bottle
+  description: Adds a bottle heel pour to an Infinity Bottle and optionally finishes the source bottle.
   fields:
     infinity_id:
-      description: ID de l'Infinity Bottle
+      description: Infinity Bottle ID
       required: true
     spirit_id:
-      description: ID de la bouteille source (optionnel)
+      description: Source spirit ID (optional)
     spirit_name:
-      description: Nom du spiritueux versé
+      description: Poured spirit name
     volume_ml:
-      description: Volume versé en ml
+      description: Poured volume in ml
     abv:
-      description: Degré d'alcool (%)
+      description: ABV (%)
     finish_source:
-      description: "true pour marquer la bouteille source comme terminée"
+      description: "true to mark source bottle as finished"
 
 remove_infinity:
-  name: Supprimer une Infinity Bottle
-  description: Supprime une Infinity Bottle.
+  name: Delete Infinity Bottle
+  description: Deletes an Infinity Bottle.
   fields:
     infinity_id:
-      description: ID de l'Infinity Bottle
+      description: Infinity Bottle ID
       required: true
 
 set_pantry:
-  name: Enregistrer le garde-manger cocktails
-  description: Sauvegarde la liste des mixers et garnitures disponibles pour les cocktails.
+  name: Save cocktail pantry
+  description: Saves available cocktail mixers, syrups, bitters, and garnishes.
   fields:
     items:
-      description: Liste des clés d'ingrédients disponibles
+      description: List of available pantry item keys
 
 add_favorite_cocktail:
-  name: Enregistrer un cocktail favori
-  description: Sauvegarde une recette de cocktail proposée par le Barman IA dans les favoris.
+  name: Save favorite cocktail
+  description: Saves an AI bartender cocktail recipe to favorites.
   fields:
     name:
-      description: Nom du cocktail
+      description: Cocktail name
       required: true
     recipe:
-      description: Étapes de préparation
+      description: Preparation steps
 
 remove_favorite_cocktail:
-  name: Retirer un cocktail favori
-  description: Supprime une recette de cocktail des favoris.
+  name: Remove favorite cocktail
+  description: Removes a cocktail recipe from favorites.
   fields:
     cocktail_id:
-      description: ID du cocktail favori
+      description: Favorite cocktail ID
       required: true

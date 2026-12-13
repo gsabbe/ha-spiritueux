@@ -102,10 +102,12 @@ from custom_components.spiritueux.gemini import (  # noqa: E402
     _gen_cfg,
     _lookup_barcode_web,
     _pick_models,
+    _spirit_schema_prompt,
     _vision_multi_models,
     lookup_barcode_spirit,
 )
 from custom_components.spiritueux.sensor import (  # noqa: E402
+    SpiritueuxBottlesSensor,
     SpiritueuxToFinishSensor,
     compute_stats,
 )
@@ -578,6 +580,54 @@ class TestDataAndSensors(unittest.TestCase):
                 self.assertEqual(usage["prompt"], 40)
 
         asyncio.run(_run_cases())
+
+    def test_i18n_english_conservation_sensors_and_prompts(self) -> None:
+        ref = date(2026, 6, 1)
+        sealed = compute_conservation_status({"status": "sealed", "category": "whisky"}, ref, lang="en")
+        self.assertEqual(sealed["state"], "sealed")
+        self.assertIn("Sealed", sealed["reason"])
+
+        ok = compute_conservation_status(
+            {"status": "opened", "category": "whisky", "fill_level": 80, "opened_date": "2026-04-01", "open_shelf_months": 24},
+            ref,
+            lang="en",
+        )
+        self.assertEqual(ok["state"], "ok")
+        self.assertIn("good condition", ok["reason"])
+
+        soon = compute_conservation_status(
+            {"status": "opened", "category": "whisky", "fill_level": 25, "opened_date": "2026-04-01", "open_shelf_months": 24},
+            ref,
+            lang="en",
+        )
+        self.assertEqual(soon["state"], "soon")
+        self.assertIn("Low fill", soon["reason"])
+
+        urgent = compute_conservation_status(
+            {"status": "opened", "category": "vermouth", "fill_level": 15, "opened_date": "2026-03-01", "open_shelf_months": 3},
+            ref,
+            lang="en",
+        )
+        self.assertEqual(urgent["state"], "urgent")
+        self.assertIn("oxidation", urgent["reason"])
+
+        hass_en = types.SimpleNamespace(
+            config=types.SimpleNamespace(language="en"),
+            data={"spiritueux": {"data": _normalize_data({"spirits": [{"id": "s1", "name": "Test"}]})}},
+        )
+        hass_fr = types.SimpleNamespace(
+            config=types.SimpleNamespace(language="fr"),
+            data={"spiritueux": {"data": _normalize_data({"spirits": [{"id": "s1", "name": "Test"}]})}},
+        )
+        s_en = SpiritueuxBottlesSensor(hass_en)
+        s_fr = SpiritueuxBottlesSensor(hass_fr)
+        self.assertEqual(s_en._attr_name, "Spiritueux Bottles")
+        self.assertEqual(s_en._attr_unit_of_measurement, "bottles")
+        self.assertEqual(s_fr._attr_name, "Spiritueux Bouteilles")
+        self.assertEqual(s_fr._attr_unit_of_measurement, "bouteilles")
+
+        self.assertIn("Return ONLY valid JSON", _spirit_schema_prompt("en"))
+        self.assertIn("Retourne UNIQUEMENT du JSON valide", _spirit_schema_prompt("fr"))
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ from datetime import date, datetime
 from typing import Any
 
 DOMAIN = "spiritueux"
-VERSION = "1.6.1"
+VERSION = "1.7.0"
 DATA_FILE = "spiritueux_data.json"
 EVENT_UPDATED = "spiritueux_updated"
 
@@ -138,6 +138,27 @@ PANTRY_ITEMS = [
     ("grenadine", "Grenadine / Sirop d'orgeat"),
 ]
 
+PANTRY_LABELS_EN: dict[str, str] = {
+    "citron_jaune": "Lemon",
+    "citron_vert": "Lime",
+    "orange": "Orange / peel",
+    "sucre_sirop": "Simple syrup",
+    "miel": "Honey",
+    "angostura": "Angostura Bitters",
+    "orange_bitters": "Orange Bitters",
+    "vermouth_rouge": "Sweet Vermouth",
+    "vermouth_sec": "Dry Vermouth",
+    "campari": "Campari / Aperol",
+    "tonic": "Tonic water",
+    "ginger_beer": "Ginger Beer",
+    "eau_gazeuse": "Club Soda",
+    "cola": "Cola",
+    "menthe": "Fresh mint",
+    "blanc_oeuf": "Egg white",
+    "cafe": "Espresso / Coffee",
+    "grenadine": "Grenadine / Orgeat",
+}
+
 
 def _parse_date(raw: str | None) -> date | None:
     """Parse une date YYYY-MM-DD sans lever d'exception."""
@@ -163,7 +184,7 @@ def remaining_bottle_value(spirit: dict[str, Any]) -> float:
 
 
 def compute_conservation_status(
-    spirit: dict[str, Any], today: date | None = None
+    spirit: dict[str, Any], today: date | None = None, lang: str = "fr"
 ) -> dict[str, Any]:
     """Calcule l'état de conservation / oxydation d'une bouteille.
 
@@ -176,6 +197,7 @@ def compute_conservation_status(
         "reason": str,
       }
     """
+    is_fr = str(lang or "fr").lower().startswith("fr")
     ref_today = today or date.today()
     cat_key = spirit.get("category") or "other"
     cat = CATEGORIES.get(cat_key, CATEGORIES["other"])
@@ -192,7 +214,11 @@ def compute_conservation_status(
                     "months_open": 0.0,
                     "effective_months": 0,
                     "remaining_months": months_left,
-                    "reason": f"Fermée — DLUO dépassée ({best_before.isoformat()})",
+                    "reason": (
+                        f"Fermée — DLUO dépassée ({best_before.isoformat()})"
+                        if is_fr
+                        else f"Sealed — best before passed ({best_before.isoformat()})"
+                    ),
                 }
             if days_left <= 60:
                 return {
@@ -200,14 +226,18 @@ def compute_conservation_status(
                     "months_open": 0.0,
                     "effective_months": 0,
                     "remaining_months": months_left,
-                    "reason": f"Fermée — à consommer avant {best_before.isoformat()}",
+                    "reason": (
+                        f"Fermée — à consommer avant {best_before.isoformat()}"
+                        if is_fr
+                        else f"Sealed — drink before {best_before.isoformat()}"
+                    ),
                 }
         return {
             "state": "sealed",
             "months_open": 0.0,
             "effective_months": int(spirit.get("open_shelf_months") or cat["open_months"]),
             "remaining_months": float(spirit.get("open_shelf_months") or cat["open_months"]),
-            "reason": "Fermée — conservation optimale",
+            "reason": "Fermée — conservation optimale" if is_fr else "Sealed — optimal storage",
         }
 
     try:
@@ -240,18 +270,38 @@ def compute_conservation_status(
     if remaining <= 0 or (fill <= 15 and months_open >= 2):
         state = "urgent"
         if fill <= 15:
-            reason = f"Ouverte depuis {months_lbl} mois · fond de bouteille ({fill}%) — oxydation rapide"
+            reason = (
+                f"Ouverte depuis {months_lbl} mois · fond de bouteille ({fill}%) — oxydation rapide"
+                if is_fr
+                else f"Open {months_lbl} mo · heel ({fill}%) — rapid oxidation"
+            )
         else:
-            reason = f"Ouverte depuis {months_lbl} mois (seuil conseillé : {effective} mois)"
+            reason = (
+                f"Ouverte depuis {months_lbl} mois (seuil conseillé : {effective} mois)"
+                if is_fr
+                else f"Open {months_lbl} mo (recommended max: {effective} mo)"
+            )
     elif remaining <= max(1.0, 0.25 * effective) or fill <= 25:
         state = "soon"
         if fill <= 25:
-            reason = f"Niveau bas ({fill}%) · ouverte depuis {months_lbl} mois — à finir sous {max(0, int(round(remaining)))} mois"
+            reason = (
+                f"Niveau bas ({fill}%) · ouverte depuis {months_lbl} mois — à finir sous {max(0, int(round(remaining)))} mois"
+                if is_fr
+                else f"Low fill ({fill}%) · open {months_lbl} mo — finish within {max(0, int(round(remaining)))} mo"
+            )
         else:
-            reason = f"Ouverte depuis {months_lbl} mois · reste ~{max(1, int(round(remaining)))} mois conseillés"
+            reason = (
+                f"Ouverte depuis {months_lbl} mois · reste ~{max(1, int(round(remaining)))} mois conseillés"
+                if is_fr
+                else f"Open {months_lbl} mo · ~{max(1, int(round(remaining)))} mo recommended left"
+            )
     else:
         state = "ok"
-        reason = f"Ouverte depuis {months_lbl} mois · niveau {fill}% (bonne tenue)"
+        reason = (
+            f"Ouverte depuis {months_lbl} mois · niveau {fill}% (bonne tenue)"
+            if is_fr
+            else f"Open {months_lbl} mo · {fill}% full (good condition)"
+        )
 
     return {
         "state": state,

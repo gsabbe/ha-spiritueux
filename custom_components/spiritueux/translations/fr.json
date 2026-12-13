@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Configuration de Spiritueux",
-        "description": "Configurez votre bar de spiritueux.\n\n{gemini_help}",
+        "description": "Configurez votre bar de spiritueux.\n\nOptionnel mais recommandé pour la reconnaissance photo des bouteilles, les prix estimés, les conseils de dégustation et le Barman IA.\nObtenez une clé gratuite sur {api_key_url}",
         "data": {
           "bar_name": "Nom du bar principal",
           "gemini_api_key": "Clé API Google Gemini (optionnelle)"
@@ -21,7 +21,7 @@
     "step": {
       "init": {
         "title": "Options Spiritueux",
-        "description": "Modifier la clé API Google Gemini.\n\n{gemini_help}",
+        "description": "Modifier la clé API Google Gemini.\n\nOptionnel mais recommandé pour la reconnaissance photo des bouteilles, les prix estimés, les conseils de dégustation et le Barman IA.\nObtenez une clé gratuite sur {api_key_url}",
         "data": {
           "gemini_api_key": "Clé API Google Gemini (optionnelle)"
         }

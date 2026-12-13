@@ -414,4 +414,105 @@ const editHtml = card._addModalHTML({ edit: raw.spirits[0] });
 assert.ok(editHtml.includes('id="f-bar"') && editHtml.includes('id="f-shelf"') && !editHtml.includes('id="f-qty"'), "Edit modal exposes bar and shelf selectors without quantity");
 assert.ok(shadowHtml.includes('draggable="true"') && shadowHtml.includes('data-shelf-id="sh1"'), "Shelf slots and shelves support drag-and-drop attributes");
 
+// v1.7.0 Full English i18n mode (via hass.locale/language and explicit config.language)
+const enCard = new Card();
+enCard._hass = { language: "en" };
+enCard.setConfig({ title: "Spiritueux" });
+enCard._data = enCard._projectData(raw);
+enCard._render();
+const enShadow = enCard.shadowRoot.innerHTML;
+assert.ok(
+  enShadow.includes("Bottles") &&
+  enShadow.includes("Opened") &&
+  enShadow.includes("To finish") &&
+  enShadow.includes("Value") &&
+  enShadow.includes("AI Bartender") &&
+  enShadow.includes("Shelves") &&
+  enShadow.includes("List") &&
+  enShadow.includes("btl."),
+  "Main card renders English KPIs, action dock, view toggle, and shelf unit"
+);
+
+enCard._view = "list";
+enCard._render();
+assert.ok(
+  enCard.shadowRoot.innerHTML.includes("All categories") && enCard.shadowRoot.innerHTML.includes("Value ↓"),
+  "List view filters and sort dropdown render in English"
+);
+
+const enGuestCard = new Card();
+enGuestCard.setConfig({ guest_mode: true, language: "en" });
+enGuestCard._data = enGuestCard._projectData({
+  ...raw,
+  favorite_cocktails: [{ id: "fc1", name: "Old Fashioned", glass: "Rocks", bar_ingredients: "Bourbon", garnish: "Orange peel" }],
+});
+enGuestCard._render();
+const enGuestHtml = enGuestCard.shadowRoot.innerHTML;
+assert.ok(
+  enGuestHtml.includes("Bar Menu —") &&
+  enGuestHtml.includes("House Cocktails") &&
+  enGuestHtml.includes("Garnish: Orange peel") &&
+  enGuestHtml.includes("🔓 Open"),
+  "Guest mode renders in English with house cocktails and garnish label"
+);
+
+enGuestCard._guestMode = false;
+enGuestCard.setConfig({ language: "en" });
+const enAddHtml = enGuestCard._addModalHTML({});
+assert.ok(
+  enAddHtml.includes("🥃 Add Spirit") &&
+  enAddHtml.includes("📷 Photo AI") &&
+  enAddHtml.includes("🏷️ Barcode") &&
+  enAddHtml.includes("✍️ Form") &&
+  enAddHtml.includes("Full name *"),
+  "Add modal renders tabs and form fields in English"
+);
+
+const enSpirit = {
+  ...raw.spirits[0],
+  status: "opened",
+  fill_level: 50,
+  price: 80,
+  estimated_value: 80,
+  aroma_profile: "Peaty:50|Woody:30|Maritime:20",
+};
+const enDetHtml = enCard._detailHTML(enSpirit);
+assert.ok(
+  enDetHtml.includes("Remaining value:") &&
+  enDetHtml.includes("Flavor Profile") &&
+  enDetHtml.includes("Peaty") &&
+  enDetHtml.includes("Woody") &&
+  enDetHtml.includes("Maritime") &&
+  enDetHtml.includes("Open —") || enDetHtml.includes("Opened bottle"),
+  "Detail modal translates headers, value badge, conservation banner, and English aroma profile"
+);
+assert.ok(enDetHtml.includes("Opened bottle"), "Detail modal shows Opened bottle header in English");
+assert.ok(enDetHtml.includes("Flavor Profile") && enDetHtml.includes("Peaty") && enDetHtml.includes("Maritime"), "Detail modal maps English aroma axes");
+
+const enTasteHtml = enCard._tastingFormHTML(enSpirit);
+assert.ok(enTasteHtml.includes("Tasting —") && enTasteHtml.includes("Serve mode") && enTasteHtml.includes("⏳ Rate later"), "Tasting modal renders in English");
+
+const enRelHtml = enCard._releaseHTML(enSpirit);
+assert.ok(enRelHtml.includes("🤝 Sell / Gift") && enRelHtml.includes("Confirm removal"), "Release modal renders in English");
+
+const enBmHtml = enCard._barmanHTML();
+assert.ok(
+  enBmHtml.includes("AI Bartender &amp; Advice") || enBmHtml.includes("AI Bartender & Advice"),
+  "Barman modal header renders in English"
+);
+assert.ok(enBmHtml.includes("🥃 What to drink?") && enBmHtml.includes("🛒 Bottle Shop") && enBmHtml.includes("🎯 Audit my collection"), "Barman modal tabs/sections render in English");
+
+const enCkReady = enCard._renderCocktailCard({ name: "Sazerac", bar_ingredients: "Rye", recipe: "Stir", missing_ingredients: [] }, { mode: "ai", idx: 0, isFav: false });
+const enCkMiss = enCard._renderCocktailCard({ name: "Daiquiri", bar_ingredients: "Rum", recipe: "Shake", missing_ingredients: ["Fresh lime juice"] }, { mode: "ai", idx: 1, isFav: true });
+assert.ok(enCkReady.includes("✅ Ready to make") && enCkMiss.includes("🛒 Missing 1") && enCkMiss.includes("⚠️ You are missing:") && enCkMiss.includes("★ Favorite"), "Cocktail cards render ready/missing/favorite badges in English");
+
+const enJrnHtml = enCard._journalHTML();
+assert.ok(enJrnHtml.includes("Journal, Infinity &amp; Palate") && enJrnHtml.includes("♾️ Infinity"), "Journal modal renders in English");
+
+const enInvHtml = enCard._inventoryModalHTML();
+assert.ok(enInvHtml.includes("Visual Bar Inventory") && enInvHtml.includes("never completed"), "Inventory modal renders in English");
+
+const enSetHtml = enCard._settingsHTML();
+assert.ok(enSetHtml.includes("Bar Settings") || enSetHtml.includes("Manage Bar"), "Settings modal renders in English");
+
 console.log("ALL SPIRITUEUX JS CARD TESTS PASSED");

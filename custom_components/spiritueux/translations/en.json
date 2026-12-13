@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Spiritueux Setup",
-        "description": "Set up your spirits bar.\n\n{gemini_help}",
+        "description": "Set up your spirits bar.\n\nOptional but recommended for bottle photo recognition, price estimates, tasting advice, and the AI Bartender.\nGet a free API key at {api_key_url}",
         "data": {
           "bar_name": "Main bar name",
           "gemini_api_key": "Google Gemini API Key (optional)"
@@ -21,7 +21,7 @@
     "step": {
       "init": {
         "title": "Spiritueux Options",
-        "description": "Update your Google Gemini API key.\n\n{gemini_help}",
+        "description": "Update your Google Gemini API key.\n\nOptional but recommended for bottle photo recognition, price estimates, tasting advice, and the AI Bartender.\nGet a free API key at {api_key_url}",
         "data": {
           "gemini_api_key": "Google Gemini API Key (optional)"
         }

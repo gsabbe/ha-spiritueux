@@ -106,6 +106,11 @@ def _cleanup_stale_bar_sensors(
                 break
 
 
+def _is_fr_hass(hass: HomeAssistant) -> bool:
+    lang = getattr(getattr(hass, "config", None), "language", None) or "fr"
+    return str(lang).lower().startswith("fr")
+
+
 class _BaseSpiritueuxSensor(SensorEntity):
     """Classe de base réactive à l'événement spiritueux_updated."""
 
@@ -135,10 +140,14 @@ class _BaseSpiritueuxSensor(SensorEntity):
 class SpiritueuxBottlesSensor(_BaseSpiritueuxSensor):
     """Nombre total de bouteilles de spiritueux."""
 
-    _attr_name = "Spiritueux Bouteilles"
     _attr_unique_id = f"{DOMAIN}_bottles"
     _attr_icon = "mdi:bottle-tonic"
-    _attr_unit_of_measurement = "bouteilles"
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        super().__init__(hass)
+        fr = _is_fr_hass(hass)
+        self._attr_name = "Spiritueux Bouteilles" if fr else "Spiritueux Bottles"
+        self._attr_unit_of_measurement = "bouteilles" if fr else "bottles"
 
     @property
     def native_value(self) -> int:
@@ -162,11 +171,14 @@ class SpiritueuxBottlesSensor(_BaseSpiritueuxSensor):
 class SpiritueuxValueSensor(_BaseSpiritueuxSensor):
     """Valeur estimée totale de la collection (€)."""
 
-    _attr_name = "Spiritueux Valeur"
     _attr_unique_id = f"{DOMAIN}_value"
     _attr_icon = "mdi:currency-eur"
     _attr_native_unit_of_measurement = "€"
     _attr_device_class = "monetary"
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        super().__init__(hass)
+        self._attr_name = "Spiritueux Valeur" if _is_fr_hass(hass) else "Spiritueux Value"
 
     @property
     def native_value(self) -> float:
@@ -180,10 +192,14 @@ class SpiritueuxValueSensor(_BaseSpiritueuxSensor):
 class SpiritueuxOpenedSensor(_BaseSpiritueuxSensor):
     """Nombre de bouteilles actuellement ouvertes."""
 
-    _attr_name = "Spiritueux Ouvertes"
     _attr_unique_id = f"{DOMAIN}_opened"
     _attr_icon = "mdi:glass-tulip"
-    _attr_unit_of_measurement = "bouteilles"
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        super().__init__(hass)
+        fr = _is_fr_hass(hass)
+        self._attr_name = "Spiritueux Ouvertes" if fr else "Spiritueux Opened"
+        self._attr_unit_of_measurement = "bouteilles" if fr else "bottles"
 
     @property
     def native_value(self) -> int:
@@ -193,10 +209,14 @@ class SpiritueuxOpenedSensor(_BaseSpiritueuxSensor):
 class SpiritueuxToFinishSensor(_BaseSpiritueuxSensor):
     """Nombre de bouteilles à finir rapidement (alerte oxydation / niveau bas)."""
 
-    _attr_name = "Spiritueux À finir"
     _attr_unique_id = f"{DOMAIN}_to_finish"
     _attr_icon = "mdi:clock-alert-outline"
-    _attr_unit_of_measurement = "bouteilles"
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        super().__init__(hass)
+        fr = _is_fr_hass(hass)
+        self._attr_name = "Spiritueux À finir" if fr else "Spiritueux To Finish"
+        self._attr_unit_of_measurement = "bouteilles" if fr else "bottles"
 
     @property
     def native_value(self) -> int:
@@ -218,13 +238,14 @@ class SpiritueuxBarBottlesSensor(_BaseSpiritueuxSensor):
     """Nombre de bouteilles dans un bar spécifique."""
 
     _attr_icon = "mdi:bottle-tonic-outline"
-    _attr_unit_of_measurement = "bouteilles"
 
     def __init__(self, hass: HomeAssistant, bar_id: str, bar_name: str) -> None:
         super().__init__(hass)
+        fr = _is_fr_hass(hass)
         self._bar_id = bar_id
         self._attr_unique_id = f"{DOMAIN}_{bar_id}_bottles"
-        self._attr_name = f"Spiritueux {bar_name} Bouteilles"
+        self._attr_name = f"Spiritueux {bar_name} {'Bouteilles' if fr else 'Bottles'}"
+        self._attr_unit_of_measurement = "bouteilles" if fr else "bottles"
 
     @property
     def native_value(self) -> int:
@@ -240,9 +261,10 @@ class SpiritueuxBarValueSensor(_BaseSpiritueuxSensor):
 
     def __init__(self, hass: HomeAssistant, bar_id: str, bar_name: str) -> None:
         super().__init__(hass)
+        fr = _is_fr_hass(hass)
         self._bar_id = bar_id
         self._attr_unique_id = f"{DOMAIN}_{bar_id}_value"
-        self._attr_name = f"Spiritueux {bar_name} Valeur"
+        self._attr_name = f"Spiritueux {bar_name} {'Valeur' if fr else 'Value'}"
 
     @property
     def native_value(self) -> float:
