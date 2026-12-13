@@ -364,4 +364,22 @@ set_pantry:
   fields:
     items:
       description: Liste des clés d'ingrédients disponibles
+
+add_favorite_cocktail:
+  name: Enregistrer un cocktail favori
+  description: Sauvegarde une recette de cocktail proposée par le Barman IA dans les favoris.
+  fields:
+    name:
+      description: Nom du cocktail
+      required: true
+    recipe:
+      description: Étapes de préparation
+
+remove_favorite_cocktail:
+  name: Retirer un cocktail favori
+  description: Supprime une recette de cocktail des favoris.
+  fields:
+    cocktail_id:
+      description: ID du cocktail favori
+      required: true
       required: true

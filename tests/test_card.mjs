@@ -268,4 +268,31 @@ const guestHtml = guestCard.shadowRoot.innerHTML;
 assert.ok(guestHtml.includes("Carte du Bar") && !guestHtml.includes('id="btn-add"') && !guestHtml.includes("75 €"), "Guest mode hides edit controls and prices");
 assert.ok(!guestCard._detailHTML(raw.spirits[0]).includes('id="det-del"') && !guestCard._detailHTML(raw.spirits[0]).includes("Achat :"), "Guest mode detail hides prices and delete button");
 
+// v1.4.0 Cocktails missing highlight, copy, favorites & guest house cocktails
+const ckMissingHtml = card._renderCocktailCard({
+  name: "Penicillin",
+  bar_ingredients: "5cl Blended Scotch, 1cl Lagavulin",
+  extra_ingredients: "2cl citron, miel, gingembre",
+  missing_ingredients: ["Jus de citron vert", "Sirop de sucre"],
+  ready_now: false,
+  recipe: "Shaker avec glace et filtrer.",
+  glass: "Rocks",
+}, { mode: "ai", idx: 0, isFav: false });
+assert.ok(ckMissingHtml.includes("🛒 Manque 2") && ckMissingHtml.includes("Il vous manque") && ckMissingHtml.includes("data-ckcopy") && ckMissingHtml.includes("data-ckfav"), "Cocktail with missing ingredients shows highlighted banner, copy button, and fav toggle");
+
+const ckReadyHtml = card._renderCocktailCard({
+  name: "Old Fashioned",
+  bar_ingredients: "6cl Bourbon",
+  missing_ingredients: [],
+  ready_now: true,
+  recipe: "Remuer sur glace.",
+}, { mode: "ai", idx: 1, isFav: true });
+assert.ok(ckReadyHtml.includes("✅ Prêt à faire") && !ckReadyHtml.includes("Il vous manque") && ckReadyHtml.includes("★ Favori"), "Ready cocktail shows ready badge and active fav label");
+
+card._data.favorite_cocktails = [{ id: "fc1", name: "Old Fashioned", bar_ingredients: "6cl Bourbon", glass: "Rocks", garnish: "Zeste d'orange", missing_ingredients: [], recipe: "Remuer." }];
+assert.ok(card._barmanHTML().includes("Mes recettes favorites (1)"), "Barman cocktails tab shows saved favorite recipes");
+guestCard._data.favorite_cocktails = card._data.favorite_cocktails;
+guestCard._render();
+assert.ok(guestCard.shadowRoot.innerHTML.includes("Cocktails de la maison (1)"), "Guest mode displays house favorite cocktails");
+
 console.log("ALL SPIRITUEUX JS CARD TESTS PASSED");

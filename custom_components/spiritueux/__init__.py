@@ -85,6 +85,7 @@ def _normalize_data(data: dict[str, Any] | None) -> dict[str, Any]:
     d.setdefault("wishlist", [])
     d.setdefault("infinity_bottles", [])
     d.setdefault("pantry", [])
+    d.setdefault("favorite_cocktails", [])
     return d
 
 
@@ -680,6 +681,62 @@ def remove_infinity_bottle(d: dict[str, Any], inf_id: str) -> bool:
     if len(new_infs) == len(infs):
         return False
     d["infinity_bottles"] = new_infs
+    return True
+
+
+def add_favorite_cocktail_to_data(d: dict[str, Any], item: dict[str, Any]) -> dict[str, Any]:
+    """Enregistre ou met à jour une recette de cocktail en favori (dédoublonnée par nom)."""
+    favs = d.setdefault("favorite_cocktails", [])
+    name = str(item.get("name") or "").strip()
+    if not name:
+        name = "Cocktail sans nom"
+    raw_missing = item.get("missing_ingredients")
+    if isinstance(raw_missing, str):
+        missing = [x.strip() for x in raw_missing.split(",") if x.strip()][:10]
+    elif isinstance(raw_missing, list):
+        missing = [str(x).strip() for x in raw_missing if str(x).strip()][:10]
+    else:
+        missing = []
+    spirit_ids = [str(x) for x in (item.get("spirit_ids") or []) if x][:10]
+    today_str = datetime.now().strftime("%Y-%m-%d")
+
+    existing = next((f for f in favs if str(f.get("name") or "").strip().lower() == name.lower()), None)
+    if existing:
+        existing.update({
+            "name": name,
+            "spirit_ids": spirit_ids,
+            "bar_ingredients": str(item.get("bar_ingredients") or "").strip(),
+            "extra_ingredients": str(item.get("extra_ingredients") or "").strip(),
+            "missing_ingredients": missing,
+            "recipe": str(item.get("recipe") or "").strip(),
+            "glass": str(item.get("glass") or "").strip(),
+            "garnish": str(item.get("garnish") or "").strip(),
+            "saved_date": today_str,
+        })
+        return existing
+
+    rec = {
+        "id": _uid(),
+        "name": name,
+        "spirit_ids": spirit_ids,
+        "bar_ingredients": str(item.get("bar_ingredients") or "").strip(),
+        "extra_ingredients": str(item.get("extra_ingredients") or "").strip(),
+        "missing_ingredients": missing,
+        "recipe": str(item.get("recipe") or "").strip(),
+        "glass": str(item.get("glass") or "").strip(),
+        "garnish": str(item.get("garnish") or "").strip(),
+        "saved_date": today_str,
+    }
+    favs.insert(0, rec)
+    return rec
+
+
+def remove_favorite_cocktail_from_data(d: dict[str, Any], cid: str) -> bool:
+    favs = d.get("favorite_cocktails") or []
+    new_favs = [f for f in favs if f.get("id") != cid]
+    if len(new_favs) == len(favs):
+        return False
+    d["favorite_cocktails"] = new_favs
     return True
 
 
@@ -1549,6 +1606,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         d["pantry"] = [str(x) for x in raw_items if str(x) in valid_keys]
         await _persist(d)
 
+    async def svc_add_favorite_cocktail(call: ServiceCall) -> None:
+        d = _get()
+        add_favorite_cocktail_to_data(d, dict(call.data))
+        await _persist(d)
+
+    async def svc_remove_favorite_cocktail(call: ServiceCall) -> None:
+        d = _get()
+        if remove_favorite_cocktail_from_data(d, str(call.data.get("cocktail_id") or "")):
+            await _persist(d)
+
     services = {
         "add_spirit": svc_add_spirit,
         "add_spirits_batch": svc_add_spirits_batch,
@@ -1575,6 +1642,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "add_infinity_pour": svc_add_infinity_pour,
         "remove_infinity": svc_remove_infinity,
         "set_pantry": svc_set_pantry,
+        "add_favorite_cocktail": svc_add_favorite_cocktail,
+        "remove_favorite_cocktail": svc_remove_favorite_cocktail,
     }
     for sname, handler in services.items():
         hass.services.async_register(DOMAIN, sname, handler)
@@ -1593,6 +1662,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "remove_shelf", "reorder_shelves", "move_spirit",
             "add_wishlist", "remove_wishlist", "wishlist_to_bar",
             "add_infinity", "add_infinity_pour", "remove_infinity", "set_pantry",
+            "add_favorite_cocktail", "remove_favorite_cocktail",
         ):
             hass.services.async_remove(DOMAIN, sname)
     return unload_ok

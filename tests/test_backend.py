@@ -72,6 +72,7 @@ from custom_components.spiritueux import (  # noqa: E402
     _bump_ai_usage,
     _normalize_data,
     _spirits_for_scope,
+    add_favorite_cocktail_to_data,
     add_infinity_bottle,
     add_infinity_pour_to_data,
     add_spirits_batch_to_data,
@@ -80,6 +81,7 @@ from custom_components.spiritueux import (  # noqa: E402
     compute_infinity_stats,
     compute_palate_profile,
     merge_inventory_observations,
+    remove_favorite_cocktail_from_data,
     remove_wishlist_item,
     reorder_bar_shelves,
 )
@@ -454,6 +456,29 @@ class TestDataAndSensors(unittest.TestCase):
         self.assertEqual(w["target_price"], 95.0)
         self.assertTrue(remove_wishlist_item(d, w["id"]))
         self.assertEqual(len(d["wishlist"]), 0)
+
+    def test_favorite_cocktails_crud(self) -> None:
+        d: dict = {}
+        fav = add_favorite_cocktail_to_data(
+            d,
+            {
+                "name": "Whisky Sour",
+                "bar_ingredients": "5cl Bourbon",
+                "missing_ingredients": ["Jus de citron", "Blanc d'oeuf"],
+                "recipe": "Shaker et servir.",
+            },
+        )
+        self.assertEqual(len(d["favorite_cocktails"]), 1)
+        self.assertEqual(fav["missing_ingredients"], ["Jus de citron", "Blanc d'oeuf"])
+        # Deduplicates by lowercase name
+        add_favorite_cocktail_to_data(
+            d,
+            {"name": "whisky sour", "bar_ingredients": "6cl Bourbon", "missing_ingredients": [], "recipe": "Maj"},
+        )
+        self.assertEqual(len(d["favorite_cocktails"]), 1)
+        self.assertEqual(d["favorite_cocktails"][0]["missing_ingredients"], [])
+        self.assertTrue(remove_favorite_cocktail_from_data(d, fav["id"]))
+        self.assertEqual(len(d["favorite_cocktails"]), 0)
 
 
 if __name__ == "__main__":

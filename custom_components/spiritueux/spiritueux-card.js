@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.3.0
+ * Spiritueux Card v1.4.0
  * Gestion de collection de spiritueux pour Home Assistant
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.3.0";
+const CARD_VERSION = "1.4.0";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -76,6 +76,7 @@ const DEFAULT_DATA = () => ({
   wishlist: [],
   infinity_bottles: [],
   pantry: [],
+  favorite_cocktails: [],
 });
 
 function esc(s) {
@@ -576,6 +577,7 @@ class SpiritueuxCard extends HTMLElement {
       wishlist: raw?.wishlist || [],
       infinity_bottles: raw?.infinity_bottles || [],
       pantry: raw?.pantry || [],
+      favorite_cocktails: raw?.favorite_cocktails || [],
     };
   }
 
@@ -598,6 +600,31 @@ class SpiritueuxCard extends HTMLElement {
     el.textContent = msg;
     this.shadowRoot.appendChild(el);
     setTimeout(() => el.remove(), 3200);
+  }
+
+  async _copyText(text, successMsg = "Copié dans le presse-papiers 📋") {
+    const val = String(text || "").trim();
+    if (!val) return;
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(val);
+        this._showToast("success", successMsg);
+        return;
+      }
+    } catch (e) {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = val;
+      ta.style.cssText = "position:fixed;left:-9999px;top:-9999px";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      this._showToast("success", successMsg);
+    } catch (err) {
+      this._showToast("error", "Copie impossible sur ce navigateur.");
+    }
   }
 
   _barNameOf(spirit) {
@@ -784,6 +811,17 @@ class SpiritueuxCard extends HTMLElement {
                   </div>`).join("")}`;
             }).join("") || `<div class="sp-empty">Aucune bouteille ne correspond à cette recherche.</div>`}
           </div>
+          ${(data.favorite_cocktails || []).length ? `
+            <div style="font-size:0.86rem;font-weight:700;color:var(--sp-gold);margin:14px 0 6px">🍸 Cocktails de la maison (${data.favorite_cocktails.length})</div>
+            <div class="sp-list">
+              ${data.favorite_cocktails.map((c) => `
+                <div class="sp-lrow" style="cursor:default">
+                  <div class="sp-lrow-main">
+                    <div class="sp-lrow-title">${esc(c.name)} ${c.glass ? `<span class="sp-bstat">${esc(c.glass)}</span>` : ""}</div>
+                    <div class="sp-lrow-sub">${[c.bar_ingredients, c.garnish ? `Décor : ${c.garnish}` : ""].filter(Boolean).map(esc).join(" · ")}</div>
+                  </div>
+                </div>`).join("")}
+            </div>` : ""}
         </div>`;
       this._bindMainEvents();
       return;
@@ -2103,6 +2141,7 @@ class SpiritueuxCard extends HTMLElement {
           </label>
           <button type="button" class="spm-btn spm-btn--gold" id="bm-ck-go" style="width:100%;margin-bottom:10px">🍹 Proposer des cocktails</button>
           <div id="bm-ck-out"></div>
+          <div id="bm-fav-cocktails">${this._favCocktailsHTML()}</div>
         </div>
 
         <div id="bm-pane-finish" style="display:${tab === "finish" ? "block" : "none"}">
@@ -2159,6 +2198,51 @@ class SpiritueuxCard extends HTMLElement {
           <button type="button" class="spm-btn spm-btn--gold" id="bm-audit-go" style="width:100%;margin-bottom:10px">🎯 Analyser ma collection</button>
           <div id="bm-audit-out"></div>
         </div>
+      </div>`;
+  }
+
+  _renderCocktailCard(c, opts = {}) {
+    const missing = Array.isArray(c?.missing_ingredients)
+      ? c.missing_ingredients.map((x) => String(x || "").trim()).filter(Boolean)
+      : [];
+    const ready = !missing.length && c?.ready_now !== false;
+    const badge = ready
+      ? `<span class="spm-conf spm-conf--high" title="Tous les ingrédients sont dans votre bar et garde-manger">✅ Prêt à faire</span>`
+      : (missing.length ? `<span class="spm-conf spm-conf--medium">🛒 Manque ${missing.length}</span>` : "");
+    const copyTxt = missing.map((m) => `- ${m}`).join("\n");
+    return `
+      <div class="spm-card" ${missing.length ? 'style="border-color:rgba(229,154,60,0.42)"' : ""}>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+          <div>
+            <b>🍸 ${esc(c.name)}</b> ${badge}
+            ${c.glass ? `<span class="spm-badge">${esc(c.glass)}</span>` : ""}
+          </div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap">
+            ${missing.length ? `<button type="button" class="spm-btn" data-ckcopy="${esc(copyTxt)}" style="padding:3px 8px;font-size:0.74rem">📋 Copier manquants</button>` : ""}
+            ${opts.mode === "ai" ? `<button type="button" class="spm-btn" data-ckfav="${opts.idx}" style="padding:3px 8px;font-size:0.74rem">${opts.isFav ? "★ Favori" : "☆ Favori"}</button>` : ""}
+            ${opts.mode === "fav" ? `<button type="button" class="spm-btn spm-btn--ghost" data-favdel="${esc(c.id)}" style="padding:3px 8px;font-size:0.74rem">✕</button>` : ""}
+          </div>
+        </div>
+        ${missing.length ? `
+          <div class="spm-banner spm-banner--soon" style="margin:6px 0;padding:7px 9px">
+            <b>⚠️ Il vous manque :</b>
+            ${missing.map((m) => `<span class="spm-badge" style="border-color:#e59a3c;color:#ffd9a3;margin-left:4px">${esc(m)}</span>`).join("")}
+          </div>` : ""}
+        <div class="spm-muted" style="margin-top:4px">🥃 Bar : ${esc(c.bar_ingredients)}</div>
+        ${c.extra_ingredients ? `<div class="spm-muted">🍋 Compléments : ${esc(c.extra_ingredients)}</div>` : ""}
+        <div style="margin-top:4px">${esc(c.recipe)}</div>
+        ${c.garnish ? `<div class="spm-muted" style="margin-top:3px">✨ Décor : ${esc(c.garnish)}</div>` : ""}
+      </div>`;
+  }
+
+  _favCocktailsHTML() {
+    const favs = this._data?.favorite_cocktails || [];
+    return `
+      <div style="margin-top:12px">
+        <div class="spm-label" style="margin-bottom:6px">⭐ Mes recettes favorites (${favs.length})</div>
+        ${favs.length
+          ? favs.map((f) => this._renderCocktailCard(f, { mode: "fav" })).join("")
+          : `<div class="spm-muted">Aucune recette favorite — enregistrez-en depuis les propositions ci-dessus.</div>`}
       </div>`;
   }
 
@@ -2319,6 +2403,24 @@ class SpiritueuxCard extends HTMLElement {
       })
     );
 
+    const bindFavCocktails = () => {
+      const favBox = box.querySelector("#bm-fav-cocktails");
+      if (!favBox) return;
+      favBox.querySelectorAll("[data-ckcopy]").forEach((btn) =>
+        btn.addEventListener("click", () => this._copyText(btn.dataset.ckcopy, "Ingrédients manquants copiés 📋"))
+      );
+      favBox.querySelectorAll("[data-favdel]").forEach((btn) =>
+        btn.addEventListener("click", async () => {
+          if (await this._callService("remove_favorite_cocktail", { cocktail_id: btn.dataset.favdel })) {
+            favBox.innerHTML = this._favCocktailsHTML();
+            bindFavCocktails();
+            this._showToast("success", "Recette retirée des favoris.");
+          }
+        })
+      );
+    };
+    bindFavCocktails();
+
     box.querySelector("#bm-ck-go")?.addEventListener("click", async () => {
       const out = box.querySelector("#bm-ck-out");
       const pref = (box.querySelector("#bm-ck-pref")?.value || "").trim();
@@ -2331,21 +2433,88 @@ class SpiritueuxCard extends HTMLElement {
         if (res?.error) { out.innerHTML = `<div class="spm-muted">❌ IA indisponible (${esc(res.error)}).</div>`; return; }
         const list = res.result?.cocktails || [];
         const nextBuy = res.result?.next_buy || [];
-        out.innerHTML = (list.length ? list.map((c) => `
-          <div class="spm-card">
-            <b>🍸 ${esc(c.name)}</b>
-            ${c.ready_now ? `<span class="spm-conf spm-conf--high">✅ Prêt</span>` : ""}
-            ${c.glass ? `<span class="spm-badge">${esc(c.glass)}</span>` : ""}
-            <div class="spm-muted" style="margin-top:4px">🥃 Bar : ${esc(c.bar_ingredients)}</div>
-            ${c.extra_ingredients ? `<div class="spm-muted">🍋 Compléments : ${esc(c.extra_ingredients)}</div>` : ""}
-            <div style="margin-top:4px">${esc(c.recipe)}</div>
-            ${c.garnish ? `<div class="spm-muted" style="margin-top:3px">✨ Décor : ${esc(c.garnish)}</div>` : ""}
-          </div>`).join("") : `<div class="spm-muted">Aucun cocktail trouvé.</div>`) +
+        const favMap = new Map(
+          (this._data?.favorite_cocktails || []).map((f) => [String(f.name || "").trim().toLowerCase(), f.id])
+        );
+        const missingSet = new Map();
+        for (const c of list) {
+          for (const m of (c.missing_ingredients || [])) {
+            const k = String(m || "").trim().toLowerCase();
+            if (k && !missingSet.has(k)) missingSet.set(k, String(m).trim());
+          }
+        }
+        const allMissing = [...missingSet.values()];
+        const missingExportText = allMissing.map((m) => `- ${m}`).join("\n");
+
+        out.innerHTML =
+          (allMissing.length ? `
+            <div class="spm-scan-toolbar">
+              <span class="spm-muted">🛒 <b>${allMissing.length}</b> ingrédient(s) manquant(s) au total</span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" class="spm-chip" id="bm-ck-copy-all">📋 Copier tous les manquants</button>
+                <button type="button" class="spm-chip" id="bm-ck-export-txt">📥 Exporter (.txt)</button>
+              </div>
+            </div>` : "") +
+          (list.length ? list.map((c, idx) =>
+            this._renderCocktailCard(c, {
+              mode: "ai",
+              idx,
+              isFav: favMap.has(String(c.name || "").trim().toLowerCase()),
+            })
+          ).join("") : `<div class="spm-muted">Aucun cocktail trouvé.</div>`) +
           (nextBuy.length ? `
             <div class="spm-card" style="border-color:rgba(212,155,75,0.45)">
-              <div class="spm-label" style="margin-bottom:4px">🎯 Prochain achat utile (débloque le plus de cocktails)</div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">
+                <span class="spm-label">🎯 Prochain achat utile (débloque le plus de cocktails)</span>
+                <button type="button" class="spm-btn" id="bm-ck-copy-next" style="padding:3px 8px;font-size:0.74rem">📋 Copier</button>
+              </div>
               ${nextBuy.map((nb) => `<div style="margin-top:4px;font-size:0.8rem"><b>${esc(nb.ingredient)}</b> — <span class="spm-muted">débloque ${esc(nb.unlocks)}</span>${nb.why ? `<div class="spm-muted">${esc(nb.why)}</div>` : ""}</div>`).join("")}
             </div>` : "");
+
+        out.querySelectorAll("[data-ckcopy]").forEach((btn) =>
+          btn.addEventListener("click", () => this._copyText(btn.dataset.ckcopy, "Ingrédients manquants copiés 📋"))
+        );
+        out.querySelector("#bm-ck-copy-all")?.addEventListener("click", () =>
+          this._copyText(missingExportText, `${allMissing.length} ingrédient(s) copié(s) 📋`)
+        );
+        out.querySelector("#bm-ck-export-txt")?.addEventListener("click", () => {
+          const content = "Liste de courses cocktails (Spiritueux)\n\n" + missingExportText + "\n";
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));
+          a.download = `courses-cocktails-${new Date().toISOString().slice(0, 10)}.txt`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        });
+        out.querySelector("#bm-ck-copy-next")?.addEventListener("click", () =>
+          this._copyText(nextBuy.map((n) => `- ${n.ingredient} (${n.unlocks})`).join("\n"), "Suggestions copiées 📋")
+        );
+        out.querySelectorAll("[data-ckfav]").forEach((btn) =>
+          btn.addEventListener("click", async () => {
+            const c = list[parseInt(btn.dataset.ckfav, 10)];
+            if (!c) return;
+            const key = String(c.name || "").trim().toLowerCase();
+            const existing = (this._data?.favorite_cocktails || []).find(
+              (f) => String(f.name || "").trim().toLowerCase() === key
+            );
+            if (existing) {
+              if (await this._callService("remove_favorite_cocktail", { cocktail_id: existing.id })) {
+                btn.textContent = "☆ Favori";
+                this._showToast("success", "Retiré des favoris.");
+              }
+            } else {
+              if (await this._callService("add_favorite_cocktail", c)) {
+                btn.textContent = "★ Favori";
+                this._showToast("success", "Cocktail ajouté aux favoris ⭐");
+              }
+            }
+            const favBox = box.querySelector("#bm-fav-cocktails");
+            if (favBox) {
+              favBox.innerHTML = this._favCocktailsHTML();
+              bindFavCocktails();
+            }
+          })
+        );
       } catch (err) {
         out.innerHTML = `<div class="spm-muted">❌ Erreur réseau.</div>`;
       }

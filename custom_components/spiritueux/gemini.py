@@ -924,10 +924,13 @@ async def gemini_cocktails(
         "Tu es mixologue. Propose 4 à 6 cocktails réalisables en utilisant comme base les spiritueux de l'inventaire fourni. "
         "Utilise STRICTEMENT les id fournis dans spirit_ids (au moins 1 id existant par cocktail). "
         "Privilégie les bouteilles déjà ouvertes quand cela a du sens. "
-        "Indique ready_now=true si le cocktail est faisable tout de suite avec les bouteilles du bar + le garde-manger fourni (eau et glaçons toujours disponibles). "
+        "Compare soigneusement tous les mixers/jus/bitters/sirops/garnitures nécessaires avec le garde-manger fourni "
+        "(l'eau et les glaçons sont toujours disponibles). "
+        "Liste UNIQUEMENT les ingrédients absents du bar ET du garde-manger dans missing_ingredients (tableau [] vide si rien ne manque). "
+        "Indique ready_now=true UNIQUEMENT quand missing_ingredients est vide ([]), et false sinon. "
         "Propose aussi dans next_buy 2 à 3 ingrédients/bouteilles manquants qui débloqueraient le plus de nouveaux cocktails classiques. "
         "Réponds STRICTEMENT en JSON : "
-        '{"cocktails":[{"name":"...","spirit_ids":["..."],"ready_now":true,"bar_ingredients":"4cl de ...","extra_ingredients":"2cl jus de citron, sirop...","recipe":"étapes courtes en 1-2 phrases","glass":"Rocks / Coupe / Highball","garnish":"zeste..."}],'
+        '{"cocktails":[{"name":"...","spirit_ids":["..."],"ready_now":true,"missing_ingredients":[],"bar_ingredients":"4cl de ...","extra_ingredients":"2cl jus de citron, sirop...","recipe":"étapes courtes en 1-2 phrases","glass":"Rocks / Coupe / Highball","garnish":"zeste..."}],'
         '"next_buy":[{"ingredient":"Vermouth rouge","unlocks":"Negroni, Manhattan, Boulevardier","why":"..."}]}'
     )
     user_text = (
@@ -963,10 +966,19 @@ async def gemini_cocktails(
             ids = [sid for sid in (c.get("spirit_ids") or []) if sid in valid_ids]
             if not ids:
                 continue
+            raw_missing = c.get("missing_ingredients")
+            if isinstance(raw_missing, str):
+                missing = [x.strip() for x in raw_missing.split(",") if x.strip()][:10]
+            elif isinstance(raw_missing, list):
+                missing = [str(x).strip() for x in raw_missing if str(x).strip()][:10]
+            else:
+                missing = []
+            ready_now = (len(missing) == 0) if "missing_ingredients" in c else bool(c.get("ready_now", False))
             cocktails.append({
                 "name": str(c.get("name") or "").strip(),
                 "spirit_ids": ids,
-                "ready_now": bool(c.get("ready_now", False)),
+                "ready_now": ready_now,
+                "missing_ingredients": missing,
                 "bar_ingredients": str(c.get("bar_ingredients") or "").strip(),
                 "extra_ingredients": str(c.get("extra_ingredients") or "").strip(),
                 "recipe": str(c.get("recipe") or "").strip(),
