@@ -46,6 +46,43 @@ Custom Home Assistant integration and Lovelace card (`custom:spiritueux-card`) t
 
 ---
 
+## 📸 Screenshots
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <b>Bottle Details, Fill &amp; Flavor Profile</b><br>
+      <img src="docs/screenshots/bottle-detail.jpg" alt="Bottle Details &amp; Flavor Profile">
+    </td>
+    <td width="50%" align="center">
+      <b>Full-Shelf AI Recognition Scan</b><br>
+      <img src="docs/screenshots/add-scan.jpg" alt="Full-Shelf AI Scan Review">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <b>AI Bartender, Cocktails &amp; Pantry</b><br>
+      <img src="docs/screenshots/ai-bartender-cocktails.jpg" alt="AI Bartender Cocktails">
+    </td>
+    <td width="50%" align="center">
+      <b>Multi-Photo Visual Bar Inventory</b><br>
+      <img src="docs/screenshots/visual-inventory.jpg" alt="Visual Bar Inventory">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <b>Journal, Categories &amp; Palate Profile</b><br>
+      <img src="docs/screenshots/journal-palate.jpg" alt="Journal &amp; Palate Profile">
+    </td>
+    <td width="50%" align="center">
+      <b>Read-Only Guest Bar Menu</b><br>
+      <img src="docs/screenshots/guest-menu.jpg" alt="Read-Only Guest Bar Menu">
+    </td>
+  </tr>
+</table>
+
+---
+
 ## 📦 Installation
 
 ### 1. Install via HACS (Recommended)
