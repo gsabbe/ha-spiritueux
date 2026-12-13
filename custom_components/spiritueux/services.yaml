@@ -382,4 +382,3 @@ remove_favorite_cocktail:
     cocktail_id:
       description: ID du cocktail favori
       required: true
-      required: true

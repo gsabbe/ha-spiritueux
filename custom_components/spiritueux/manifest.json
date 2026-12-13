@@ -1,9 +1,6 @@
 {
   "domain": "spiritueux",
   "name": "Spiritueux",
-  "after_dependencies": [
-    "recorder"
-  ],
   "codeowners": [
     "@gsabbe"
   ],

@@ -2,33 +2,33 @@
   "config": {
     "step": {
       "user": {
-        "title": "Configuration de Spiritueux",
-        "description": "Configurez votre bar de spiritueux.\n\n{gemini_help}",
+        "title": "Spiritueux Setup",
+        "description": "Set up your spirits bar.\n\n{gemini_help}",
         "data": {
-          "bar_name": "Nom du bar principal",
-          "gemini_api_key": "Clé API Google Gemini (optionnelle)"
+          "bar_name": "Main bar name",
+          "gemini_api_key": "Google Gemini API Key (optional)"
         }
       }
     },
     "error": {
-      "invalid_key": "Clé API Gemini invalide (vérifiez qu'elle ne contient pas d'espaces et fait au moins 20 caractères)."
+      "invalid_key": "Invalid Gemini API key (must not contain spaces and be at least 20 characters)."
     },
     "abort": {
-      "already_configured": "Spiritueux est déjà configuré sur cette instance."
+      "already_configured": "Spiritueux is already configured."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Options Spiritueux",
-        "description": "Modifier la clé API Google Gemini.\n\n{gemini_help}",
+        "title": "Spiritueux Options",
+        "description": "Update your Google Gemini API key.\n\n{gemini_help}",
         "data": {
-          "gemini_api_key": "Clé API Google Gemini (optionnelle)"
+          "gemini_api_key": "Google Gemini API Key (optional)"
         }
       }
     },
     "error": {
-      "invalid_key": "Clé API Gemini invalide."
+      "invalid_key": "Invalid Gemini API key."
     }
   }
 }
