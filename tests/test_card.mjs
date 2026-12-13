@@ -167,4 +167,26 @@ assert.ok(bmHtml.includes("Lagavulin 16 ans") && bmHtml.includes("Monkey 47"), "
 const jHtml = card._journalHTML();
 assert.ok(jHtml.includes("⏳ À noter (1)"), "Journal shows pending filter");
 
+// Regression: _fetchData() while modal is open still re-renders shelf immediately
+const modalCard = new Card();
+modalCard.setConfig({ title: "Mon Bar" });
+let serverRaw = {
+  bars: [{ id: "main", name: "Mon Bar", shelves: [{ id: "sh_main", name: "Étagère principale", capacity: 12, style: "oak" }] }],
+  spirits: [],
+  tasting_log: [],
+  exit_log: [],
+};
+modalCard._hass = {
+  connection: {
+    sendMessagePromise: async () => serverRaw,
+  },
+};
+modalCard._modal = { remove() {} };
+serverRaw = {
+  ...serverRaw,
+  spirits: [{ id: "sp_bow", bar_id: "main", shelf_id: "sh_main", position: 0, name: "Bowmore 12 Ans", category: "whisky", status: "opened", fill_level: 100 }],
+};
+await modalCard._fetchData();
+assert.ok(modalCard.shadowRoot.innerHTML.includes("Bowmore 12 Ans"), "_fetchData must re-render shelf even while modal is open");
+
 console.log("ALL SPIRITUEUX JS CARD TESTS PASSED");

@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.0.0
+ * Spiritueux Card v1.0.1
  * Gestion de collection de spiritueux pour Home Assistant
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.0.0";
+const CARD_VERSION = "1.0.1";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -460,6 +460,13 @@ class SpiritueuxCard extends HTMLElement {
     }
   }
 
+  connectedCallback() {
+    if (this._hass) {
+      this._fetchData();
+      this._subscribe();
+    }
+  }
+
   disconnectedCallback() {
     if (this._unsub) {
       try { this._unsub(); } catch (e) {}
@@ -486,7 +493,7 @@ class SpiritueuxCard extends HTMLElement {
     } catch (e) {
       this._data = this._data || DEFAULT_DATA();
     }
-    if (!this._modal) this._render();
+    this._render();
   }
 
   _projectData(raw) {
