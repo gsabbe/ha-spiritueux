@@ -8,13 +8,23 @@
           "bar_name": "Nom du bar principal",
           "gemini_api_key": "Clé API Google Gemini (optionnelle)"
         }
+      },
+      "reauth_confirm": {
+        "title": "Mettre à jour la clé API Gemini",
+        "description": "La clé API Google Gemini pour {bar_name} a été refusée ou a expiré. Saisissez une nouvelle clé valide (ou obtenez-en une sur {api_key_url}).",
+        "data": {
+          "gemini_api_key": "Clé API Google Gemini"
+        }
       }
     },
     "error": {
-      "invalid_key": "Clé API Gemini invalide (vérifiez qu'elle ne contient pas d'espaces et fait au moins 20 caractères)."
+      "invalid_key": "Format de clé API Gemini invalide (vérifiez qu'elle ne contient pas d'espaces et fait au moins 20 caractères).",
+      "invalid_auth": "La clé API Google Gemini a été refusée (HTTP 401/403).",
+      "cannot_connect": "Impossible de joindre les serveurs Google Gemini pour valider la clé."
     },
     "abort": {
-      "already_configured": "Spiritueux est déjà configuré sur cette instance."
+      "already_configured": "Spiritueux est déjà configuré sur cette instance.",
+      "reauth_successful": "Clé API Gemini mise à jour avec succès."
     }
   },
   "options": {
@@ -28,7 +38,9 @@
       }
     },
     "error": {
-      "invalid_key": "Clé API Gemini invalide."
+      "invalid_key": "Format de clé API Gemini invalide.",
+      "invalid_auth": "La clé API Google Gemini a été refusée (HTTP 401/403).",
+      "cannot_connect": "Impossible de joindre les serveurs Google Gemini pour valider la clé."
     }
   }
 }

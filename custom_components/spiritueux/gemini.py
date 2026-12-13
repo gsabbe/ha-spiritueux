@@ -123,24 +123,64 @@ def _pick_models(available: set[str], prefs: list[str], fallback: str) -> list[s
     return chosen
 
 
-async def discover_gemini_models(hass: HomeAssistant, api_key: str) -> None:
-    """Découvre les modèles Gemini compatibles generateContent ouverts à la clé."""
+async def validate_gemini_api_key(hass: HomeAssistant, api_key: str) -> str | None:
+    """Valide une clé Google Gemini via le header x-goog-api-key.
+
+    Retourne None si valide, "invalid_auth" si rejetée (400/401/403),
+    ou "cannot_connect" en cas d'erreur réseau/timeout.
+    """
     if not api_key:
-        return
+        return None
     session = async_get_clientsession(hass)
     try:
         async with session.get(
             "https://generativelanguage.googleapis.com/v1beta/models",
-            params={"key": api_key, "pageSize": "200"},
+            params={"pageSize": "5"},
+            headers={"x-goog-api-key": api_key},
+            timeout=10,
+        ) as resp:
+            if resp.status == 200:
+                return None
+            if resp.status in (400, 401, 403):
+                return "invalid_auth"
+            return "cannot_connect"
+    except asyncio.TimeoutError:
+        return "cannot_connect"
+    except Exception:
+        return "cannot_connect"
+
+
+async def discover_gemini_models(hass: HomeAssistant, api_key: str) -> bool:
+    """Découvre les modèles Gemini compatibles generateContent ouverts à la clé.
+
+    Retourne False si la clé est rejetée (401/403 ou 400 API_KEY_INVALID), True sinon.
+    """
+    if not api_key:
+        return True
+    session = async_get_clientsession(hass)
+    try:
+        async with session.get(
+            "https://generativelanguage.googleapis.com/v1beta/models",
+            params={"pageSize": "200"},
+            headers={"x-goog-api-key": api_key},
             timeout=15,
         ) as resp:
+            if resp.status in (401, 403):
+                _LOGGER.warning("Spiritueux — clé Gemini rejetée : HTTP %s", resp.status)
+                return False
+            if resp.status == 400:
+                txt = await resp.text()
+                _LOGGER.warning("Spiritueux — découverte modèles Gemini : HTTP 400 (%s)", txt[:180])
+                if "API_KEY_INVALID" in txt or "API key not valid" in txt:
+                    return False
+                return True
             if resp.status != 200:
                 _LOGGER.warning("Spiritueux — découverte modèles Gemini : HTTP %s", resp.status)
-                return
+                return True
             data = await resp.json(content_type=None)
     except Exception as exc:
         _LOGGER.warning("Spiritueux — découverte modèles Gemini impossible (%s)", exc)
-        return
+        return True
 
     available: set[str] = set()
     for m in data.get("models", []):
@@ -149,7 +189,7 @@ async def discover_gemini_models(hass: HomeAssistant, api_key: str) -> None:
         if name and (not methods or "generateContent" in methods):
             available.add(name)
     if not available:
-        return
+        return True
 
     _GEMINI_MODELS["text"] = _pick_models(available, _PREF_TEXT, GEMINI_TEXT_FALLBACK)
     _GEMINI_MODELS["vision"] = _pick_models(available, _PREF_VISION, GEMINI_VISION_FALLBACK)
@@ -159,6 +199,7 @@ async def discover_gemini_models(hass: HomeAssistant, api_key: str) -> None:
         _GEMINI_MODELS["text"],
         _GEMINI_MODELS["vision"],
     )
+    return True
 
 
 def extract_usage(data: dict[str, Any] | None) -> dict[str, int]:
@@ -213,7 +254,7 @@ async def _gemini_call(
         try:
             async with session.post(
                 url,
-                params={"key": api_key},
+                headers={"x-goog-api-key": api_key},
                 json=payload,
                 timeout=timeout_s,
             ) as resp:
@@ -226,10 +267,17 @@ async def _gemini_call(
                         last_err = ERR_TRUNCATED
                         continue
                     return data, None
-                if resp.status in (400, 401, 403):
+                if resp.status in (401, 403):
                     txt = await resp.text()
                     _LOGGER.warning("%s (%s): HTTP %s (%s)", label, model, resp.status, txt[:180])
                     return None, ERR_INVALID_KEY
+                if resp.status == 400:
+                    txt = await resp.text()
+                    _LOGGER.warning("%s (%s): HTTP 400 (%s)", label, model, txt[:180])
+                    if "API_KEY_INVALID" in txt or "API key not valid" in txt:
+                        return None, ERR_INVALID_KEY
+                    last_err = ERR_UNAVAILABLE
+                    continue
                 if resp.status == 404:
                     _LOGGER.debug("%s (%s): HTTP 404, essai modèle suivant", label, model)
                     last_err = ERR_NO_MODEL

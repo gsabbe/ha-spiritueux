@@ -5,7 +5,7 @@ from datetime import date, datetime
 from typing import Any
 
 DOMAIN = "spiritueux"
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 DATA_FILE = "spiritueux_data.json"
 EVENT_UPDATED = "spiritueux_updated"
 

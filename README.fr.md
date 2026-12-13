@@ -3,6 +3,7 @@
 🇬🇧 [English](README.md) · 🇫🇷 **Français**
 
 [![Validate](https://github.com/gsabbe/ha-spiritueux/actions/workflows/validate.yml/badge.svg)](https://github.com/gsabbe/ha-spiritueux/actions/workflows/validate.yml)
+[![Ouvrir dans Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=gsabbe&repository=ha-spiritueux&category=integration)
 [![Ouvrir dans HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=gsabbe&repository=ha-spiritueux&category=integration)
 [![Ajouter à mon Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=spiritueux)
 
@@ -89,15 +90,40 @@ Intégration Home Assistant et carte de tableau de bord (`custom:spiritueux-card
 
 ## 📦 Installation
 
-### 1. Installer via HACS (recommandé)
-1. Cliquez sur le bouton **Ouvrir dans HACS** en haut de cette page, ou allez dans **HACS → Intégrations → Menu (⋮) → Dépôts personnalisés** et ajoutez `https://github.com/gsabbe/ha-spiritueux` dans la catégorie **Intégration**.
-2. Recherchez **Spiritueux**, téléchargez l'intégration et redémarrez Home Assistant.
+### Méthode 1 : Home Assistant Marketplace / HACS (recommandée)
+
+Cliquez sur le badge **Marketplace** (ou **HACS**) ci-dessus, ou recherchez directement depuis Home Assistant :
+
+- **Home Assistant `2026.11+` (Marketplace)** :
+  1. Ouvrez **Paramètres** → **Marketplace**.
+  2. Recherchez **Spiritueux** et ouvrez sa fiche.
+  3. Cliquez sur **Installer** puis confirmez (aucun compte GitHub requis).
+
+- **Home Assistant `2024.11` – `2026.10` (HACS)** :
+  1. Ouvrez **HACS** dans Home Assistant.
+  2. Recherchez **Spiritueux**, ouvrez la fiche et cliquez sur **Télécharger**.
+  3. Redémarrez Home Assistant.
+
+<details>
+<summary><b>Plan B : Ajouter en dépôt personnalisé</b> (si la synchronisation du catalogue n'est pas encore propagée)</summary>
+
+**Dans Home Assistant Marketplace (`2026.11+`) :**
+1. Allez dans **Paramètres** → **Marketplace** → **Ajouter via un lien**.
+2. Saisissez `https://github.com/gsabbe/ha-spiritueux` et cliquez sur **Ajouter**.
+3. Ouvrez **Spiritueux** dans la liste puis cliquez sur **Installer**.
+
+**Dans HACS classique :**
+1. Ouvrez **HACS** → **Intégrations** → Menu (`⋮`) → **Dépôts personnalisés**.
+2. Ajoutez `https://github.com/gsabbe/ha-spiritueux` dans la catégorie **Intégration**.
+3. Recherchez **Spiritueux**, téléchargez-le puis redémarrez Home Assistant.
+
+</details>
 
 ### 2. Configurer l'intégration
 1. Cliquez sur le bouton **Ajouter à mon Home Assistant** ci-dessus, ou ouvrez **Paramètres → Appareils et services → + Ajouter une intégration → Spiritueux**.
 2. Indiquez le nom de votre bar principal et, si vous souhaitez profiter de l'identification photo et du barman IA, renseignez votre clé gratuite [Google AI Studio (Gemini)](https://aistudio.google.com/app/apikey) *(optionnelle)*.
 
-### Installation manuelle
+### Méthode 2 : Installation manuelle
 1. Copiez le dossier `custom_components/spiritueux` dans `/config/custom_components/spiritueux/`.
 2. Redémarrez Home Assistant puis configurez l'intégration comme indiqué à l'étape 2 ci-dessus.
 

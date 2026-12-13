@@ -3,6 +3,7 @@
 🇬🇧 **English** · 🇫🇷 [Français](README.fr.md)
 
 [![Validate](https://github.com/gsabbe/ha-spiritueux/actions/workflows/validate.yml/badge.svg)](https://github.com/gsabbe/ha-spiritueux/actions/workflows/validate.yml)
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=gsabbe&repository=ha-spiritueux&category=integration)
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=gsabbe&repository=ha-spiritueux&category=integration)
 [![Add to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=spiritueux)
 
@@ -89,15 +90,40 @@ Custom Home Assistant integration and Lovelace card (`custom:spiritueux-card`) t
 
 ## 📦 Installation
 
-### 1. Install via HACS (Recommended)
-1. Click **Open in HACS** above, or go to **HACS → Integrations → Menu (⋮) → Custom repositories** and add `https://github.com/gsabbe/ha-spiritueux` under category **Integration**.
-2. Search for **Spiritueux**, download it, and restart Home Assistant.
+### Method 1: Home Assistant Marketplace / HACS (Recommended)
+
+Click the **Marketplace** (or **HACS**) badge above, or search directly from Home Assistant:
+
+- **Home Assistant `2026.11+` (Marketplace)**:
+  1. Go to **Settings** → **Marketplace**.
+  2. Search for **Spiritueux** and open its page.
+  3. Select **Install** and confirm (no GitHub account required).
+
+- **Home Assistant `2024.11` – `2026.10` (HACS)**:
+  1. Open **HACS** in Home Assistant.
+  2. Search for **Spiritueux**, open it, and select **Download**.
+  3. Restart Home Assistant.
+
+<details>
+<summary><b>Fallback: Add as a custom repository</b> (if catalog sync hasn't propagated yet or when installing from source)</summary>
+
+**In Home Assistant Marketplace (`2026.11+`):**
+1. Go to **Settings** → **Marketplace** → **Add from link**.
+2. Enter `https://github.com/gsabbe/ha-spiritueux` and select **Add**.
+3. Open **Spiritueux** from the list and select **Install**.
+
+**In standalone HACS:**
+1. Open **HACS** → **Integrations** → Menu (`⋮`) → **Custom repositories**.
+2. Enter `https://github.com/gsabbe/ha-spiritueux` under category **Integration** and select **Add**.
+3. Find **Spiritueux**, select **Download**, and restart Home Assistant.
+
+</details>
 
 ### 2. Configure the Integration
 1. Click **Add to Home Assistant** above, or open **Settings → Devices & Services → + Add Integration → Spiritueux**.
 2. Enter your main bar name and optionally paste a free [Google AI Studio (Gemini)](https://aistudio.google.com/app/apikey) API key for photo scanning and AI bartender features.
 
-### Manual Installation
+### Method 2: Manual Installation
 1. Copy `custom_components/spiritueux` into `/config/custom_components/spiritueux/`.
 2. Restart Home Assistant and configure **Spiritueux** from **Settings → Devices & Services**.
 

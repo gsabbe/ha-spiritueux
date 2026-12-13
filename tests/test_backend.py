@@ -35,6 +35,7 @@ def _install_ha_stubs() -> None:
         "homeassistant.helpers.entity_platform",
         "homeassistant.helpers.entity_registry",
         "homeassistant.helpers.event",
+        "homeassistant.helpers.selector",
         "homeassistant.helpers.typing",
     ):
         sys.modules[mod_name] = types.ModuleType(mod_name)
@@ -43,6 +44,7 @@ def _install_ha_stubs() -> None:
     sys.modules["homeassistant.core"].ServiceCall = object
     sys.modules["homeassistant.core"].callback = lambda fn: fn
     sys.modules["homeassistant.config_entries"].ConfigEntry = object
+    sys.modules["homeassistant.config_entries"].ConfigFlowResult = dict
 
     class _BaseFlow:
         def __init_subclass__(cls, **kwargs):
@@ -53,12 +55,32 @@ def _install_ha_stubs() -> None:
     sys.modules["homeassistant.data_entry_flow"].FlowResult = dict
     sys.modules["homeassistant.exceptions"].HomeAssistantError = RuntimeError
     sys.modules["homeassistant.components.sensor"].SensorEntity = object
+    sys.modules["homeassistant.components.sensor"].SensorDeviceClass = types.SimpleNamespace(
+        MONETARY="monetary"
+    )
+    sys.modules["homeassistant.components.sensor"].SensorStateClass = types.SimpleNamespace(
+        MEASUREMENT="measurement"
+    )
     sys.modules["homeassistant.components.websocket_api"].websocket_command = lambda _s: (lambda f: f)
     sys.modules["homeassistant.components.websocket_api"].async_response = lambda f: f
     sys.modules["homeassistant.helpers.aiohttp_client"].async_get_clientsession = lambda _h: None
     sys.modules["homeassistant.helpers.config_validation"].config_entry_only_config_schema = lambda d: d
     sys.modules["homeassistant.helpers.entity_platform"].AddEntitiesCallback = object
     sys.modules["homeassistant.helpers.event"].async_track_time_change = lambda *a, **kw: (lambda: None)
+
+    class _TextSelector:
+        def __init__(self, cfg=None):
+            self.config = cfg
+
+    class _TextSelectorConfig:
+        def __init__(self, **kwargs):
+            self.__dict__.update(kwargs)
+
+    sys.modules["homeassistant.helpers.selector"].TextSelector = _TextSelector
+    sys.modules["homeassistant.helpers.selector"].TextSelectorConfig = _TextSelectorConfig
+    sys.modules["homeassistant.helpers.selector"].TextSelectorType = types.SimpleNamespace(
+        PASSWORD="password"
+    )
     sys.modules["homeassistant.helpers.typing"].ConfigType = dict
 
     if "voluptuous" not in sys.modules:
@@ -66,6 +88,7 @@ def _install_ha_stubs() -> None:
         vol.Required = lambda x, **_kw: x
         vol.Optional = lambda x, **_kw: x
         vol.Any = lambda *a: a
+        vol.Schema = lambda s, **_kw: s
         sys.modules["voluptuous"] = vol
 
 
@@ -89,8 +112,15 @@ from custom_components.spiritueux import (  # noqa: E402
     remove_wishlist_item,
     reorder_bar_shelves,
 )
+from custom_components.spiritueux.config_flow import (  # noqa: E402
+    PASSWORD_SELECTOR,
+    SpiritueuxConfigFlow,
+    SpiritueuxOptionsFlow,
+)
 from custom_components.spiritueux.const import (  # noqa: E402
+    ERR_INVALID_KEY,
     ERR_NOT_FOUND,
+    ERR_UNAVAILABLE,
     compute_conservation_status,
     remaining_bottle_value,
 )
@@ -99,12 +129,14 @@ from custom_components.spiritueux.gemini import (  # noqa: E402
     _clean_shelf_bottle,
     _clean_spirit_dict,
     _extract_json,
+    _gemini_call,
     _gen_cfg,
     _lookup_barcode_web,
     _pick_models,
     _spirit_schema_prompt,
     _vision_multi_models,
     lookup_barcode_spirit,
+    validate_gemini_api_key,
 )
 from custom_components.spiritueux.sensor import (  # noqa: E402
     SpiritueuxBottlesSensor,
@@ -622,12 +654,104 @@ class TestDataAndSensors(unittest.TestCase):
         s_en = SpiritueuxBottlesSensor(hass_en)
         s_fr = SpiritueuxBottlesSensor(hass_fr)
         self.assertEqual(s_en._attr_name, "Spiritueux Bottles")
-        self.assertEqual(s_en._attr_unit_of_measurement, "bottles")
+        self.assertEqual(s_en._attr_native_unit_of_measurement, "bottles")
+        self.assertEqual(s_en._attr_state_class, "measurement")
         self.assertEqual(s_fr._attr_name, "Spiritueux Bouteilles")
-        self.assertEqual(s_fr._attr_unit_of_measurement, "bouteilles")
+        self.assertEqual(s_fr._attr_native_unit_of_measurement, "bouteilles")
 
         self.assertIn("Return ONLY valid JSON", _spirit_schema_prompt("en"))
         self.assertIn("Retourne UNIQUEMENT du JSON valide", _spirit_schema_prompt("fr"))
+
+    def test_marketplace_key_header_validation_and_reauth_selectors(self) -> None:
+        class _Resp:
+            def __init__(self, status: int, body_json=None, body_text: str = ""):
+                self.status = status
+                self._json = body_json or {}
+                self._text = body_text
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+            async def json(self, content_type=None):
+                return self._json
+
+            async def text(self):
+                return self._text
+
+        class _Sess:
+            def __init__(self, responses):
+                self.responses = list(responses)
+                self.calls = []
+
+            def get(self, url, **kwargs):
+                self.calls.append(("GET", url, kwargs))
+                item = self.responses.pop(0)
+                if isinstance(item, BaseException):
+                    raise item
+                return item
+
+            def post(self, url, **kwargs):
+                self.calls.append(("POST", url, kwargs))
+                item = self.responses.pop(0)
+                if isinstance(item, BaseException):
+                    raise item
+                return item
+
+        async def _run() -> None:
+            s_ok = _Sess([_Resp(200, {"models": []})])
+            with patch("custom_components.spiritueux.gemini.async_get_clientsession", return_value=s_ok):
+                self.assertIsNone(await validate_gemini_api_key(object(), "AIzaTestValidKey123456"))
+                _, url, kw = s_ok.calls[0]
+                self.assertEqual(kw["headers"]["x-goog-api-key"], "AIzaTestValidKey123456")
+                self.assertNotIn("key", kw.get("params", {}))
+
+            s_403 = _Sess([_Resp(403, body_text="API_KEY_INVALID")])
+            with patch("custom_components.spiritueux.gemini.async_get_clientsession", return_value=s_403):
+                self.assertEqual(await validate_gemini_api_key(object(), "bad"), "invalid_auth")
+
+            s_to = _Sess([asyncio.TimeoutError()])
+            with patch("custom_components.spiritueux.gemini.async_get_clientsession", return_value=s_to):
+                self.assertEqual(await validate_gemini_api_key(object(), "k"), "cannot_connect")
+
+            # _gemini_call uses x-goog-api-key header & distinguishes non-auth HTTP 400 vs API_KEY_INVALID
+            s_call = _Sess([_Resp(400, body_text="Invalid schema"), _Resp(400, body_text="API_KEY_INVALID")])
+            with patch("custom_components.spiritueux.gemini.async_get_clientsession", return_value=s_call):
+                data1, err1 = await _gemini_call(object(), "AIzaSecretKey", ["gemini-2.5-flash"], {}, {}, 5, "test")
+                self.assertIsNone(data1)
+                self.assertEqual(err1, ERR_UNAVAILABLE)
+                self.assertEqual(s_call.calls[0][2]["headers"]["x-goog-api-key"], "AIzaSecretKey")
+                self.assertNotIn("params", s_call.calls[0][2])
+
+                data2, err2 = await _gemini_call(object(), "AIzaSecretKey", ["gemini-2.5-flash"], {}, {}, 5, "test")
+                self.assertIsNone(data2)
+                self.assertEqual(err2, ERR_INVALID_KEY)
+
+            # ConfigFlow, ReauthFlow & OptionsFlow mask API key via PASSWORD_SELECTOR
+            seen_forms = []
+            cf = SpiritueuxConfigFlow()
+            cf.hass = types.SimpleNamespace(config=types.SimpleNamespace(language="en"))
+            cf.async_set_unique_id = AsyncMock()
+            cf._abort_if_unique_id_configured = lambda: None
+            cf.async_show_form = lambda **kw: seen_forms.append(kw) or kw
+            await cf.async_step_user(None)
+            self.assertIs(seen_forms[-1]["data_schema"]["gemini_api_key"], PASSWORD_SELECTOR)
+
+            cf._get_reauth_entry = lambda: types.SimpleNamespace(title="My Bar", data={"bar_name": "My Bar"}, options={})
+            await cf.async_step_reauth({})
+            self.assertEqual(seen_forms[-1]["step_id"], "reauth_confirm")
+            self.assertIs(seen_forms[-1]["data_schema"]["gemini_api_key"], PASSWORD_SELECTOR)
+
+            of = SpiritueuxConfigFlow.async_get_options_flow(types.SimpleNamespace())
+            self.assertIsInstance(of, SpiritueuxOptionsFlow)
+            of.config_entry = types.SimpleNamespace(data={"gemini_api_key": ""}, options={})
+            of.async_show_form = lambda **kw: seen_forms.append(kw) or kw
+            await of.async_step_init(None)
+            self.assertIs(seen_forms[-1]["data_schema"]["gemini_api_key"], PASSWORD_SELECTOR)
+
+        asyncio.run(_run())
 
 
 if __name__ == "__main__":

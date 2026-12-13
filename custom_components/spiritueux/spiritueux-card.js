@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.7.0
+ * Spiritueux Card v1.8.0
  * Spirits collection manager for Home Assistant (FR / EN)
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.7.0";
+const CARD_VERSION = "1.8.0";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                label_en: "Whisky",             emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },

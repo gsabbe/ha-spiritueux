@@ -4,7 +4,11 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
@@ -142,12 +146,13 @@ class SpiritueuxBottlesSensor(_BaseSpiritueuxSensor):
 
     _attr_unique_id = f"{DOMAIN}_bottles"
     _attr_icon = "mdi:bottle-tonic"
+    _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, hass: HomeAssistant) -> None:
         super().__init__(hass)
         fr = _is_fr_hass(hass)
         self._attr_name = "Spiritueux Bouteilles" if fr else "Spiritueux Bottles"
-        self._attr_unit_of_measurement = "bouteilles" if fr else "bottles"
+        self._attr_native_unit_of_measurement = "bouteilles" if fr else "bottles"
 
     @property
     def native_value(self) -> int:
@@ -174,7 +179,7 @@ class SpiritueuxValueSensor(_BaseSpiritueuxSensor):
     _attr_unique_id = f"{DOMAIN}_value"
     _attr_icon = "mdi:currency-eur"
     _attr_native_unit_of_measurement = "€"
-    _attr_device_class = "monetary"
+    _attr_device_class = SensorDeviceClass.MONETARY
 
     def __init__(self, hass: HomeAssistant) -> None:
         super().__init__(hass)
@@ -194,12 +199,13 @@ class SpiritueuxOpenedSensor(_BaseSpiritueuxSensor):
 
     _attr_unique_id = f"{DOMAIN}_opened"
     _attr_icon = "mdi:glass-tulip"
+    _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, hass: HomeAssistant) -> None:
         super().__init__(hass)
         fr = _is_fr_hass(hass)
         self._attr_name = "Spiritueux Ouvertes" if fr else "Spiritueux Opened"
-        self._attr_unit_of_measurement = "bouteilles" if fr else "bottles"
+        self._attr_native_unit_of_measurement = "bouteilles" if fr else "bottles"
 
     @property
     def native_value(self) -> int:
@@ -211,12 +217,13 @@ class SpiritueuxToFinishSensor(_BaseSpiritueuxSensor):
 
     _attr_unique_id = f"{DOMAIN}_to_finish"
     _attr_icon = "mdi:clock-alert-outline"
+    _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, hass: HomeAssistant) -> None:
         super().__init__(hass)
         fr = _is_fr_hass(hass)
         self._attr_name = "Spiritueux À finir" if fr else "Spiritueux To Finish"
-        self._attr_unit_of_measurement = "bouteilles" if fr else "bottles"
+        self._attr_native_unit_of_measurement = "bouteilles" if fr else "bottles"
 
     @property
     def native_value(self) -> int:
@@ -238,6 +245,7 @@ class SpiritueuxBarBottlesSensor(_BaseSpiritueuxSensor):
     """Nombre de bouteilles dans un bar spécifique."""
 
     _attr_icon = "mdi:bottle-tonic-outline"
+    _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, hass: HomeAssistant, bar_id: str, bar_name: str) -> None:
         super().__init__(hass)
@@ -245,7 +253,7 @@ class SpiritueuxBarBottlesSensor(_BaseSpiritueuxSensor):
         self._bar_id = bar_id
         self._attr_unique_id = f"{DOMAIN}_{bar_id}_bottles"
         self._attr_name = f"Spiritueux {bar_name} {'Bouteilles' if fr else 'Bottles'}"
-        self._attr_unit_of_measurement = "bouteilles" if fr else "bottles"
+        self._attr_native_unit_of_measurement = "bouteilles" if fr else "bottles"
 
     @property
     def native_value(self) -> int:
@@ -257,7 +265,7 @@ class SpiritueuxBarValueSensor(_BaseSpiritueuxSensor):
 
     _attr_icon = "mdi:currency-eur"
     _attr_native_unit_of_measurement = "€"
-    _attr_device_class = "monetary"
+    _attr_device_class = SensorDeviceClass.MONETARY
 
     def __init__(self, hass: HomeAssistant, bar_id: str, bar_name: str) -> None:
         super().__init__(hass)

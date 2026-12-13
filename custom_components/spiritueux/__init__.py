@@ -21,6 +21,7 @@ from .const import (
     DATA_FILE,
     DEFAULT_DATA,
     DOMAIN,
+    ERR_INVALID_KEY,
     ERR_NO_KEY,
     EVENT_UPDATED,
     PANTRY_ITEMS,
@@ -756,27 +757,27 @@ async def _async_register_card(hass: HomeAssistant) -> None:
     if not hass.data[DOMAIN].get("_card_http_done"):
         ok = False
         try:
-            from aiohttp import web
-            from homeassistant.components.http import HomeAssistantView
+            from homeassistant.components.http import StaticPathConfig
 
-            class _SpiritueuxCardView(HomeAssistantView):
-                url = _CARD_URL_PATH
-                name = "spiritueux:card"
-                requires_auth = False
-
-                async def get(self, request):
-                    return web.FileResponse(card_path, headers={"Cache-Control": "no-cache"})
-
-            hass.http.register_view(_SpiritueuxCardView())
+            await hass.http.async_register_static_paths(
+                [StaticPathConfig(_CARD_URL_PATH, card_path, False)]
+            )
             ok = True
         except Exception as exc:
-            _LOGGER.warning("Spiritueux: vue HTTP impossible (%s), essai chemin statique", exc)
+            _LOGGER.debug("Spiritueux: chemin statique impossible (%s), essai vue HTTP", exc)
             try:
-                from homeassistant.components.http import StaticPathConfig
+                from aiohttp import web
+                from homeassistant.components.http import HomeAssistantView
 
-                await hass.http.async_register_static_paths(
-                    [StaticPathConfig(_CARD_URL_PATH, card_path, False)]
-                )
+                class _SpiritueuxCardView(HomeAssistantView):
+                    url = _CARD_URL_PATH
+                    name = "spiritueux:card"
+                    requires_auth = False
+
+                    async def get(self, request):
+                        return web.FileResponse(card_path, headers={"Cache-Control": "no-cache"})
+
+                hass.http.register_view(_SpiritueuxCardView())
                 ok = True
             except Exception as exc2:
                 _LOGGER.error("Spiritueux: impossible de servir la carte (%s)", exc2)
@@ -815,11 +816,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Met à jour la clé Gemini à chaud lors de la modification des options."""
-    new_key = entry.options.get("gemini_api_key", entry.data.get("gemini_api_key", ""))
-    hass.data[DOMAIN]["gemini_key"] = new_key
-    if new_key:
-        hass.async_create_task(discover_gemini_models(hass, new_key))
+    """Recharge proprement l'entrée lors de la modification des options."""
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -835,9 +833,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data[DOMAIN]["data"] = data
     hass.data[DOMAIN]["gemini_key"] = gemini_key
     hass.data[DOMAIN]["entry_id"] = entry.entry_id
+    hass.data[DOMAIN]["entry"] = entry
+    hass.data[DOMAIN]["_reauth_started"] = False
+
+    def _maybe_trigger_reauth(err: str | None) -> None:
+        if err != ERR_INVALID_KEY:
+            return
+        cur_entry = hass.data.get(DOMAIN, {}).get("entry")
+        if cur_entry and not hass.data.get(DOMAIN, {}).get("_reauth_started"):
+            hass.data[DOMAIN]["_reauth_started"] = True
+            cur_entry.async_start_reauth(hass)
+
+    async def _discover_and_check(api_key: str) -> None:
+        if not api_key:
+            return
+        ok = await discover_gemini_models(hass, api_key)
+        if ok is False:
+            _maybe_trigger_reauth(ERR_INVALID_KEY)
 
     if gemini_key:
-        hass.async_create_task(discover_gemini_models(hass, gemini_key))
+        entry.async_create_background_task(
+            hass, _discover_and_check(gemini_key), f"{DOMAIN}_discover_models"
+        )
 
     await _async_register_card(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -889,6 +906,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             res, usage, err = await gemini_analyze_photo(
                 hass, key, msg["image_base64"], msg.get("mime_type", "image/jpeg"), lang=_resolve_lang(msg)
             )
+            _maybe_trigger_reauth(err)
             await _record_usage(usage)
             connection.send_result(msg["id"], {"spirit": res, "usage": usage, "error": err})
 
@@ -907,6 +925,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             bottles, summary, usage, err = await gemini_analyze_shelf_photo(
                 hass, key, msg["image_base64"], msg.get("mime_type", "image/jpeg"), lang=_resolve_lang(msg)
             )
+            _maybe_trigger_reauth(err)
             await _record_usage(usage)
             connection.send_result(
                 msg["id"],
@@ -925,6 +944,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 connection.send_result(msg["id"], {"results": [], "error": ERR_NO_KEY})
                 return
             results, usage, err = await gemini_search_spirit(hass, key, msg["query"], lang=_resolve_lang(msg))
+            _maybe_trigger_reauth(err)
             await _record_usage(usage)
             connection.send_result(msg["id"], {"results": results, "usage": usage, "error": err})
 
@@ -945,6 +965,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 connection.send_result(msg["id"], {"error": "not_found"})
                 return
             enriched, usage, err = await gemini_enrich_spirit(hass, key, target, lang=_resolve_lang(msg))
+            _maybe_trigger_reauth(err)
             if enriched:
                 for field in (
                     "brand", "distillery", "substyle", "country", "region", "age", "vintage",
@@ -992,6 +1013,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             res, usage, err = await gemini_recommend(
                 hass, key, pool, msg.get("mood", ""), msg.get("notes", ""), bool(msg.get("only_opened")), palate, lang=_resolve_lang(msg)
             )
+            _maybe_trigger_reauth(err)
             await _record_usage(usage)
             connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
 
@@ -1019,6 +1041,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             res, usage, err = await gemini_cocktails(
                 hass, key, pool, msg.get("preference", ""), bool(msg.get("only_opened")), pantry_labels, lang=lang
             )
+            _maybe_trigger_reauth(err)
             await _record_usage(usage)
             connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
 
@@ -1042,6 +1065,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             budget = max(10.0, _clean_float(msg.get("budget"), 80.0))
             palate = compute_palate_profile(d.get("spirits", []), d.get("tasting_log", []))["palate_summary"]
             res, usage, err = await gemini_audit_bar(hass, key, pool, budget, palate, lang=_resolve_lang(msg))
+            _maybe_trigger_reauth(err)
             await _record_usage(usage)
             connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
 
@@ -1066,6 +1090,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             res, usage, err = await gemini_flight(
                 hass, key, pool, msg.get("theme", ""), bool(msg.get("only_opened")), lang=_resolve_lang(msg)
             )
+            _maybe_trigger_reauth(err)
             await _record_usage(usage)
             connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
 
@@ -1096,6 +1121,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 mime_type=msg.get("mime_type", "image/jpeg"),
                 lang=_resolve_lang(msg),
             )
+            _maybe_trigger_reauth(err)
             await _record_usage(usage)
             connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
 
@@ -1117,6 +1143,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 ean_val, u_ocr, err_ocr = await gemini_read_barcode_from_photo(
                     hass, key, msg["image_base64"], msg.get("mime_type", "image/jpeg")
                 )
+                _maybe_trigger_reauth(err_ocr)
                 await _record_usage(u_ocr)
                 if err_ocr or not ean_val:
                     connection.send_result(
@@ -1125,6 +1152,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     )
                     return
             res, usage, err = await lookup_barcode_spirit(hass, key, ean_val, lang=_resolve_lang(msg))
+            _maybe_trigger_reauth(err)
             await _record_usage(usage)
             source = ""
             matched_label = ""
@@ -1166,10 +1194,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             batch = incomplete[:limit]
             enriched_cnt = 0
             err_cnt = 0
+            auth_err: str | None = None
             lang = _resolve_lang(msg)
             for target in batch:
                 enriched, usage, _err = await gemini_enrich_spirit(hass, key, target, lang=lang)
                 _bump_ai_usage(d, usage)
+                if _err == ERR_INVALID_KEY:
+                    auth_err = _err
+                    _maybe_trigger_reauth(_err)
+                    err_cnt += 1
+                    break
                 if enriched:
                     for field in (
                         "brand", "distillery", "substyle", "country", "region", "age", "vintage",
@@ -1194,15 +1228,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     err_cnt += 1
             if enriched_cnt > 0:
                 await _persist(d)
-            connection.send_result(
-                msg["id"],
-                {
-                    "enriched": enriched_cnt,
-                    "errors": err_cnt,
-                    "remaining": max(0, total_inc - len(batch)),
-                    "total_incomplete": total_inc,
-                },
-            )
+            out_inc = {
+                "enriched": enriched_cnt,
+                "errors": err_cnt,
+                "remaining": max(0, total_inc - len(batch)),
+                "total_incomplete": total_inc,
+            }
+            if auth_err:
+                out_inc["error"] = auth_err
+            connection.send_result(msg["id"], out_inc)
 
         @websocket_api.websocket_command({
             vol.Required("type"): "spiritueux/inventory_scan_photo",
@@ -1228,6 +1262,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             res, usage, err = await gemini_audit_inventory_photo(
                 hass, key, msg["image_base64"], existing, msg.get("mime_type", "image/jpeg"), lang=_resolve_lang(msg)
             )
+            _maybe_trigger_reauth(err)
             await _record_usage(usage)
             connection.send_result(
                 msg["id"],
@@ -1708,6 +1743,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Décharge proprement la plateforme Spiritueux."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
+        domain_data = hass.data.get(DOMAIN, {})
+        for k in ("data", "gemini_key", "entry_id", "entry", "_reauth_started"):
+            domain_data.pop(k, None)
         for sname in (
             "add_spirit", "add_spirits_batch", "apply_inventory", "update_spirit", "set_bottle_status", "log_tasting",
             "update_tasting", "delete_tasting", "remove_spirit", "delete_exit",

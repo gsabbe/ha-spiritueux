@@ -8,13 +8,23 @@
           "bar_name": "Main bar name",
           "gemini_api_key": "Google Gemini API Key (optional)"
         }
+      },
+      "reauth_confirm": {
+        "title": "Update Gemini API Key",
+        "description": "The Google Gemini API key for {bar_name} was rejected or expired. Enter a new valid API key (or get one at {api_key_url}).",
+        "data": {
+          "gemini_api_key": "Google Gemini API Key"
+        }
       }
     },
     "error": {
-      "invalid_key": "Invalid Gemini API key (must not contain spaces and be at least 20 characters)."
+      "invalid_key": "Invalid Gemini API key format (must not contain spaces and be at least 20 characters).",
+      "invalid_auth": "The Google Gemini API key was rejected (HTTP 401/403).",
+      "cannot_connect": "Unable to reach Google Gemini servers to validate the API key."
     },
     "abort": {
-      "already_configured": "Spiritueux is already configured."
+      "already_configured": "Spiritueux is already configured.",
+      "reauth_successful": "Gemini API key updated successfully."
     }
   },
   "options": {
@@ -28,7 +38,9 @@
       }
     },
     "error": {
-      "invalid_key": "Invalid Gemini API key."
+      "invalid_key": "Invalid Gemini API key format.",
+      "invalid_auth": "The Google Gemini API key was rejected (HTTP 401/403).",
+      "cannot_connect": "Unable to reach Google Gemini servers to validate the API key."
     }
   }
 }
