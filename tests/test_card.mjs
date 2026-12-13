@@ -189,4 +189,23 @@ serverRaw = {
 await modalCard._fetchData();
 assert.ok(modalCard.shadowRoot.innerHTML.includes("Bowmore 12 Ans"), "_fetchData must re-render shelf even while modal is open");
 
+// Settings modal: shelf reorder controls shown when >1 shelf, hidden when 1 shelf
+assert.ok(!modalCard._settingsHTML().includes("data-shup"), "Single shelf hides reorder buttons");
+modalCard._data = modalCard._projectData({
+  bars: [{
+    id: "main",
+    name: "Mon Bar",
+    shelves: [
+      { id: "sh1", name: "Principale", style: "oak", capacity: 12 },
+      { id: "sh2", name: "Supérieure", style: "oak", capacity: 12 },
+      { id: "sh3", name: "Inférieure", style: "oak", capacity: 12 },
+    ],
+  }],
+  spirits: [],
+});
+const setHtml = modalCard._settingsHTML();
+assert.ok(setHtml.includes('data-shup="sh1" disabled'), "First shelf ↑ button must be disabled");
+assert.ok(setHtml.includes('data-shdown="sh3" disabled'), "Last shelf ↓ button must be disabled");
+assert.ok(setHtml.includes('data-shup="sh2"') && !setHtml.includes('data-shup="sh2" disabled'), "Middle shelf ↑ enabled");
+
 console.log("ALL SPIRITUEUX JS CARD TESTS PASSED");

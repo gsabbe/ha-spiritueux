@@ -70,6 +70,7 @@ from custom_components.spiritueux import (  # noqa: E402
     _bump_ai_usage,
     _normalize_data,
     _spirits_for_scope,
+    reorder_bar_shelves,
 )
 from custom_components.spiritueux.const import compute_conservation_status  # noqa: E402
 from custom_components.spiritueux.gemini import (  # noqa: E402
@@ -201,6 +202,26 @@ class TestDataAndSensors(unittest.TestCase):
         _bump_ai_usage(d, {"prompt": 100, "output": 50})
         self.assertEqual(d["ai_usage"]["calls"], 1)
         self.assertEqual(d["ai_usage"]["prompt"], 100)
+
+    def test_reorder_bar_shelves(self) -> None:
+        shelves = [
+            {"id": "sh_main", "name": "Principale"},
+            {"id": "sh_top", "name": "Supérieure"},
+            {"id": "sh_bot", "name": "Inférieure"},
+        ]
+        # Move Supérieure up -> Supérieure, Principale, Inférieure
+        up = reorder_bar_shelves(shelves, shelf_id="sh_top", direction="up")
+        self.assertEqual([s["id"] for s in up], ["sh_top", "sh_main", "sh_bot"])
+        # Up at index 0 is a no-op
+        self.assertEqual([s["id"] for s in reorder_bar_shelves(up, shelf_id="sh_top", direction="up")], ["sh_top", "sh_main", "sh_bot"])
+        # Move Principale down -> Supérieure, Inférieure, Principale
+        down = reorder_bar_shelves(up, shelf_id="sh_main", direction="down")
+        self.assertEqual([s["id"] for s in down], ["sh_top", "sh_bot", "sh_main"])
+        # Down at last index is a no-op
+        self.assertEqual([s["id"] for s in reorder_bar_shelves(down, shelf_id="sh_main", direction="down")], ["sh_top", "sh_bot", "sh_main"])
+        # Explicit shelf_ids list preserves any unlisted shelves
+        explicit = reorder_bar_shelves(shelves, shelf_ids=["sh_bot", "sh_top"])
+        self.assertEqual([s["id"] for s in explicit], ["sh_bot", "sh_top", "sh_main"])
 
 
 if __name__ == "__main__":

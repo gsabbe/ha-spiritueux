@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.0.1
+ * Spiritueux Card v1.0.2
  * Gestion de collection de spiritueux pour Home Assistant
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.0.1";
+const CARD_VERSION = "1.0.2";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -1845,6 +1845,7 @@ class SpiritueuxCard extends HTMLElement {
   _settingsHTML() {
     const bar = this._data?.bar || this._data?.bars?.[0];
     const bars = this._data?.bars || [];
+    const shelves = bar.shelves || [];
     const au = this._data?.ai_usage || {};
     return `
       <div class="spm-header">
@@ -1854,10 +1855,15 @@ class SpiritueuxCard extends HTMLElement {
       <div class="spm-body">
         <div class="spm-card">
           <div class="spm-label" style="margin-bottom:6px">Étagères de « ${esc(bar.name)} »</div>
-          ${(bar.shelves || []).map((sh) => `
+          ${shelves.map((sh, idx) => `
             <div class="spm-jrow">
               <div><b>${esc(sh.name)}</b> <span class="spm-muted">(${SHELF_STYLES[sh.style] || sh.style} · cap. ${sh.capacity || 12})</span></div>
-              ${(bar.shelves || []).length > 1 ? `<button type="button" class="spm-btn spm-btn--ghost" data-shdel="${esc(sh.id)}" style="padding:3px 8px">✕</button>` : ""}
+              ${shelves.length > 1 ? `
+              <div style="display:flex;gap:4px;flex-shrink:0">
+                <button type="button" class="spm-btn spm-btn--ghost" data-shup="${esc(sh.id)}" ${idx === 0 ? "disabled" : ""} style="padding:3px 7px" title="Monter">↑</button>
+                <button type="button" class="spm-btn spm-btn--ghost" data-shdown="${esc(sh.id)}" ${idx === shelves.length - 1 ? "disabled" : ""} style="padding:3px 7px" title="Descendre">↓</button>
+                <button type="button" class="spm-btn spm-btn--ghost" data-shdel="${esc(sh.id)}" style="padding:3px 7px" title="Supprimer">✕</button>
+              </div>` : ""}
             </div>`).join("")}
           <div style="display:flex;gap:6px;margin-top:8px">
             <input class="spm-input" id="st-shname" placeholder="Nouvelle étagère...">
@@ -1891,6 +1897,16 @@ class SpiritueuxCard extends HTMLElement {
       if (!name) return;
       if (await this._callService("add_shelf", { bar_id: this._barId, name, style })) this._openModal("settings", {});
     });
+    box.querySelectorAll("[data-shup]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (await this._callService("reorder_shelves", { bar_id: this._barId, shelf_id: b.dataset.shup, direction: "up" })) this._openModal("settings", {});
+      })
+    );
+    box.querySelectorAll("[data-shdown]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (await this._callService("reorder_shelves", { bar_id: this._barId, shelf_id: b.dataset.shdown, direction: "down" })) this._openModal("settings", {});
+      })
+    );
     box.querySelectorAll("[data-shdel]").forEach((b) =>
       b.addEventListener("click", async () => {
         if (await this._callService("remove_shelf", { bar_id: this._barId, shelf_id: b.dataset.shdel })) this._openModal("settings", {});

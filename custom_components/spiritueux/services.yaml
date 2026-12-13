@@ -236,6 +236,19 @@ remove_shelf:
     target_shelf_id:
       description: Étagère de destination si l'étagère n'est pas vide
 
+reorder_shelves:
+  name: Réordonner les étagères
+  description: Modifie l'ordre d'affichage des étagères d'un bar.
+  fields:
+    bar_id:
+      description: ID du bar
+    shelf_id:
+      description: ID de l'étagère à déplacer (avec direction)
+    direction:
+      description: "Sens du déplacement : up ou down"
+    shelf_ids:
+      description: Liste ordonnée complète des IDs d'étagères (optionnel, prioritaire)
+
 move_spirit:
   name: Déplacer une bouteille
   description: Déplace une bouteille vers un autre bar / étagère / position.

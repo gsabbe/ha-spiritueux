@@ -113,6 +113,38 @@ def _find_bar(data: dict[str, Any], bar_id: str | None) -> dict[str, Any]:
     return bars[0]
 
 
+def reorder_bar_shelves(
+    shelves: list[dict[str, Any]],
+    shelf_ids: list[str] | None = None,
+    shelf_id: str | None = None,
+    direction: str | None = None,
+) -> list[dict[str, Any]]:
+    """Réordonne les étagères d'un bar (liste explicite ou déplacement d'un cran)."""
+    items = list(shelves or [])
+    if isinstance(shelf_ids, list) and shelf_ids:
+        by_id = {s.get("id"): s for s in items if s.get("id")}
+        ordered: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for sid in shelf_ids:
+            if sid in by_id and sid not in seen:
+                ordered.append(by_id[sid])
+                seen.add(sid)
+        for s in items:
+            sid = s.get("id")
+            if sid not in seen:
+                ordered.append(s)
+        return ordered
+
+    if shelf_id and direction in ("up", "down"):
+        idx = next((i for i, s in enumerate(items) if s.get("id") == shelf_id), None)
+        if idx is not None:
+            if direction == "up" and idx > 0:
+                items[idx - 1], items[idx] = items[idx], items[idx - 1]
+            elif direction == "down" and idx < len(items) - 1:
+                items[idx + 1], items[idx] = items[idx], items[idx + 1]
+    return items
+
+
 def _spirits_for_scope(data: dict[str, Any], bar_id: str | None) -> list[dict[str, Any]]:
     spirits = data.get("spirits", [])
     if bar_id == "*":
@@ -763,6 +795,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         bar["shelves"] = [s for s in bar["shelves"] if s.get("id") != shid]
         await _persist(d)
 
+    async def svc_reorder_shelves(call: ServiceCall) -> None:
+        d = _get()
+        bar = _find_bar(d, call.data.get("bar_id"))
+        bar["shelves"] = reorder_bar_shelves(
+            bar.get("shelves", []),
+            shelf_ids=call.data.get("shelf_ids"),
+            shelf_id=call.data.get("shelf_id"),
+            direction=call.data.get("direction"),
+        )
+        await _persist(d)
+
     async def svc_move_spirit(call: ServiceCall) -> None:
         d = _get()
         sid = call.data.get("spirit_id")
@@ -795,6 +838,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "add_shelf": svc_add_shelf,
         "update_shelf": svc_update_shelf,
         "remove_shelf": svc_remove_shelf,
+        "reorder_shelves": svc_reorder_shelves,
         "move_spirit": svc_move_spirit,
     }
     for sname, handler in services.items():
@@ -811,7 +855,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "add_spirit", "update_spirit", "set_bottle_status", "log_tasting",
             "update_tasting", "delete_tasting", "remove_spirit", "delete_exit",
             "add_bar", "rename_bar", "remove_bar", "add_shelf", "update_shelf",
-            "remove_shelf", "move_spirit",
+            "remove_shelf", "reorder_shelves", "move_spirit",
         ):
             hass.services.async_remove(DOMAIN, sname)
     return unload_ok
