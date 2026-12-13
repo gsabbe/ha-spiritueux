@@ -72,9 +72,15 @@ from custom_components.spiritueux import (  # noqa: E402
     _bump_ai_usage,
     _normalize_data,
     _spirits_for_scope,
+    add_infinity_bottle,
+    add_infinity_pour_to_data,
     add_spirits_batch_to_data,
+    add_wishlist_item,
     apply_inventory_to_data,
+    compute_infinity_stats,
+    compute_palate_profile,
     merge_inventory_observations,
+    remove_wishlist_item,
     reorder_bar_shelves,
 )
 from custom_components.spiritueux.const import (  # noqa: E402
@@ -389,6 +395,65 @@ class TestDataAndSensors(unittest.TestCase):
         st = compute_stats(d)
         self.assertEqual(st["last_inventory_date"], date.today().strftime("%Y-%m-%d"))
         self.assertEqual(st["days_since_inventory"], 0)
+
+    def test_ib_and_ean_fields(self) -> None:
+        cleaned = _clean_spirit_dict({
+            "name": "Tomintoul 2014",
+            "category": "whisky",
+            "bottler": "Infrequent Flyers",
+            "cask_number": "2364",
+            "bottling_year": "2024",
+            "outturn": "250 bouteilles",
+            "cask_strength": True,
+            "natural_color": True,
+            "ean": "5060000000001",
+        })
+        self.assertEqual(cleaned["bottler"], "Infrequent Flyers")
+        self.assertEqual(cleaned["cask_number"], "2364")
+        self.assertTrue(cleaned["cask_strength"])
+        rec = _build_spirit_record(cleaned, "main", "sh1", 0)
+        self.assertEqual(rec["bottling_year"], "2024")
+        self.assertEqual(rec["ean"], "5060000000001")
+        self.assertTrue(rec["natural_color"])
+
+    def test_infinity_bottle_stats_and_pour(self) -> None:
+        d = {
+            "bars": [{"id": "main", "name": "Bar", "shelves": [{"id": "sh1", "name": "Haut", "capacity": 12}]}],
+            "spirits": [{"id": "sp1", "name": "Lagavulin 16", "abv": 43.0}],
+            "infinity_bottles": [],
+            "exit_log": [],
+        }
+        bot = add_infinity_bottle(d, "Mon Blend Islay", "whisky", 700)
+        add_infinity_pour_to_data(d, bot["id"], spirit_name="Bowmore 12", volume_ml=100, abv=40.0)
+        add_infinity_pour_to_data(d, bot["id"], spirit_id="sp1", volume_ml=100, abv=50.0, finish_source=True, today="2026-12-13")
+        st = compute_infinity_stats(bot)
+        self.assertEqual(st["total_ml"], 200)
+        self.assertEqual(st["avg_abv"], 45.0)
+        self.assertEqual(len(st["composition"]), 2)
+        self.assertEqual(len(d["spirits"]), 0)
+        self.assertEqual(d["exit_log"][0]["reason"], "finished")
+
+    def test_palate_profile_from_top_ratings(self) -> None:
+        spirits = [
+            {"id": "s1", "name": "Lagavulin 16", "category": "whisky", "country": "Écosse", "region": "Islay", "abv": 43.0, "price": 75.0, "aroma_profile": "Tourbé:60|Marin:40"},
+            {"id": "s2", "name": "Monkey 47", "category": "gin", "country": "Allemagne", "abv": 47.0, "price": 45.0, "aroma_profile": "Floral:100"},
+        ]
+        tastings = [
+            {"id": "t1", "spirit_id": "s1", "my_rating": 5},
+            {"id": "t2", "spirit_id": "s2", "my_rating": 2},
+        ]
+        prof = compute_palate_profile(spirits, tastings)
+        self.assertEqual(prof["rated_count"], 1)
+        self.assertEqual(prof["top_aromas"][0][0], "Tourbé")
+        self.assertIn("Tourbé", prof["palate_summary"])
+
+    def test_wishlist_crud(self) -> None:
+        d: dict = {}
+        w = add_wishlist_item(d, {"name": "Springbank 15", "target_price": 95})
+        self.assertEqual(len(d["wishlist"]), 1)
+        self.assertEqual(w["target_price"], 95.0)
+        self.assertTrue(remove_wishlist_item(d, w["id"]))
+        self.assertEqual(len(d["wishlist"]), 0)
 
 
 if __name__ == "__main__":

@@ -21,6 +21,7 @@ from .const import (
     DOMAIN,
     ERR_NO_KEY,
     EVENT_UPDATED,
+    PANTRY_ITEMS,
     SHELF_STYLES,
     VALID_SHAPES,
     VERSION,
@@ -33,8 +34,11 @@ from .gemini import (
     gemini_audit_inventory_photo,
     gemini_cocktails,
     gemini_enrich_spirit,
+    gemini_flight,
     gemini_recommend,
     gemini_search_spirit,
+    gemini_shop_check,
+    lookup_barcode_spirit,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -78,6 +82,9 @@ def _normalize_data(data: dict[str, Any] | None) -> dict[str, Any]:
     d.setdefault("exit_log", [])
     d.setdefault("ai_usage", {})
     d.setdefault("last_inventory_date", "")
+    d.setdefault("wishlist", [])
+    d.setdefault("infinity_bottles", [])
+    d.setdefault("pantry", [])
     return d
 
 
@@ -243,6 +250,13 @@ def _build_spirit_record(raw: dict[str, Any], bar_id: str, shelf_id: str, positi
         "when_to_drink": str(raw.get("when_to_drink") or "").strip(),
         "occasion": str(raw.get("occasion") or "").strip(),
         "notes": str(raw.get("notes") or "").strip(),
+        "bottler": str(raw.get("bottler") or "").strip(),
+        "cask_number": str(raw.get("cask_number") or "").strip(),
+        "bottling_year": str(raw.get("bottling_year") or "").strip(),
+        "outturn": str(raw.get("outturn") or "").strip(),
+        "cask_strength": bool(raw.get("cask_strength", False)),
+        "natural_color": bool(raw.get("natural_color", False)),
+        "ean": str(raw.get("ean") or "").strip(),
         "added_date": today,
     }
 
@@ -436,6 +450,237 @@ def apply_inventory_to_data(
 
     d["last_inventory_date"] = today_str
     return {"updated": updated_cnt, "added": added_cnt, "finished": finished_cnt}
+
+
+def compute_infinity_stats(bottle: dict[str, Any]) -> dict[str, Any]:
+    """Calcule volume total, pourcentage de remplissage, degré moyen et composition."""
+    target_vol = max(100, _clean_int(bottle.get("target_volume_ml"), 700))
+    total_ml = 0
+    abv_weighted = 0.0
+    by_name: dict[str, dict[str, Any]] = {}
+    for p in (bottle.get("pours") or []):
+        if not isinstance(p, dict):
+            continue
+        vol = max(0, _clean_int(p.get("volume_ml"), 0))
+        if vol <= 0:
+            continue
+        abv = max(0.0, min(96.0, _clean_float(p.get("abv"), 0.0)))
+        nm = str(p.get("spirit_name") or "Inconnu").strip() or "Inconnu"
+        total_ml += vol
+        abv_weighted += vol * abv
+        grp = by_name.setdefault(nm, {"ml": 0, "abv_ml": 0.0})
+        grp["ml"] += vol
+        grp["abv_ml"] += vol * abv
+    fill_pct = min(100, int(round(100 * total_ml / target_vol))) if target_vol > 0 else 0
+    avg_abv = round(abv_weighted / total_ml, 1) if total_ml > 0 else 0.0
+    composition = sorted(
+        [
+            {
+                "spirit_name": nm,
+                "volume_ml": g["ml"],
+                "pct": round(100 * g["ml"] / total_ml, 1) if total_ml > 0 else 0.0,
+                "abv": round(g["abv_ml"] / g["ml"], 1) if g["ml"] > 0 else 0.0,
+            }
+            for nm, g in by_name.items()
+        ],
+        key=lambda x: -x["volume_ml"],
+    )
+    return {
+        "total_ml": total_ml,
+        "target_volume_ml": target_vol,
+        "fill_pct": fill_pct,
+        "avg_abv": avg_abv,
+        "composition": composition,
+    }
+
+
+def _parse_aroma_str(raw: str) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for part in str(raw or "").split("|"):
+        if ":" not in part:
+            continue
+        k, v = part.split(":", 1)
+        k = k.strip()
+        val = _clean_float(v, 0.0)
+        if k and val > 0:
+            out[k] = val
+    return out
+
+
+def compute_palate_profile(
+    spirits: list[dict[str, Any]], tasting_log: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Agrège les préférences gustatives et statistiques du bar."""
+    by_cat: dict[str, int] = {}
+    by_country: dict[str, int] = {}
+    by_region: dict[str, int] = {}
+    abvs: list[float] = []
+    prices: list[float] = []
+    by_id = {s.get("id"): s for s in spirits if s.get("id")}
+
+    for s in spirits:
+        cat_lbl = CATEGORIES.get(s.get("category") or "other", CATEGORIES["other"])["label"]
+        by_cat[cat_lbl] = by_cat.get(cat_lbl, 0) + 1
+        c = str(s.get("country") or "").strip()
+        if c:
+            by_country[c] = by_country.get(c, 0) + 1
+        r = str(s.get("region") or "").strip()
+        if r:
+            by_region[r] = by_region.get(r, 0) + 1
+        if (s.get("abv") or 0) > 0:
+            abvs.append(float(s["abv"]))
+        p = float(s.get("estimated_value") or s.get("price") or 0)
+        if p > 0:
+            prices.append(p)
+
+    aroma_acc: dict[str, float] = {}
+    rated_tastings = [t for t in (tasting_log or []) if float(t.get("my_rating") or 0) >= 4]
+    for t in rated_tastings:
+        sp = by_id.get(t.get("spirit_id"))
+        if not sp:
+            continue
+        w = float(t.get("my_rating") or 4)
+        for ax, val in _parse_aroma_str(sp.get("aroma_profile") or "").items():
+            aroma_acc[ax] = aroma_acc.get(ax, 0.0) + val * w
+
+    if not aroma_acc:
+        for s in spirits:
+            if s.get("status") == "opened" and s.get("aroma_profile"):
+                for ax, val in _parse_aroma_str(s.get("aroma_profile") or "").items():
+                    aroma_acc[ax] = aroma_acc.get(ax, 0.0) + val
+
+    total_ar = sum(aroma_acc.values())
+    top_aromas: list[tuple[str, int]] = []
+    if total_ar > 0:
+        top_aromas = [
+            (ax, int(round(100 * val / total_ar)))
+            for ax, val in sorted(aroma_acc.items(), key=lambda x: -x[1])
+        ]
+
+    top_cats = [k for k, _ in sorted(by_cat.items(), key=lambda x: -x[1])[:3]]
+    summary_parts: list[str] = []
+    if top_aromas:
+        summary_parts.append(
+            "Axes préférés : " + ", ".join(f"{ax} ({pct}%)" for ax, pct in top_aromas[:4])
+        )
+    if top_cats:
+        summary_parts.append("Catégories : " + ", ".join(top_cats))
+
+    return {
+        "by_category": sorted(by_cat.items(), key=lambda x: -x[1]),
+        "by_country": sorted(by_country.items(), key=lambda x: -x[1])[:8],
+        "by_region": sorted(by_region.items(), key=lambda x: -x[1])[:8],
+        "avg_abv": round(sum(abvs) / len(abvs), 1) if abvs else 0.0,
+        "avg_price": round(sum(prices) / len(prices), 1) if prices else 0.0,
+        "rated_count": len(rated_tastings),
+        "top_aromas": top_aromas,
+        "palate_summary": " · ".join(summary_parts),
+    }
+
+
+def add_wishlist_item(d: dict[str, Any], item: dict[str, Any]) -> dict[str, Any]:
+    """Ajoute une bouteille à la liste d'envies."""
+    wl = d.setdefault("wishlist", [])
+    rec = {
+        "id": _uid(),
+        "name": str(item.get("name") or "Sans nom").strip(),
+        "brand": str(item.get("brand") or "").strip(),
+        "distillery": str(item.get("distillery") or "").strip(),
+        "category": str(item.get("category") or "whisky").strip(),
+        "substyle": str(item.get("substyle") or "").strip(),
+        "country": str(item.get("country") or "").strip(),
+        "region": str(item.get("region") or "").strip(),
+        "age": str(item.get("age") or "").strip(),
+        "abv": max(0.0, _clean_float(item.get("abv"), 0.0)),
+        "target_price": max(0.0, _clean_float(item.get("target_price") or item.get("price"), 0.0)),
+        "notes": str(item.get("notes") or "").strip(),
+        "added_date": datetime.now().strftime("%Y-%m-%d"),
+    }
+    wl.insert(0, rec)
+    return rec
+
+
+def remove_wishlist_item(d: dict[str, Any], wid: str) -> bool:
+    wl = d.get("wishlist") or []
+    new_wl = [w for w in wl if w.get("id") != wid]
+    if len(new_wl) == len(wl):
+        return False
+    d["wishlist"] = new_wl
+    return True
+
+
+def add_infinity_bottle(
+    d: dict[str, Any],
+    name: str,
+    category: str = "whisky",
+    target_volume_ml: int = 700,
+    notes: str = "",
+) -> dict[str, Any]:
+    """Crée une nouvelle Infinity Bottle."""
+    infs = d.setdefault("infinity_bottles", [])
+    cat = category if category in CATEGORIES else "whisky"
+    rec = {
+        "id": _uid(),
+        "name": str(name or "Mon Infinity Bottle").strip(),
+        "category": cat,
+        "target_volume_ml": max(100, min(5000, _clean_int(target_volume_ml, 700))),
+        "notes": str(notes or "").strip(),
+        "created_date": datetime.now().strftime("%Y-%m-%d"),
+        "pours": [],
+    }
+    infs.append(rec)
+    return rec
+
+
+def add_infinity_pour_to_data(
+    d: dict[str, Any],
+    inf_id: str,
+    spirit_id: str = "",
+    spirit_name: str = "",
+    volume_ml: int = 50,
+    abv: float = 0.0,
+    finish_source: bool = False,
+    today: str | None = None,
+) -> dict[str, Any] | None:
+    """Enregistre un fond versé dans une Infinity Bottle (et termine la source si demandé)."""
+    bot = next((b for b in d.setdefault("infinity_bottles", []) if b.get("id") == inf_id), None)
+    if not bot:
+        return None
+    today_str = today or datetime.now().strftime("%Y-%m-%d")
+    src = next((s for s in d.get("spirits", []) if s.get("id") == spirit_id), None) if spirit_id else None
+    nm = str(spirit_name or (src.get("name") if src else "") or "Spiritueux").strip()
+    abv_val = max(0.0, min(96.0, _clean_float(abv, float(src.get("abv") or 0.0) if src else 0.0)))
+    vol = max(5, min(2000, _clean_int(volume_ml, 50)))
+    bot.setdefault("pours", []).append({
+        "id": _uid(),
+        "spirit_id": spirit_id or "",
+        "spirit_name": nm,
+        "volume_ml": vol,
+        "abv": abv_val,
+        "date": today_str,
+    })
+    if finish_source and src:
+        d["spirits"] = [s for s in d.get("spirits", []) if s.get("id") != src["id"]]
+        d.setdefault("exit_log", []).insert(0, {
+            "id": _uid(),
+            "spirit_id": src["id"],
+            "name": src.get("name") or nm,
+            "reason": "finished",
+            "date": today_str,
+            "recipient": "",
+            "sale_price": None,
+            "comment": f"Versé dans Infinity ({bot.get('name', 'Infinity')})",
+        })
+    return bot
+
+
+def remove_infinity_bottle(d: dict[str, Any], inf_id: str) -> bool:
+    infs = d.get("infinity_bottles") or []
+    new_infs = [b for b in infs if b.get("id") != inf_id]
+    if len(new_infs) == len(infs):
+        return False
+    d["infinity_bottles"] = new_infs
+    return True
 
 
 async def _async_register_card(hass: HomeAssistant) -> None:
@@ -672,8 +917,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if not pool:
                 connection.send_result(msg["id"], {"error": "empty_bar"})
                 return
+            palate = compute_palate_profile(d.get("spirits", []), d.get("tasting_log", []))["palate_summary"]
             res, usage, err = await gemini_recommend(
-                hass, key, pool, msg.get("mood", ""), msg.get("notes", ""), bool(msg.get("only_opened"))
+                hass, key, pool, msg.get("mood", ""), msg.get("notes", ""), bool(msg.get("only_opened")), palate
             )
             await _record_usage(usage)
             connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
@@ -695,8 +941,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if not pool:
                 connection.send_result(msg["id"], {"error": "empty_bar"})
                 return
+            pantry_map = dict(PANTRY_ITEMS)
+            pantry_labels = [pantry_map.get(k, k) for k in (d.get("pantry") or [])]
             res, usage, err = await gemini_cocktails(
-                hass, key, pool, msg.get("preference", ""), bool(msg.get("only_opened"))
+                hass, key, pool, msg.get("preference", ""), bool(msg.get("only_opened")), pantry_labels
             )
             await _record_usage(usage)
             connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
@@ -718,9 +966,134 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 connection.send_result(msg["id"], {"error": "empty_bar"})
                 return
             budget = max(10.0, _clean_float(msg.get("budget"), 80.0))
-            res, usage, err = await gemini_audit_bar(hass, key, pool, budget)
+            palate = compute_palate_profile(d.get("spirits", []), d.get("tasting_log", []))["palate_summary"]
+            res, usage, err = await gemini_audit_bar(hass, key, pool, budget, palate)
             await _record_usage(usage)
             connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
+
+        @websocket_api.websocket_command({
+            vol.Required("type"): "spiritueux/flight",
+            vol.Optional("theme", default=""): str,
+            vol.Optional("only_opened", default=False): bool,
+            vol.Optional("bar_id", default="*"): vol.Any(str, None),
+        })
+        @websocket_api.async_response
+        async def ws_flight(hass: HomeAssistant, connection, msg: dict) -> None:
+            key = _gkey()
+            if not key:
+                connection.send_result(msg["id"], {"error": ERR_NO_KEY})
+                return
+            d = _get()
+            pool = _spirits_for_scope(d, msg.get("bar_id") or "*")
+            if len(pool) < 2:
+                connection.send_result(msg["id"], {"error": "not_enough_bottles"})
+                return
+            res, usage, err = await gemini_flight(
+                hass, key, pool, msg.get("theme", ""), bool(msg.get("only_opened"))
+            )
+            await _record_usage(usage)
+            connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
+
+        @websocket_api.websocket_command({
+            vol.Required("type"): "spiritueux/shop_check",
+            vol.Optional("image_base64", default=""): str,
+            vol.Optional("mime_type", default="image/jpeg"): str,
+            vol.Optional("query", default=""): str,
+            vol.Optional("shop_price", default=0): vol.Any(int, float, str, None),
+            vol.Optional("bar_id", default="*"): vol.Any(str, None),
+        })
+        @websocket_api.async_response
+        async def ws_shop_check(hass: HomeAssistant, connection, msg: dict) -> None:
+            key = _gkey()
+            if not key:
+                connection.send_result(msg["id"], {"error": ERR_NO_KEY})
+                return
+            d = _get()
+            pool = _spirits_for_scope(d, msg.get("bar_id") or "*")
+            res, usage, err = await gemini_shop_check(
+                hass,
+                key,
+                pool,
+                image_base64=msg.get("image_base64", ""),
+                query=msg.get("query", ""),
+                shop_price=max(0.0, _clean_float(msg.get("shop_price"), 0.0)),
+                mime_type=msg.get("mime_type", "image/jpeg"),
+            )
+            await _record_usage(usage)
+            connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
+
+        @websocket_api.websocket_command({
+            vol.Required("type"): "spiritueux/lookup_barcode",
+            vol.Required("ean"): str,
+        })
+        @websocket_api.async_response
+        async def ws_lookup_barcode(hass: HomeAssistant, connection, msg: dict) -> None:
+            key = _gkey()
+            if not key:
+                connection.send_result(msg["id"], {"error": ERR_NO_KEY})
+                return
+            res, usage, err = await lookup_barcode_spirit(hass, key, msg["ean"])
+            await _record_usage(usage)
+            connection.send_result(msg["id"], {"spirit": res, "usage": usage, "error": err})
+
+        @websocket_api.websocket_command({
+            vol.Required("type"): "spiritueux/enrich_incomplete",
+            vol.Optional("bar_id", default="*"): vol.Any(str, None),
+            vol.Optional("limit", default=5): int,
+        })
+        @websocket_api.async_response
+        async def ws_enrich_incomplete(hass: HomeAssistant, connection, msg: dict) -> None:
+            key = _gkey()
+            if not key:
+                connection.send_result(msg["id"], {"error": ERR_NO_KEY})
+                return
+            d = _get()
+            pool = _spirits_for_scope(d, msg.get("bar_id") or "*")
+            incomplete = [
+                s for s in pool
+                if not str(s.get("tasting_notes") or "").strip() or not str(s.get("aroma_profile") or "").strip()
+            ]
+            total_inc = len(incomplete)
+            limit = max(1, min(5, _clean_int(msg.get("limit"), 5)))
+            batch = incomplete[:limit]
+            enriched_cnt = 0
+            err_cnt = 0
+            for target in batch:
+                enriched, usage, _err = await gemini_enrich_spirit(hass, key, target)
+                _bump_ai_usage(d, usage)
+                if enriched:
+                    for field in (
+                        "brand", "distillery", "substyle", "country", "region", "age", "vintage",
+                        "cask", "tasting_notes", "aroma_profile", "serving_advice", "pairings",
+                        "cocktails", "when_to_drink", "bottle_shape", "liquid_color",
+                        "bottler", "cask_number", "bottling_year", "outturn",
+                    ):
+                        if enriched.get(field) and not target.get(field):
+                            target[field] = enriched[field]
+                    if enriched.get("abv") and not target.get("abv"):
+                        target["abv"] = enriched["abv"]
+                    if enriched.get("estimated_value") and not target.get("estimated_value"):
+                        target["estimated_value"] = enriched["estimated_value"]
+                    if enriched.get("price") and not target.get("price"):
+                        target["price"] = enriched["price"]
+                    if enriched.get("rating_ref") and not target.get("rating_ref"):
+                        target["rating_ref"] = enriched["rating_ref"]
+                    if enriched.get("open_shelf_months") and not target.get("open_shelf_months"):
+                        target["open_shelf_months"] = enriched["open_shelf_months"]
+                    enriched_cnt += 1
+                else:
+                    err_cnt += 1
+            if enriched_cnt > 0:
+                await _persist(d)
+            connection.send_result(
+                msg["id"],
+                {
+                    "enriched": enriched_cnt,
+                    "errors": err_cnt,
+                    "remaining": max(0, total_inc - len(batch)),
+                    "total_incomplete": total_inc,
+                },
+            )
 
         @websocket_api.websocket_command({
             vol.Required("type"): "spiritueux/inventory_scan_photo",
@@ -783,9 +1156,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ws_analyze_shelf_photo,
             ws_search_spirit,
             ws_enrich_spirit,
+            ws_enrich_incomplete,
             ws_recommend,
             ws_cocktail_ideas,
             ws_audit_bar,
+            ws_flight,
+            ws_shop_check,
+            ws_lookup_barcode,
             ws_inventory_scan_photo,
             ws_inventory_merge,
             ws_ai_usage,
@@ -844,10 +1221,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "vintage", "volume", "cask", "opened_date", "best_before", "liquid_color",
             "tasting_notes", "aroma_profile", "serving_advice", "pairings", "cocktails",
             "when_to_drink", "occasion", "notes",
+            "bottler", "cask_number", "bottling_year", "outturn", "ean",
         )
         for f in str_fields:
             if f in call.data:
                 target[f] = str(call.data[f] or "").strip()
+        for bf in ("cask_strength", "natural_color"):
+            if bf in call.data:
+                target[bf] = bool(call.data[bf])
         if "category" in call.data and call.data["category"] in CATEGORIES:
             target["category"] = call.data["category"]
         if "bottle_shape" in call.data and call.data["bottle_shape"] in VALID_SHAPES:
@@ -1108,6 +1489,66 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             target["position"] = max(0, _clean_int(call.data["position"], 0))
         await _persist(d)
 
+    async def svc_add_wishlist(call: ServiceCall) -> None:
+        d = _get()
+        add_wishlist_item(d, dict(call.data))
+        await _persist(d)
+
+    async def svc_remove_wishlist(call: ServiceCall) -> None:
+        d = _get()
+        if remove_wishlist_item(d, str(call.data.get("wishlist_id") or "")):
+            await _persist(d)
+
+    async def svc_wishlist_to_bar(call: ServiceCall) -> None:
+        d = _get()
+        wid = str(call.data.get("wishlist_id") or "")
+        item = next((w for w in (d.get("wishlist") or []) if w.get("id") == wid), None)
+        if not item:
+            raise HomeAssistantError(f"Souhait introuvable : {wid}")
+        price = max(0.0, _clean_float(call.data.get("price"), item.get("target_price", 0.0)))
+        payload = {**item, "price": price, "estimated_value": price}
+        add_spirits_batch_to_data(d, call.data.get("bar_id"), call.data.get("shelf_id"), [payload])
+        remove_wishlist_item(d, wid)
+        await _persist(d)
+
+    async def svc_add_infinity(call: ServiceCall) -> None:
+        d = _get()
+        add_infinity_bottle(
+            d,
+            str(call.data.get("name") or "Mon Infinity Bottle"),
+            str(call.data.get("category") or "whisky"),
+            _clean_int(call.data.get("target_volume_ml"), 700),
+            str(call.data.get("notes") or ""),
+        )
+        await _persist(d)
+
+    async def svc_add_infinity_pour(call: ServiceCall) -> None:
+        d = _get()
+        bot = add_infinity_pour_to_data(
+            d,
+            str(call.data.get("infinity_id") or ""),
+            spirit_id=str(call.data.get("spirit_id") or ""),
+            spirit_name=str(call.data.get("spirit_name") or ""),
+            volume_ml=_clean_int(call.data.get("volume_ml"), 50),
+            abv=_clean_float(call.data.get("abv"), 0.0),
+            finish_source=bool(call.data.get("finish_source", False)),
+        )
+        if not bot:
+            raise HomeAssistantError("Infinity Bottle introuvable")
+        await _persist(d)
+
+    async def svc_remove_infinity(call: ServiceCall) -> None:
+        d = _get()
+        if remove_infinity_bottle(d, str(call.data.get("infinity_id") or "")):
+            await _persist(d)
+
+    async def svc_set_pantry(call: ServiceCall) -> None:
+        d = _get()
+        raw_items = call.data.get("items") or []
+        valid_keys = {k for k, _ in PANTRY_ITEMS}
+        d["pantry"] = [str(x) for x in raw_items if str(x) in valid_keys]
+        await _persist(d)
+
     services = {
         "add_spirit": svc_add_spirit,
         "add_spirits_batch": svc_add_spirits_batch,
@@ -1127,6 +1568,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "remove_shelf": svc_remove_shelf,
         "reorder_shelves": svc_reorder_shelves,
         "move_spirit": svc_move_spirit,
+        "add_wishlist": svc_add_wishlist,
+        "remove_wishlist": svc_remove_wishlist,
+        "wishlist_to_bar": svc_wishlist_to_bar,
+        "add_infinity": svc_add_infinity,
+        "add_infinity_pour": svc_add_infinity_pour,
+        "remove_infinity": svc_remove_infinity,
+        "set_pantry": svc_set_pantry,
     }
     for sname, handler in services.items():
         hass.services.async_register(DOMAIN, sname, handler)
@@ -1143,6 +1591,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "update_tasting", "delete_tasting", "remove_spirit", "delete_exit",
             "add_bar", "rename_bar", "remove_bar", "add_shelf", "update_shelf",
             "remove_shelf", "reorder_shelves", "move_spirit",
+            "add_wishlist", "remove_wishlist", "wishlist_to_bar",
+            "add_infinity", "add_infinity_pour", "remove_infinity", "set_pantry",
         ):
             hass.services.async_remove(DOMAIN, sname)
     return unload_ok

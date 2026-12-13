@@ -307,6 +307,13 @@ def _clean_spirit_dict(raw: dict[str, Any]) -> dict[str, Any]:
         "pairings": str(raw.get("pairings") or "").strip(),
         "cocktails": str(raw.get("cocktails") or "").strip(),
         "when_to_drink": str(raw.get("when_to_drink") or "").strip(),
+        "bottler": str(raw.get("bottler") or "").strip(),
+        "cask_number": str(raw.get("cask_number") or "").strip(),
+        "bottling_year": str(raw.get("bottling_year") or "").strip(),
+        "outturn": str(raw.get("outturn") or "").strip(),
+        "cask_strength": bool(raw.get("cask_strength", False)),
+        "natural_color": bool(raw.get("natural_color", False)),
+        "ean": str(raw.get("ean") or "").strip(),
     }
 
 
@@ -338,6 +345,11 @@ Champs attendus pour chaque spiritueux :
 - pairings (string) : 2 à 3 accords (chocolat noir, fromage, dessert, cigare, plat) séparés par des virgules
 - cocktails (string) : 1 à 3 idées de cocktails adaptés (ou "À déguster pur de préférence")
 - when_to_drink (string) : meilleur moment / occasion (ex. "Digestif au coin du feu, fin de soirée")
+- bottler (string, optionnel) : embouteilleur indépendant si différent de la distillerie (ex. "Gordon & MacPhail", "Hunter Laing", sinon "")
+- cask_number (string, optionnel) : numéro de fût si connu (sinon "")
+- bottling_year (string, optionnel) : année d'embouteillage "YYYY" (sinon "")
+- outturn (string, optionnel) : tirage (ex. "250 bouteilles", sinon "")
+- cask_strength (boolean, optionnel) : true si brut de fût
 """
 
 
@@ -838,6 +850,7 @@ async def gemini_recommend(
     mood: str = "",
     notes: str = "",
     only_opened: bool = False,
+    palate_summary: str = "",
 ) -> tuple[dict[str, Any] | None, dict[str, int], str | None]:
     """Recommande jusqu'à 5 bouteilles du bar selon l'envie, l'accord ou l'urgence d'ouverture."""
     pool = [s for s in spirits if (not only_opened or s.get("status") == "opened")]
@@ -852,9 +865,11 @@ async def gemini_recommend(
         "Réponds STRICTEMENT en JSON : "
         '{"summary":"une phrase de conseil barman","results":[{"id":"...","reason":"...","serving":"...","pairing":"..."}]}'
     )
+    palate_txt = f"Profil de palais habituel de l'utilisateur : {palate_summary}\n" if palate_summary else ""
     user_text = (
         f"Envie / Moment : {mood or 'dégustation plaisir'}\n"
-        f"Précisions / Accompagnement : {notes or '(aucune)'}\n\n"
+        f"Précisions / Accompagnement : {notes or '(aucune)'}\n"
+        f"{palate_txt}\n"
         f"Inventaire du bar (JSON) :\n{json.dumps(_bar_catalog(pool), ensure_ascii=False)}"
     )
     body = {
@@ -897,21 +912,27 @@ async def gemini_cocktails(
     spirits: list[dict[str, Any]],
     preference: str = "",
     only_opened: bool = False,
+    pantry: list[str] | None = None,
 ) -> tuple[dict[str, Any] | None, dict[str, int], str | None]:
-    """Propose 4 à 6 cocktails réalisables avec les spiritueux du bar."""
+    """Propose 4 à 6 cocktails réalisables avec les spiritueux et le garde-manger du bar."""
     pool = [s for s in spirits if (not only_opened or s.get("status") == "opened")]
     if not pool:
-        return {"cocktails": []}, {"prompt": 0, "output": 0}, None
+        return {"cocktails": [], "next_buy": []}, {"prompt": 0, "output": 0}, None
 
+    pantry_txt = ", ".join(pantry) if pantry else "(non renseigné)"
     sys_prompt = (
         "Tu es mixologue. Propose 4 à 6 cocktails réalisables en utilisant comme base les spiritueux de l'inventaire fourni. "
         "Utilise STRICTEMENT les id fournis dans spirit_ids (au moins 1 id existant par cocktail). "
         "Privilégie les bouteilles déjà ouvertes quand cela a du sens. "
+        "Indique ready_now=true si le cocktail est faisable tout de suite avec les bouteilles du bar + le garde-manger fourni (eau et glaçons toujours disponibles). "
+        "Propose aussi dans next_buy 2 à 3 ingrédients/bouteilles manquants qui débloqueraient le plus de nouveaux cocktails classiques. "
         "Réponds STRICTEMENT en JSON : "
-        '{"cocktails":[{"name":"...","spirit_ids":["..."],"bar_ingredients":"4cl de ...","extra_ingredients":"2cl jus de citron, sirop...","recipe":"étapes courtes en 1-2 phrases","glass":"Rocks / Coupe / Highball","garnish":"zeste..."}]}'
+        '{"cocktails":[{"name":"...","spirit_ids":["..."],"ready_now":true,"bar_ingredients":"4cl de ...","extra_ingredients":"2cl jus de citron, sirop...","recipe":"étapes courtes en 1-2 phrases","glass":"Rocks / Coupe / Highball","garnish":"zeste..."}],'
+        '"next_buy":[{"ingredient":"Vermouth rouge","unlocks":"Negroni, Manhattan, Boulevardier","why":"..."}]}'
     )
     user_text = (
-        f"Préférence / Style souhaité : {preference or 'classiques équilibrés et signatures'}\n\n"
+        f"Préférence / Style souhaité : {preference or 'classiques équilibrés et signatures'}\n"
+        f"Ingrédients / mixers déjà à la maison (garde-manger) : {pantry_txt}\n\n"
         f"Spiritueux disponibles (JSON) :\n{json.dumps(_bar_catalog(pool), ensure_ascii=False)}"
     )
     body = {
@@ -945,20 +966,34 @@ async def gemini_cocktails(
             cocktails.append({
                 "name": str(c.get("name") or "").strip(),
                 "spirit_ids": ids,
+                "ready_now": bool(c.get("ready_now", False)),
                 "bar_ingredients": str(c.get("bar_ingredients") or "").strip(),
                 "extra_ingredients": str(c.get("extra_ingredients") or "").strip(),
                 "recipe": str(c.get("recipe") or "").strip(),
                 "glass": str(c.get("glass") or "").strip(),
                 "garnish": str(c.get("garnish") or "").strip(),
             })
-        return {"cocktails": cocktails[:6]}, usage, None
+        next_buy = [
+            {
+                "ingredient": str(nb.get("ingredient") or "").strip(),
+                "unlocks": str(nb.get("unlocks") or "").strip(),
+                "why": str(nb.get("why") or "").strip(),
+            }
+            for nb in (parsed.get("next_buy") or [])
+            if isinstance(nb, dict) and nb.get("ingredient")
+        ][:3]
+        return {"cocktails": cocktails[:6], "next_buy": next_buy}, usage, None
     except Exception as exc:
         _LOGGER.warning("Gemini cocktails parse erreur: %s", exc)
         return None, usage, ERR_PARSE_ERROR
 
 
 async def gemini_audit_bar(
-    hass: HomeAssistant, api_key: str, spirits: list[dict[str, Any]], budget: float = 80.0
+    hass: HomeAssistant,
+    api_key: str,
+    spirits: list[dict[str, Any]],
+    budget: float = 80.0,
+    palate_summary: str = "",
 ) -> tuple[dict[str, Any] | None, dict[str, int], str | None]:
     """Analyse l'équilibre du bar et propose des achats dans le budget donné."""
     sys_prompt = (
@@ -968,8 +1003,10 @@ async def gemini_audit_bar(
         "Réponds STRICTEMENT en JSON : "
         '{"strengths":["..."],"gaps":["..."],"suggestions":[{"name":"...","category":"whisky","style":"...","est_price":55,"why":"..."}]}'
     )
+    palate_txt = f"Profil de palais préféré : {palate_summary}\n" if palate_summary else ""
     user_text = (
-        f"Budget cible par bouteille : {budget} €\n\n"
+        f"Budget cible par bouteille : {budget} €\n"
+        f"{palate_txt}\n"
         f"Collection actuelle ({len(spirits)} bouteilles) :\n{json.dumps(_bar_catalog(spirits), ensure_ascii=False)}"
     )
     body = {
@@ -1002,4 +1039,252 @@ async def gemini_audit_bar(
         }, usage, None
     except Exception as exc:
         _LOGGER.warning("Gemini audit bar parse erreur: %s", exc)
+        return None, usage, ERR_PARSE_ERROR
+
+
+_FLIGHT_SCHEMA = {
+    "type": "OBJECT",
+    "required": ["title", "intro", "steps"],
+    "properties": {
+        "title": {"type": "STRING"},
+        "intro": {"type": "STRING"},
+        "steps": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "required": ["order", "id", "why", "focus"],
+                "properties": {
+                    "order": {"type": "INTEGER"},
+                    "id": {"type": "STRING"},
+                    "why": {"type": "STRING"},
+                    "focus": {"type": "STRING"},
+                },
+            },
+        },
+    },
+}
+
+
+async def gemini_flight(
+    hass: HomeAssistant,
+    api_key: str,
+    spirits: list[dict[str, Any]],
+    theme: str = "",
+    only_opened: bool = False,
+) -> tuple[dict[str, Any] | None, dict[str, int], str | None]:
+    """Compose un flight comparatif de 3 bouteilles du bar dans le bon ordre."""
+    pool = [s for s in spirits if (not only_opened or s.get("status") == "opened")]
+    if len(pool) < 2:
+        return {"title": "", "intro": "", "steps": []}, {"prompt": 0, "output": 0}, None
+
+    sys_prompt = (
+        "Tu es maître de chai. Compose un flight de dégustation comparative de 3 bouteilles "
+        "(ou 2 si le bar n'en contient que 2) tirées UNIQUEMENT de l'inventaire fourni. "
+        "Ordonne-les du plus doux / léger / bas degré vers le plus intense / tourbé / haut degré afin de préserver le palais. "
+        "Pour chaque verre : explique pourquoi il est à cette position (why) et ce qu'il faut comparer au nez/bouche (focus)."
+    )
+    user_text = (
+        f"Thème souhaité : {theme or 'progression aromatique harmonieuse'}\n\n"
+        f"Inventaire (JSON) :\n{json.dumps(_bar_catalog(pool), ensure_ascii=False)}"
+    )
+    body = {
+        "system_instruction": {"parts": [{"text": sys_prompt}]},
+        "contents": [{"parts": [{"text": user_text}]}],
+    }
+    data, err = await _gemini_call(
+        hass,
+        api_key,
+        _text_models(),
+        body,
+        {
+            "temperature": 0.35,
+            "maxOutputTokens": 2048,
+            "responseMimeType": "application/json",
+            "responseSchema": _FLIGHT_SCHEMA,
+        },
+        35,
+        "Gemini flight dégustation",
+    )
+    if data is None:
+        return None, {}, err
+    usage = extract_usage(data)
+    try:
+        parsed = _extract_json(data)
+        if not isinstance(parsed, dict):
+            return None, usage, ERR_PARSE_ERROR
+        valid_ids = {s.get("id") for s in pool}
+        steps = [
+            {
+                "order": idx + 1,
+                "id": st.get("id"),
+                "why": str(st.get("why") or "").strip(),
+                "focus": str(st.get("focus") or "").strip(),
+            }
+            for idx, st in enumerate(parsed.get("steps") or [])
+            if isinstance(st, dict) and st.get("id") in valid_ids
+        ][:3]
+        return {
+            "title": str(parsed.get("title") or "Flight de dégustation").strip(),
+            "intro": str(parsed.get("intro") or "").strip(),
+            "steps": steps,
+        }, usage, None
+    except Exception as exc:
+        _LOGGER.warning("Gemini flight parse erreur: %s", exc)
+        return None, usage, ERR_PARSE_ERROR
+
+
+async def gemini_shop_check(
+    hass: HomeAssistant,
+    api_key: str,
+    spirits: list[dict[str, Any]],
+    image_base64: str = "",
+    query: str = "",
+    shop_price: float = 0.0,
+    mime_type: str = "image/jpeg",
+) -> tuple[dict[str, Any] | None, dict[str, int], str | None]:
+    """Mode Caviste : identifie une bouteille, évalue le prix en rayon et vérifie les doublons."""
+    sys_prompt = f"""\
+{_SPIRIT_SCHEMA_PROMPT}
+En plus de l'objet `bottle` contenant les champs ci-dessus, tu évalues cette bouteille pour un achat chez le caviste par rapport au bar existant de l'utilisateur.
+Retourne UNIQUEMENT un objet JSON :
+{{
+  "bottle": {{ ...champs spiritueux complets... }},
+  "fair_price_min": number,
+  "fair_price_max": number,
+  "price_verdict": "deal" | "fair" | "overpriced" | "unknown",
+  "duplicate_status": "owned" | "similar" | "new_style",
+  "similar_ids": ["id_existant_le_plus_proche"],
+  "advice": "2 phrases claires en français : intérêt de la bouteille, justesse du prix et complémentarité avec le bar."
+}}
+Utilise UNIQUEMENT des id présents dans le catalogue fourni pour similar_ids.
+"""
+    price_line = f"Prix affiché en boutique : {shop_price} €\n" if shop_price > 0 else "Prix affiché en boutique : non indiqué\n"
+    target_line = f"Bouteille recherchée : {query}\n" if query else "Identifie la bouteille sur la photo jointe.\n"
+    catalog = json.dumps(_bar_catalog(spirits), ensure_ascii=False)
+    parts: list[dict[str, Any]] = [{
+        "text": (
+            f"{target_line}{price_line}\n"
+            f"Bar actuel de l'utilisateur (JSON) :\n{catalog}"
+        )
+    }]
+    models = _text_models()
+    if image_base64:
+        parts.append({"inline_data": {"mime_type": mime_type or "image/jpeg", "data": image_base64}})
+        models = _vision_multi_models()
+
+    body = {
+        "system_instruction": {"parts": [{"text": sys_prompt}]},
+        "contents": [{"parts": parts}],
+    }
+    data, err = await _gemini_call(
+        hass,
+        api_key,
+        models,
+        body,
+        {"temperature": 0.2, "maxOutputTokens": 3072, "responseMimeType": "application/json"},
+        40,
+        "Gemini caviste",
+    )
+    if data is None:
+        return None, {}, err
+    usage = extract_usage(data)
+    try:
+        parsed = _extract_json(data)
+        if not isinstance(parsed, dict) or not isinstance(parsed.get("bottle"), dict):
+            return None, usage, ERR_PARSE_ERROR
+        bottle = _clean_spirit_dict(parsed["bottle"])
+        if not bottle.get("name"):
+            return None, usage, ERR_PARSE_ERROR
+        valid_ids = {s.get("id") for s in spirits}
+        verdict = str(parsed.get("price_verdict") or "unknown").strip().lower()
+        if verdict not in ("deal", "fair", "overpriced", "unknown"):
+            verdict = "unknown"
+        dup_st = str(parsed.get("duplicate_status") or "new_style").strip().lower()
+        if dup_st not in ("owned", "similar", "new_style"):
+            dup_st = "new_style"
+
+        def _f(v: Any) -> float:
+            try:
+                return round(max(0.0, float(v)), 2)
+            except (TypeError, ValueError):
+                return 0.0
+
+        return {
+            "bottle": bottle,
+            "fair_price_min": _f(parsed.get("fair_price_min")),
+            "fair_price_max": _f(parsed.get("fair_price_max")),
+            "price_verdict": verdict,
+            "duplicate_status": dup_st,
+            "similar_ids": [sid for sid in (parsed.get("similar_ids") or []) if sid in valid_ids][:5],
+            "advice": str(parsed.get("advice") or "").strip(),
+        }, usage, None
+    except Exception as exc:
+        _LOGGER.warning("Gemini caviste parse erreur: %s", exc)
+        return None, usage, ERR_PARSE_ERROR
+
+
+async def lookup_barcode_spirit(
+    hass: HomeAssistant, api_key: str, ean: str
+) -> tuple[dict[str, Any] | None, dict[str, int], str | None]:
+    """Identifie un spiritueux par code-barres EAN (Open Food Facts + Gemini)."""
+    code = re.sub(r"\D", "", str(ean or ""))
+    if len(code) < 8 or len(code) > 14:
+        return None, {}, ERR_PARSE_ERROR
+
+    off_hint = ""
+    session = async_get_clientsession(hass)
+    if session is not None:
+        try:
+            async with session.get(
+                f"https://world.openfoodfacts.org/api/v2/product/{code}.json",
+                timeout=6,
+            ) as resp:
+                if resp.status == 200:
+                    pdata = await resp.json(content_type=None)
+                    prod = pdata.get("product") or {}
+                    pname = prod.get("product_name_fr") or prod.get("product_name") or ""
+                    pbrand = prod.get("brands") or ""
+                    pqty = prod.get("quantity") or ""
+                    palc = (prod.get("nutriments") or {}).get("alcohol_value") or ""
+                    if pname or pbrand:
+                        off_hint = (
+                            f"Indice Open Food Facts : produit='{pname}', "
+                            f"marque='{pbrand}', format='{pqty}', alcool='{palc}%'."
+                        )
+        except Exception:
+            off_hint = ""
+
+    prompt = (
+        f"Code-barres EAN / UPC : {code}\n"
+        f"{off_hint or '(aucun résultat Open Food Facts)'}\n"
+        "Identifie exactement ce spiritueux et retourne UNIQUEMENT un objet JSON complet conforme au schéma "
+        '(ou {{"name": ""}} si ce code-barres ne correspond pas à un spiritueux identifiable).'
+    )
+    body = {
+        "system_instruction": {"parts": [{"text": _SPIRIT_SCHEMA_PROMPT}]},
+        "contents": [{"parts": [{"text": prompt}]}],
+    }
+    data, err = await _gemini_call(
+        hass,
+        api_key,
+        _text_models(),
+        body,
+        {"temperature": 0.15, "maxOutputTokens": 2048, "responseMimeType": "application/json"},
+        30,
+        f"Gemini code-barres {code}",
+    )
+    if data is None:
+        return None, {}, err
+    usage = extract_usage(data)
+    try:
+        parsed = _extract_json(data)
+        if isinstance(parsed, list) and parsed:
+            parsed = parsed[0]
+        if not isinstance(parsed, dict) or not str(parsed.get("name") or "").strip():
+            return None, usage, ERR_PARSE_ERROR
+        cleaned = _clean_spirit_dict({**parsed, "ean": code})
+        cleaned["ean"] = code
+        return cleaned, usage, None
+    except Exception as exc:
+        _LOGGER.warning("Gemini code-barres parse erreur: %s", exc)
         return None, usage, ERR_PARSE_ERROR

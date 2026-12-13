@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.2.0
+ * Spiritueux Card v1.3.0
  * Gestion de collection de spiritueux pour Home Assistant
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.2.0";
+const CARD_VERSION = "1.3.0";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -45,6 +45,26 @@ const BARMAN_MOODS = [
   "Avec fromage",
   "Avec cigare",
 ];
+const PANTRY_ITEMS = [
+  ["citron_jaune", "Citron jaune"],
+  ["citron_vert", "Citron vert"],
+  ["orange", "Orange / zeste"],
+  ["sucre_sirop", "Sirop de sucre"],
+  ["miel", "Miel"],
+  ["angostura", "Angostura Bitters"],
+  ["orange_bitters", "Orange Bitters"],
+  ["vermouth_rouge", "Vermouth rouge"],
+  ["vermouth_sec", "Vermouth sec"],
+  ["campari", "Campari / Aperol"],
+  ["tonic", "Tonic"],
+  ["ginger_beer", "Ginger Beer"],
+  ["eau_gazeuse", "Eau gazeuse"],
+  ["cola", "Cola"],
+  ["menthe", "Menthe fraîche"],
+  ["blanc_oeuf", "Blanc d'œuf"],
+  ["cafe", "Espresso / Café"],
+  ["grenadine", "Grenadine / Orgeat"],
+];
 
 const DEFAULT_DATA = () => ({
   bars: [{ id: "main", name: "Mon Bar", shelves: [{ id: "sh_main", name: "Étagère principale", capacity: 12, style: "oak" }] }],
@@ -53,6 +73,9 @@ const DEFAULT_DATA = () => ({
   exit_log: [],
   ai_usage: {},
   last_inventory_date: "",
+  wishlist: [],
+  infinity_bottles: [],
+  pantry: [],
 });
 
 function esc(s) {
@@ -467,6 +490,8 @@ class SpiritueuxCard extends HTMLElement {
     this._journalPendingOnly = false;
     this._addTab = "photo";
     this._photoMode = "single";
+    this._guestMode = false;
+    this._shopLast = null;
   }
 
   static getStubConfig() {
@@ -476,6 +501,7 @@ class SpiritueuxCard extends HTMLElement {
   setConfig(config) {
     this._config = { ...(config || {}) };
     if (this._config.bar_id) this._barId = this._config.bar_id;
+    this._guestMode = !!this._config.guest_mode;
     this._render();
   }
 
@@ -547,6 +573,9 @@ class SpiritueuxCard extends HTMLElement {
       exit_log: raw?.exit_log || [],
       ai_usage: raw?.ai_usage || {},
       last_inventory_date: raw?.last_inventory_date || "",
+      wishlist: raw?.wishlist || [],
+      infinity_bottles: raw?.infinity_bottles || [],
+      pantry: raw?.pantry || [],
     };
   }
 
@@ -706,6 +735,60 @@ class SpiritueuxCard extends HTMLElement {
       ? `<select class="sp-barsel" id="sp-barsel">${data.bars.map((b) => `<option value="${esc(b.id)}" ${b.id === bar.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select>`
       : `<span class="sp-bmeta" style="font-size:0.84rem">${esc(bar.name)}</span>`;
 
+    if (this._guestMode) {
+      const guestCats = Object.entries(CATEGORIES).filter(([k]) => spirits.some((s) => (s.category || "other") === k));
+      const gList = spirits
+        .filter((s) => !this._catFilter || (s.category || "other") === this._catFilter)
+        .filter((s) => !this._search || [s.name, s.brand, s.distillery, s.substyle, s.country, s.region, s.tasting_notes].some((f) => String(f || "").toLowerCase().includes(this._search.toLowerCase())));
+      const grouped = new Map();
+      for (const s of gList) {
+        const ck = s.category || "other";
+        if (!grouped.has(ck)) grouped.set(ck, []);
+        grouped.get(ck).push(s);
+      }
+      this.shadowRoot.innerHTML = `
+        <style>${CARD_CSS}</style>
+        <div class="sp-card">
+          <div class="sp-head">
+            <div class="sp-brand">
+              <span class="sp-title">📖 Carte du Bar — ${esc(bar.name)}</span>
+            </div>
+            <div class="sp-kpis">
+              <span class="sp-kpi"><b>${spirits.length}</b> références</span>
+              ${!this._config?.guest_mode ? `<button class="sp-btn sp-btn--ghost" id="btn-guest-exit" style="padding:5px 10px;font-size:0.78rem">Quitter mode invités</button>` : ""}
+            </div>
+          </div>
+          <div class="sp-filters">
+            <input class="sp-input" id="sp-search" type="text" placeholder="🔍 Chercher un whisky, rhum, arôme..." value="${esc(this._search)}">
+          </div>
+          <div class="sp-chips" style="margin-bottom:12px">
+            <button class="sp-chip ${!this._catFilter ? "active" : ""}" data-gcat="">Tout (${spirits.length})</button>
+            ${guestCats.map(([k, v]) => `<button class="sp-chip ${this._catFilter === k ? "active" : ""}" data-gcat="${esc(k)}">${v.emoji} ${esc(v.label)}</button>`).join("")}
+          </div>
+          <div class="sp-list">
+            ${[...grouped.entries()].map(([ck, items]) => {
+              const ci = CATEGORIES[ck] || CATEGORIES.other;
+              return `
+                <div style="font-size:0.78rem;font-weight:700;color:var(--sp-gold);margin:8px 0 4px">${ci.emoji} ${esc(ci.label)} (${items.length})</div>
+                ${items.map((s) => `
+                  <div class="sp-lrow" data-open-id="${esc(s.id)}">
+                    ${bottleSVG(s)}
+                    <div class="sp-lrow-main">
+                      <div class="sp-lrow-title">${esc(s.name)}</div>
+                      <div class="sp-lrow-sub">${[s.substyle, s.country, s.region, s.age, s.abv ? `${s.abv}%` : ""].filter(Boolean).map(esc).join(" · ")}</div>
+                      ${s.tasting_notes ? `<div class="sp-lrow-sub" style="white-space:normal;color:#cfc2b3">${esc(s.tasting_notes)}</div>` : ""}
+                    </div>
+                    <div class="sp-lrow-right">
+                      <span class="sp-bstat ${s.status === "opened" ? "sp-bstat--ok" : ""}">${s.status === "opened" ? "🔓 Ouverte" : "🔒 Sur demande"}</span>
+                    </div>
+                  </div>`).join("")}`;
+            }).join("") || `<div class="sp-empty">Aucune bouteille ne correspond à cette recherche.</div>`}
+          </div>
+        </div>`;
+      this._bindMainEvents();
+      return;
+    }
+
     this.shadowRoot.innerHTML = `
       <style>${CARD_CSS}</style>
       <div class="sp-card">
@@ -726,6 +809,7 @@ class SpiritueuxCard extends HTMLElement {
           <button class="sp-btn" id="btn-inventory">📸 Inventaire</button>
           <button class="sp-btn" id="btn-barman">🍸 Barman IA</button>
           <button class="sp-btn" id="btn-journal">📓 Journal${pendingReviews > 0 ? ` <span class="sp-pill-badge">⏳ ${pendingReviews}</span>` : ""}</button>
+          ${!this._config?.guest_mode ? `<button class="sp-btn sp-btn--ghost" id="btn-guest" title="Mode Carte Invités">📖 Carte</button>` : ""}
           <button class="sp-btn sp-btn--ghost" id="btn-settings">⚙️ Bar</button>
         </div>
         <div class="sp-toolbar">
@@ -758,7 +842,12 @@ class SpiritueuxCard extends HTMLElement {
     r.querySelector("#btn-inventory")?.addEventListener("click", () => this._openModal("inventory", {}));
     r.querySelector("#btn-barman")?.addEventListener("click", () => this._openModal("barman", {}));
     r.querySelector("#btn-journal")?.addEventListener("click", () => this._openModal("journal", {}));
+    r.querySelector("#btn-guest")?.addEventListener("click", () => { this._guestMode = true; this._render(); });
+    r.querySelector("#btn-guest-exit")?.addEventListener("click", () => { this._guestMode = false; this._render(); });
     r.querySelector("#btn-settings")?.addEventListener("click", () => this._openModal("settings", {}));
+    r.querySelectorAll("[data-gcat]").forEach((b) =>
+      b.addEventListener("click", () => { this._catFilter = b.dataset.gcat; this._render(); })
+    );
 
     r.querySelectorAll("[data-view]").forEach((b) =>
       b.addEventListener("click", () => { this._view = b.dataset.view; this._render(); })
@@ -865,6 +954,7 @@ class SpiritueuxCard extends HTMLElement {
         ${!isEdit ? `
         <div class="spm-tabs" id="add-tabs">
           <button type="button" class="spm-tab ${tab === "photo" ? "active" : ""}" data-atab="photo">📷 Photo IA</button>
+          <button type="button" class="spm-tab ${tab === "barcode" ? "active" : ""}" data-atab="barcode">🏷️ Code-barres</button>
           <button type="button" class="spm-tab ${tab === "search" ? "active" : ""}" data-atab="search">🔍 Recherche IA</button>
           <button type="button" class="spm-tab ${tab === "form" ? "active" : ""}" data-atab="form">✍️ Formulaire</button>
         </div>
@@ -894,6 +984,21 @@ class SpiritueuxCard extends HTMLElement {
           </div>
           <div id="sp-photo-status" class="spm-muted"></div>
           <div id="sp-shelf-review"></div>
+        </div>
+        <div id="add-pane-barcode" style="display:${tab === "barcode" ? "block" : "none"}">
+          <div class="spm-card">Saisissez le code-barres EAN (8 à 14 chiffres) ou prenez-le en photo : recherche combinée Open Food Facts + Gemini.</div>
+          <div class="spm-field">
+            <label class="spm-label">Code EAN / UPC</label>
+            <div style="display:flex;gap:8px">
+              <input class="spm-input" type="text" inputmode="numeric" id="sp-ean-inp" value="${esc(seed.ean || "")}" placeholder="ex. 5010019639118">
+              <button type="button" class="spm-btn spm-btn--gold" id="sp-ean-go">Chercher</button>
+            </div>
+          </div>
+          <div class="spm-field">
+            <label class="spm-label">Ou photo du code-barres (détection navigateur)</label>
+            <input class="spm-input" type="file" id="sp-ean-file" accept="image/*">
+          </div>
+          <div id="sp-ean-status" class="spm-muted"></div>
         </div>
         <div id="add-pane-search" style="display:${tab === "search" ? "block" : "none"}">
           <div class="spm-field">
@@ -1038,6 +1143,35 @@ class SpiritueuxCard extends HTMLElement {
               <label class="spm-label">Notes personnelles</label>
               <input class="spm-input" id="f-notes" value="${esc(seed.notes || "")}">
             </div>
+            <details class="spm-field spm-field--full" style="background:#211b16;border:1px solid #372d25;border-radius:10px;padding:8px 10px" ${(seed.bottler || seed.cask_number || seed.bottling_year || seed.outturn || seed.ean || seed.cask_strength || seed.natural_color) ? "open" : ""}>
+              <summary style="cursor:pointer;font-size:0.8rem;font-weight:600;color:#d49b4b">🏷️ Embouteilleur indépendant (IB) &amp; Code-barres</summary>
+              <div class="spm-grid" style="margin-top:8px">
+                <div class="spm-field">
+                  <label class="spm-label">Embouteilleur</label>
+                  <input class="spm-input" id="f-bottler" value="${esc(seed.bottler || "")}" placeholder="Hunter Laing, Duncan Taylor...">
+                </div>
+                <div class="spm-field">
+                  <label class="spm-label">N° de fût (Cask)</label>
+                  <input class="spm-input" id="f-casknum" value="${esc(seed.cask_number || "")}" placeholder="ex. 2364">
+                </div>
+                <div class="spm-field">
+                  <label class="spm-label">Année d'embouteillage</label>
+                  <input class="spm-input" id="f-botyear" value="${esc(seed.bottling_year || "")}" placeholder="ex. 2024">
+                </div>
+                <div class="spm-field">
+                  <label class="spm-label">Tirage (Outturn)</label>
+                  <input class="spm-input" id="f-outturn" value="${esc(seed.outturn || "")}" placeholder="ex. 250 bouteilles">
+                </div>
+                <div class="spm-field">
+                  <label class="spm-label">Code-barres EAN</label>
+                  <input class="spm-input" id="f-ean" value="${esc(seed.ean || "")}">
+                </div>
+                <div class="spm-field" style="justify-content:center;gap:6px">
+                  <label style="display:flex;align-items:center;gap:6px;font-size:0.78rem;cursor:pointer"><input type="checkbox" id="f-caskstr" ${seed.cask_strength ? "checked" : ""}> Brut de fût (Cask Strength)</label>
+                  <label style="display:flex;align-items:center;gap:6px;font-size:0.78rem;cursor:pointer"><input type="checkbox" id="f-natcol" ${seed.natural_color ? "checked" : ""}> Non filtré / Couleur naturelle</label>
+                </div>
+              </div>
+            </details>
           </div>
         </div>
       </div>
@@ -1127,7 +1261,7 @@ class SpiritueuxCard extends HTMLElement {
     const switchTab = (tab) => {
       this._addTab = tab;
       box.querySelectorAll("[data-atab]").forEach((b) => b.classList.toggle("active", b.dataset.atab === tab));
-      ["photo", "search", "form"].forEach((p) => {
+      ["photo", "barcode", "search", "form"].forEach((p) => {
         const el = box.querySelector(`#add-pane-${p}`);
         if (el) el.style.display = p === tab ? "block" : "none";
       });
@@ -1188,8 +1322,66 @@ class SpiritueuxCard extends HTMLElement {
       set("#f-when", sp.when_to_drink);
       set("#f-pairings", sp.pairings);
       set("#f-cocktails", sp.cocktails);
+      set("#f-bottler", sp.bottler);
+      set("#f-casknum", sp.cask_number);
+      set("#f-botyear", sp.bottling_year);
+      set("#f-outturn", sp.outturn);
+      set("#f-ean", sp.ean);
+      if (sp.cask_strength != null) { const el = box.querySelector("#f-caskstr"); if (el) el.checked = !!sp.cask_strength; }
+      if (sp.natural_color != null) { const el = box.querySelector("#f-natcol"); if (el) el.checked = !!sp.natural_color; }
       switchTab("form");
     };
+
+    const doLookupBarcode = async (rawCode, statusEl) => {
+      const code = String(rawCode || "").replace(/\D/g, "");
+      if (code.length < 8 || code.length > 14) {
+        if (statusEl) statusEl.textContent = "❌ Code EAN invalide (8 à 14 chiffres requis).";
+        return;
+      }
+      if (statusEl) statusEl.textContent = `⏳ Recherche EAN ${code}...`;
+      try {
+        const res = await this._hass.connection.sendMessagePromise({ type: `${DOMAIN}/lookup_barcode`, ean: code });
+        if (res?.error || !res?.spirit) {
+          if (statusEl) statusEl.textContent = `❌ Code-barres non reconnu (${res?.error || "inconnu"}).`;
+          return;
+        }
+        if (statusEl) statusEl.textContent = "✅ Bouteille identifiée par code-barres !";
+        fillFormFromAI(res.spirit);
+      } catch (err) {
+        if (statusEl) statusEl.textContent = "❌ Erreur lors de la recherche code-barres.";
+      }
+    };
+    box.querySelector("#sp-ean-go")?.addEventListener("click", () =>
+      doLookupBarcode(box.querySelector("#sp-ean-inp")?.value, box.querySelector("#sp-ean-status"))
+    );
+    box.querySelector("#sp-ean-inp")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") doLookupBarcode(e.target.value, box.querySelector("#sp-ean-status"));
+    });
+    box.querySelector("#sp-ean-file")?.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      const st = box.querySelector("#sp-ean-status");
+      if (!file) return;
+      try {
+        if (typeof window === "undefined" || !("BarcodeDetector" in window)) {
+          if (st) st.textContent = "ℹ️ Détection auto non supportée sur ce navigateur — saisissez le code EAN ou utilisez 📷 Photo IA.";
+          return;
+        }
+        const detector = new window.BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] });
+        const bmp = await createImageBitmap(file);
+        const found = await detector.detect(bmp);
+        if (!found?.length || !found[0]?.rawValue) {
+          if (st) st.textContent = "❌ Aucun code-barres lisible sur cette photo.";
+          return;
+        }
+        const inp = box.querySelector("#sp-ean-inp");
+        if (inp) inp.value = found[0].rawValue;
+        await doLookupBarcode(found[0].rawValue, st);
+      } catch (err) {
+        if (st) st.textContent = "❌ Impossible de lire le code-barres sur l'image.";
+      } finally {
+        e.target.value = "";
+      }
+    });
 
     const bindShelfReview = () => {
       const reviewEl = box.querySelector("#sp-shelf-review");
@@ -1394,6 +1586,13 @@ class SpiritueuxCard extends HTMLElement {
         pairings: val("#f-pairings"),
         cocktails: val("#f-cocktails"),
         notes: val("#f-notes"),
+        bottler: val("#f-bottler"),
+        cask_number: val("#f-casknum"),
+        bottling_year: val("#f-botyear"),
+        outturn: val("#f-outturn"),
+        ean: val("#f-ean"),
+        cask_strength: !!box.querySelector("#f-caskstr")?.checked,
+        natural_color: !!box.querySelector("#f-natcol")?.checked,
       };
       if (isEdit) {
         payload.spirit_id = opts.edit.id;
@@ -1477,8 +1676,14 @@ class SpiritueuxCard extends HTMLElement {
               ${s.abv ? `<span class="spm-badge">${s.abv}% ABV</span>` : ""}
               ${s.volume ? `<span class="spm-badge">${esc(s.volume)}</span>` : ""}
               ${s.cask ? `<span class="spm-badge">🪵 ${esc(s.cask)}</span>` : ""}
-              ${s.price ? `<span class="spm-badge">Achat : ${esc(fmtEur(s.price))}</span>` : ""}
-              ${valBadge}
+              ${s.bottler ? `<span class="spm-badge">🏷️ ${esc(s.bottler)}</span>` : ""}
+              ${s.cask_number ? `<span class="spm-badge">Fût #${esc(s.cask_number)}</span>` : ""}
+              ${s.bottling_year ? `<span class="spm-badge">Emb. ${esc(s.bottling_year)}</span>` : ""}
+              ${s.outturn ? `<span class="spm-badge">${esc(s.outturn)}</span>` : ""}
+              ${s.cask_strength ? `<span class="spm-badge">🔥 Brut de fût</span>` : ""}
+              ${s.natural_color ? `<span class="spm-badge">Non filtré</span>` : ""}
+              ${(!this._guestMode && s.price) ? `<span class="spm-badge">Achat : ${esc(fmtEur(s.price))}</span>` : ""}
+              ${!this._guestMode ? valBadge : ""}
               <span class="spm-badge">📍 ${esc(this._barNameOf(s))} · ${esc(this._shelfNameOf(s))}</span>
             </div>
           </div>
@@ -1488,7 +1693,7 @@ class SpiritueuxCard extends HTMLElement {
           <b>${isOpen ? "🔓 Bouteille ouverte" : "🔒 Bouteille fermée"}</b> — ${esc(cons.reason)}
         </div>
 
-        ${isOpen ? `
+        ${this._guestMode ? "" : (isOpen ? `
         <div class="spm-field">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
             <span class="spm-label">Niveau restant (${fill}%)</span>
@@ -1500,7 +1705,7 @@ class SpiritueuxCard extends HTMLElement {
         </div>` : `
         <div style="margin-bottom:12px">
           <button type="button" class="spm-btn spm-btn--green" id="det-open" style="width:100%">🔓 Ouvrir cette bouteille (100% · aujourd'hui)</button>
-        </div>`}
+        </div>`)}
 
         ${aromas ? `
         <div class="spm-card">
@@ -1520,12 +1725,13 @@ class SpiritueuxCard extends HTMLElement {
           </div>`).join("")}
       </div>
       <div class="spm-footer">
+        ${this._guestMode ? `<button class="spm-btn spm-btn--ghost" data-close>Fermer</button>` : `
         <button class="spm-btn spm-btn--gold" id="det-taste">🥃 Déguster / Noter</button>
         <button class="spm-btn" id="det-enrich">✨ Enrichir IA</button>
         <button class="spm-btn" id="det-edit">✏️ Modifier</button>
         <button class="spm-btn" id="det-dup">📋 Dupliquer</button>
         <button class="spm-btn" id="det-release">🤝 Vendre / Offrir</button>
-        <button class="spm-btn spm-btn--danger" id="det-del">🗑️</button>
+        <button class="spm-btn spm-btn--danger" id="det-del">🗑️</button>`}
       </div>`;
   }
 
@@ -1848,10 +2054,21 @@ class SpiritueuxCard extends HTMLElement {
           <button type="button" class="spm-tab ${tab === "recommend" ? "active" : ""}" data-bmtab="recommend">🥃 Que boire ?</button>
           <button type="button" class="spm-tab ${tab === "cocktails" ? "active" : ""}" data-bmtab="cocktails">🍹 Cocktails</button>
           <button type="button" class="spm-tab ${tab === "finish" ? "active" : ""}" data-bmtab="finish">⏰ À finir (${groups.urgent.length + groups.soon.length})</button>
-          <button type="button" class="spm-tab ${tab === "audit" ? "active" : ""}" data-bmtab="audit">🎯 Audit & Achats</button>
+          <button type="button" class="spm-tab ${tab === "shop" ? "active" : ""}" data-bmtab="shop">🛒 Caviste</button>
+          <button type="button" class="spm-tab ${tab === "audit" ? "active" : ""}" data-bmtab="audit">🎯 Audit</button>
         </div>
 
         <div id="bm-pane-recommend" style="display:${tab === "recommend" ? "block" : "none"}">
+          <div class="spm-card" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span style="font-size:0.82rem;font-weight:600">🎲 Pour Picker</span>
+            <select class="spm-select" id="bm-pick-filter" style="flex:1;min-width:130px;padding:5px 8px;font-size:0.78rem">
+              <option value="opened">Ouvertes</option>
+              <option value="urgent">À finir / À surveiller</option>
+              <option value="all">Toutes</option>
+            </select>
+            <button type="button" class="spm-btn spm-btn--gold" id="bm-pick-go" style="padding:6px 10px;font-size:0.78rem">Choisis pour moi</button>
+          </div>
+          <div id="bm-pick-out"></div>
           <div class="spm-chips" id="bm-moods">
             ${BARMAN_MOODS.map((m) => `<button type="button" class="spm-chip" data-mood="${esc(m)}">${esc(m)}</button>`).join("")}
           </div>
@@ -1861,11 +2078,23 @@ class SpiritueuxCard extends HTMLElement {
           <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;margin-bottom:10px;cursor:pointer">
             <input type="checkbox" id="bm-opened-only"> Privilégier uniquement les bouteilles déjà ouvertes
           </label>
-          <button type="button" class="spm-btn spm-btn--gold" id="bm-go" style="width:100%;margin-bottom:10px">✨ Demander au Barman</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <button type="button" class="spm-btn spm-btn--gold" id="bm-go" style="flex:1">✨ Demander au Barman</button>
+            <button type="button" class="spm-btn" id="bm-flight-go" style="flex:1">🥃 Flight (3 verres)</button>
+          </div>
           <div id="bm-rec-out"></div>
         </div>
 
         <div id="bm-pane-cocktails" style="display:${tab === "cocktails" ? "block" : "none"}">
+          <details class="spm-card" style="padding:8px 10px">
+            <summary style="cursor:pointer;font-size:0.8rem;font-weight:600;color:#d49b4b">🍋 Mon garde-manger (${(this._data?.pantry || []).length} sélectionné(s))</summary>
+            <div class="spm-chips" style="margin-top:8px;margin-bottom:2px">
+              ${PANTRY_ITEMS.map(([k, lbl]) => {
+                const on = (this._data?.pantry || []).includes(k);
+                return `<button type="button" class="spm-chip ${on ? "active" : ""}" data-pantry="${esc(k)}">${esc(lbl)}</button>`;
+              }).join("")}
+            </div>
+          </details>
           <div class="spm-field">
             <input class="spm-input" id="bm-ck-pref" placeholder="Style souhaité (ex. frais et citronné, Old Fashioned, tiki...)">
           </div>
@@ -1882,6 +2111,44 @@ class SpiritueuxCard extends HTMLElement {
           ${renderGroup("🟢 Ouvertes — bonne tenue", groups.ok)}
           ${renderGroup("🔒 Fermées", groups.sealed)}
           ${!pool.length ? `<div class="spm-muted">Aucune bouteille dans ce périmètre.</div>` : ""}
+        </div>
+
+        <div id="bm-pane-shop" style="display:${tab === "shop" ? "block" : "none"}">
+          <div class="spm-card">
+            <div class="spm-label" style="margin-bottom:6px">🛒 Mode Caviste — vérifier avant d'acheter</div>
+            <div class="spm-grid">
+              <div class="spm-field">
+                <input class="spm-input" id="bm-shop-q" placeholder="Nom de la bouteille (ou photo ci-dessous)">
+              </div>
+              <div class="spm-field">
+                <input class="spm-input" id="bm-shop-price" type="number" step="0.5" placeholder="Prix en rayon (€)">
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <input class="spm-input" type="file" id="bm-shop-photo" accept="image/*" style="flex:1">
+              <button type="button" class="spm-btn spm-btn--gold" id="bm-shop-go">🔍 Vérifier</button>
+            </div>
+          </div>
+          <div id="bm-shop-out"></div>
+          <div class="spm-card" style="margin-top:10px">
+            <div class="spm-label" style="margin-bottom:6px">⭐ Ma Wishlist (${(this._data?.wishlist || []).length})</div>
+            <div style="display:flex;gap:6px;margin-bottom:8px">
+              <input class="spm-input" id="wl-name" placeholder="Ajouter une bouteille à surveiller...">
+              <input class="spm-input" id="wl-price" type="number" step="1" placeholder="Prix €" style="width:90px">
+              <button type="button" class="spm-btn spm-btn--gold" id="wl-add">+</button>
+            </div>
+            ${(this._data?.wishlist || []).length ? (this._data.wishlist || []).map((w) => `
+              <div class="spm-jrow">
+                <div>
+                  <b>${esc(w.name)}</b> ${w.target_price > 0 ? `<span class="spm-badge">Cible : ${esc(fmtEur(w.target_price))}</span>` : ""}
+                  <div class="spm-muted">${[w.substyle, w.region, w.age, w.abv ? `${w.abv}%` : ""].filter(Boolean).map(esc).join(" · ")}</div>
+                </div>
+                <div style="display:flex;gap:4px">
+                  <button type="button" class="spm-btn spm-btn--green" data-wladd="${esc(w.id)}" style="padding:4px 8px;font-size:0.74rem">+ Bar</button>
+                  <button type="button" class="spm-btn spm-btn--ghost" data-wldel="${esc(w.id)}" style="padding:4px 8px;font-size:0.74rem">✕</button>
+                </div>
+              </div>`).join("") : `<div class="spm-muted">Aucun souhait enregistré.</div>`}
+          </div>
         </div>
 
         <div id="bm-pane-audit" style="display:${tab === "audit" ? "block" : "none"}">
@@ -1906,7 +2173,7 @@ class SpiritueuxCard extends HTMLElement {
       b.addEventListener("click", () => {
         this._barmanTab = b.dataset.bmtab;
         box.querySelectorAll("[data-bmtab]").forEach((x) => x.classList.toggle("active", x === b));
-        ["recommend", "cocktails", "finish", "audit"].forEach((p) => {
+        ["recommend", "cocktails", "finish", "shop", "audit"].forEach((p) => {
           const el = box.querySelector(`#bm-pane-${p}`);
           if (el) el.style.display = p === this._barmanTab ? "block" : "none";
         });
@@ -1918,6 +2185,30 @@ class SpiritueuxCard extends HTMLElement {
         if (sp) this._openModal("detail", { spirit: sp });
       })
     );
+
+    box.querySelector("#bm-pick-go")?.addEventListener("click", () => {
+      const mode = box.querySelector("#bm-pick-filter")?.value || "opened";
+      const out = box.querySelector("#bm-pick-out");
+      if (!out) return;
+      let pool = this._barmanPool();
+      if (mode === "opened") pool = pool.filter((s) => s.status === "opened");
+      else if (mode === "urgent") pool = pool.filter((s) => ["urgent", "soon"].includes(computeConservation(s).state));
+      if (!pool.length) {
+        out.innerHTML = `<div class="spm-muted" style="margin-bottom:8px">Aucune bouteille dans ce filtre.</div>`;
+        return;
+      }
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      out.innerHTML = `
+        <div class="spm-jrow spm-jrow--click" data-pick-open="${esc(pick.id)}" style="border-color:#d49b4b">
+          <div>
+            <b>🎲 ${esc(pick.name)}</b> ${pick.status === "opened" ? `<span class="spm-badge">${pick.fill_level}%</span>` : `<span class="spm-badge">🔒</span>`}
+            <div class="spm-muted">${[pick.substyle, pick.age, pick.abv ? `${pick.abv}%` : "", this._barNameOf(pick)].filter(Boolean).map(esc).join(" · ")}</div>
+            ${pick.serving_advice ? `<div class="spm-muted">🥃 ${esc(pick.serving_advice)}</div>` : ""}
+          </div>
+          <span class="spm-badge">Ouvrir →</span>
+        </div>`;
+      out.querySelector("[data-pick-open]")?.addEventListener("click", () => this._openModal("detail", { spirit: pick }));
+    });
 
     let mood = "";
     box.querySelectorAll("[data-mood]").forEach((b) =>
@@ -1979,6 +2270,55 @@ class SpiritueuxCard extends HTMLElement {
       }
     });
 
+    box.querySelector("#bm-flight-go")?.addEventListener("click", async () => {
+      const out = box.querySelector("#bm-rec-out");
+      const theme = (box.querySelector("#bm-notes")?.value || mood || "").trim();
+      const onlyOpened = !!box.querySelector("#bm-opened-only")?.checked;
+      const pool = this._barmanPool();
+      if (pool.length < 2) { out.innerHTML = `<div class="spm-muted">Il faut au moins 2 bouteilles pour un flight.</div>`; return; }
+      out.innerHTML = `<div class="spm-muted">⏳ Création du flight comparatif (3 verres)...</div>`;
+      try {
+        const res = await this._hass.connection.sendMessagePromise({
+          type: `${DOMAIN}/flight`, theme, only_opened: onlyOpened, bar_id: this._barmanBarParam(),
+        });
+        if (res?.error) { out.innerHTML = `<div class="spm-muted">❌ IA indisponible (${esc(res.error)}).</div>`; return; }
+        const fl = res.result || {};
+        const steps = (fl.steps || []).map((st) => ({ st, sp: pool.find((s) => s.id === st.id) })).filter((x) => x.sp);
+        out.innerHTML = `
+          <div class="spm-card"><b>🥃 ${esc(fl.title || "Flight comparatif")}</b><div class="spm-muted" style="margin-top:3px">${esc(fl.intro || "")}</div></div>
+          ${steps.map(({ st, sp }) => `
+            <div class="spm-jrow spm-jrow--click" data-rec-open="${esc(sp.id)}">
+              <div>
+                <b>Verre ${st.order} · ${esc(sp.name)}</b> ${sp.abv ? `<span class="spm-badge">${sp.abv}%</span>` : ""}
+                <div class="spm-muted">${esc(st.why || "")}</div>
+                ${st.focus ? `<div class="spm-muted">👃 À comparer : ${esc(st.focus)}</div>` : ""}
+              </div>
+              <span class="spm-badge">${esc(this._barNameOf(sp))}</span>
+            </div>`).join("")}`;
+        out.querySelectorAll("[data-rec-open]").forEach((row) =>
+          row.addEventListener("click", () => {
+            const sp = pool.find((s) => s.id === row.dataset.recOpen);
+            if (sp) this._openModal("detail", { spirit: sp });
+          })
+        );
+      } catch (err) {
+        out.innerHTML = `<div class="spm-muted">❌ Erreur réseau.</div>`;
+      }
+    });
+
+    box.querySelectorAll("[data-pantry]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const key = b.dataset.pantry;
+        const cur = new Set(this._data?.pantry || []);
+        if (cur.has(key)) cur.delete(key);
+        else cur.add(key);
+        const items = [...cur];
+        if (this._data) this._data.pantry = items;
+        b.classList.toggle("active", cur.has(key));
+        await this._hass.callService(DOMAIN, "set_pantry", { items });
+      })
+    );
+
     box.querySelector("#bm-ck-go")?.addEventListener("click", async () => {
       const out = box.querySelector("#bm-ck-out");
       const pref = (box.querySelector("#bm-ck-pref")?.value || "").trim();
@@ -1990,18 +2330,121 @@ class SpiritueuxCard extends HTMLElement {
         });
         if (res?.error) { out.innerHTML = `<div class="spm-muted">❌ IA indisponible (${esc(res.error)}).</div>`; return; }
         const list = res.result?.cocktails || [];
-        out.innerHTML = list.length ? list.map((c) => `
+        const nextBuy = res.result?.next_buy || [];
+        out.innerHTML = (list.length ? list.map((c) => `
           <div class="spm-card">
-            <b>🍸 ${esc(c.name)}</b> ${c.glass ? `<span class="spm-badge">${esc(c.glass)}</span>` : ""}
+            <b>🍸 ${esc(c.name)}</b>
+            ${c.ready_now ? `<span class="spm-conf spm-conf--high">✅ Prêt</span>` : ""}
+            ${c.glass ? `<span class="spm-badge">${esc(c.glass)}</span>` : ""}
             <div class="spm-muted" style="margin-top:4px">🥃 Bar : ${esc(c.bar_ingredients)}</div>
             ${c.extra_ingredients ? `<div class="spm-muted">🍋 Compléments : ${esc(c.extra_ingredients)}</div>` : ""}
             <div style="margin-top:4px">${esc(c.recipe)}</div>
             ${c.garnish ? `<div class="spm-muted" style="margin-top:3px">✨ Décor : ${esc(c.garnish)}</div>` : ""}
-          </div>`).join("") : `<div class="spm-muted">Aucun cocktail trouvé.</div>`;
+          </div>`).join("") : `<div class="spm-muted">Aucun cocktail trouvé.</div>`) +
+          (nextBuy.length ? `
+            <div class="spm-card" style="border-color:rgba(212,155,75,0.45)">
+              <div class="spm-label" style="margin-bottom:4px">🎯 Prochain achat utile (débloque le plus de cocktails)</div>
+              ${nextBuy.map((nb) => `<div style="margin-top:4px;font-size:0.8rem"><b>${esc(nb.ingredient)}</b> — <span class="spm-muted">débloque ${esc(nb.unlocks)}</span>${nb.why ? `<div class="spm-muted">${esc(nb.why)}</div>` : ""}</div>`).join("")}
+            </div>` : "");
       } catch (err) {
         out.innerHTML = `<div class="spm-muted">❌ Erreur réseau.</div>`;
       }
     });
+
+    const runShopCheck = async (b64 = "") => {
+      const out = box.querySelector("#bm-shop-out");
+      const query = (box.querySelector("#bm-shop-q")?.value || "").trim();
+      const shop_price = parseFloat(box.querySelector("#bm-shop-price")?.value || "0") || 0;
+      if (!b64 && !query) {
+        out.innerHTML = `<div class="spm-muted">Saisissez un nom ou choisissez une photo.</div>`;
+        return;
+      }
+      out.innerHTML = `<div class="spm-muted">⏳ Vérification prix &amp; doublons en cours...</div>`;
+      try {
+        const res = await this._hass.connection.sendMessagePromise({
+          type: `${DOMAIN}/shop_check`, image_base64: b64, query, shop_price, bar_id: this._barmanBarParam(),
+        });
+        if (res?.error) { out.innerHTML = `<div class="spm-muted">❌ IA indisponible (${esc(res.error)}).</div>`; return; }
+        const r = res.result || {};
+        this._shopLast = r;
+        const b = r.bottle || {};
+        const verdictMap = {
+          deal: { cls: "high", txt: "🟢 Bonne affaire" },
+          fair: { cls: "medium", txt: "🟠 Prix correct" },
+          overpriced: { cls: "low", txt: "🔴 Trop cher" },
+          unknown: { cls: "medium", txt: "ℹ️ Prix à confirmer" },
+        };
+        const dupMap = {
+          owned: { cls: "low", txt: "🔴 Déjà dans votre bar !" },
+          similar: { cls: "medium", txt: "🟠 Profil proche de vos bouteilles" },
+          new_style: { cls: "high", txt: "🟢 Nouveau style pour le bar" },
+        };
+        const pv = verdictMap[r.price_verdict] || verdictMap.unknown;
+        const dv = dupMap[r.duplicate_status] || dupMap.new_style;
+        const sims = (r.similar_ids || []).map((id) => (this._data?.all_spirits || []).find((s) => s.id === id)).filter(Boolean);
+        out.innerHTML = `
+          <div class="spm-card" style="border-color:rgba(212,155,75,0.5)">
+            <b>${esc(b.name)}</b>
+            <div class="spm-muted">${[b.substyle, b.region, b.age, b.abv ? `${b.abv}%` : ""].filter(Boolean).map(esc).join(" · ")}</div>
+            <div class="spm-badges" style="margin:8px 0">
+              <span class="spm-conf spm-conf--${pv.cls}">${pv.txt}</span>
+              ${(r.fair_price_min || r.fair_price_max) ? `<span class="spm-badge">Juste prix : ${r.fair_price_min || "?"}–${r.fair_price_max || "?"} €</span>` : ""}
+              <span class="spm-conf spm-conf--${dv.cls}">${dv.txt}</span>
+            </div>
+            ${r.advice ? `<div style="margin:6px 0">${esc(r.advice)}</div>` : ""}
+            ${sims.length ? `<div class="spm-muted">Proche de : ${sims.map((s) => `<b>${esc(s.name)}</b>`).join(", ")}</div>` : ""}
+            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+              <button type="button" class="spm-btn" id="bm-shop-wl">⭐ + Wishlist</button>
+              <button type="button" class="spm-btn spm-btn--gold" id="bm-shop-add">+ Ajouter au bar</button>
+            </div>
+          </div>`;
+        out.querySelector("#bm-shop-wl")?.addEventListener("click", async () => {
+          await this._callService("add_wishlist", {
+            ...b,
+            target_price: shop_price || r.fair_price_max || b.price || 0,
+          });
+          this._openModal("barman", {});
+          this._showToast("success", "Ajoutée à la wishlist ⭐");
+        });
+        out.querySelector("#bm-shop-add")?.addEventListener("click", () => {
+          this._addTab = "form";
+          this._openModal("add", { draft: { ...b, price: shop_price || b.price || 0 } });
+        });
+      } catch (err) {
+        out.innerHTML = `<div class="spm-muted">❌ Erreur réseau.</div>`;
+      }
+    };
+    box.querySelector("#bm-shop-go")?.addEventListener("click", () => runShopCheck(""));
+    box.querySelector("#bm-shop-photo")?.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const b64 = await this._resizeImageBase64(file, 1280, 0.82);
+        await runShopCheck(b64);
+      } finally {
+        e.target.value = "";
+      }
+    });
+
+    box.querySelector("#wl-add")?.addEventListener("click", async () => {
+      const name = (box.querySelector("#wl-name")?.value || "").trim();
+      const target_price = parseFloat(box.querySelector("#wl-price")?.value || "0") || 0;
+      if (!name) return;
+      if (await this._callService("add_wishlist", { name, target_price })) this._openModal("barman", {});
+    });
+    box.querySelectorAll("[data-wladd]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (await this._callService("wishlist_to_bar", { wishlist_id: b.dataset.wladd, bar_id: this._barId })) {
+          this._openModal("barman", {});
+          this._showToast("success", "Transférée au bar 🥃");
+        }
+      })
+    );
+    box.querySelectorAll("[data-wldel]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (await this._callService("remove_wishlist", { wishlist_id: b.dataset.wldel })) this._openModal("barman", {});
+      })
+    );
 
     box.querySelector("#bm-audit-go")?.addEventListener("click", async () => {
       const out = box.querySelector("#bm-audit-out");
@@ -2013,25 +2456,44 @@ class SpiritueuxCard extends HTMLElement {
         });
         if (res?.error) { out.innerHTML = `<div class="spm-muted">❌ IA indisponible (${esc(res.error)}).</div>`; return; }
         const r = res.result || {};
+        const suggs = r.suggestions || [];
         out.innerHTML = `
           ${r.strengths?.length ? `<div class="spm-card"><b>✅ Points forts</b><ul>${r.strengths.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
           ${r.gaps?.length ? `<div class="spm-card"><b>🔍 Styles à compléter</b><ul>${r.gaps.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
-          ${(r.suggestions || []).map((s) => `
+          ${suggs.map((s, idx) => `
             <div class="spm-card">
-              <b>🛒 ${esc(s.name)}</b> ${s.est_price ? `<span class="spm-badge">~${s.est_price} €</span>` : ""}
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <span><b>🛒 ${esc(s.name)}</b> ${s.est_price ? `<span class="spm-badge">~${s.est_price} €</span>` : ""}</span>
+                <button type="button" class="spm-btn" data-audwl="${idx}" style="padding:3px 8px;font-size:0.74rem">⭐ + Wishlist</button>
+              </div>
               <div class="spm-muted">${esc(s.style || s.category || "")}</div>
               <div style="margin-top:4px">${esc(s.why || "")}</div>
             </div>`).join("")}`;
+        out.querySelectorAll("[data-audwl]").forEach((btn) =>
+          btn.addEventListener("click", async () => {
+            const it = suggs[parseInt(btn.dataset.audwl, 10)];
+            if (!it) return;
+            await this._callService("add_wishlist", {
+              name: it.name,
+              category: it.category || "whisky",
+              substyle: it.style || "",
+              target_price: it.est_price || 0,
+              notes: it.why || "",
+            });
+            btn.disabled = true;
+            btn.textContent = "✓ Wishlist";
+          })
+        );
       } catch (err) {
         out.innerHTML = `<div class="spm-muted">❌ Erreur réseau.</div>`;
       }
     });
   }
 
-  // ── Journal ────────────────────────────────────────────────────────────────
+  // ── Journal, Infinity & Statistiques Palais ────────────────────────────────
 
   _journalHTML() {
-    const tab = this._journalTab === "exits" ? "exits" : "tasting";
+    const tab = ["tasting", "exits", "infinity", "stats"].includes(this._journalTab) ? this._journalTab : "tasting";
     const tastings = (this._data?.tasting_log || []).slice().reverse();
     const exits = (this._data?.exit_log || []).slice().reverse();
     const pending = tastings.filter((t) => t.pending_review === true);
@@ -2045,15 +2507,77 @@ class SpiritueuxCard extends HTMLElement {
     const giftCount = exits.filter((e) => e.reason === "gift").length;
     const cashIn = exits.filter((e) => e.reason === "sell").reduce((s, e) => s + (parseFloat(e.sale_price) || 0), 0);
 
+    const infinities = this._data?.infinity_bottles || [];
+    const allSpirits = this._data?.all_spirits || [];
+    const calcInf = (b) => {
+      const target = Math.max(100, parseInt(b.target_volume_ml || 700, 10));
+      let total = 0; let wAbv = 0; const byNm = {};
+      for (const p of (b.pours || [])) {
+        const ml = Math.max(0, parseInt(p.volume_ml || 0, 10));
+        if (!ml) continue;
+        const abv = parseFloat(p.abv || 0) || 0;
+        const nm = p.spirit_name || "Inconnu";
+        total += ml; wAbv += ml * abv;
+        byNm[nm] = (byNm[nm] || 0) + ml;
+      }
+      const comp = Object.entries(byNm).sort((a, b2) => b2[1] - a[1]).map(([nm, ml]) => ({
+        name: nm, ml, pct: total ? Math.round((1000 * ml) / total) / 10 : 0,
+      }));
+      return { total, target, pct: Math.min(100, Math.round((100 * total) / target)), avgAbv: total ? (Math.round((10 * wAbv) / total) / 10) : 0, comp };
+    };
+
+    const byCat = {}; const byCountry = {}; const byRegion = {};
+    const aromaAcc = {}; const abvs = []; const vals = [];
+    const byId = new Map(allSpirits.map((s) => [s.id, s]));
+    for (const s of allSpirits) {
+      const cl = (CATEGORIES[s.category] || CATEGORIES.other).label;
+      byCat[cl] = (byCat[cl] || 0) + 1;
+      if (s.country) byCountry[s.country] = (byCountry[s.country] || 0) + 1;
+      if (s.region) byRegion[s.region] = (byRegion[s.region] || 0) + 1;
+      if (s.abv > 0) abvs.push(parseFloat(s.abv));
+      const rv = remainingValue(s);
+      if (rv > 0) vals.push(rv);
+    }
+    const topRated = tastings.filter((t) => (t.my_rating || 0) >= 4);
+    for (const t of topRated) {
+      const sp = byId.get(t.spirit_id);
+      const ar = sp ? parseAromaProfile(sp.aroma_profile) : null;
+      if (!ar) continue;
+      for (const [ax, v] of Object.entries(ar)) aromaAcc[ax] = (aromaAcc[ax] || 0) + v * t.my_rating;
+    }
+    if (!Object.keys(aromaAcc).length) {
+      for (const s of allSpirits.filter((x) => x.status === "opened")) {
+        const ar = parseAromaProfile(s.aroma_profile);
+        if (!ar) continue;
+        for (const [ax, v] of Object.entries(ar)) aromaAcc[ax] = (aromaAcc[ax] || 0) + v;
+      }
+    }
+    const totalAr = Object.values(aromaAcc).reduce((a, b2) => a + b2, 0);
+    const aromaBars = totalAr > 0
+      ? Object.entries(aromaAcc).sort((a, b2) => b2[1] - a[1]).map(([k, v]) => [k, Math.round((100 * v) / totalAr)])
+      : [];
+    const barRows = (entries, maxLen = 6) => {
+      const sorted = Object.entries(entries).sort((a, b2) => b2[1] - a[1]).slice(0, maxLen);
+      const maxV = sorted[0]?.[1] || 1;
+      return sorted.map(([lbl, cnt]) => `
+        <div class="spm-aroma-row">
+          <span class="spm-aroma-lbl" style="width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(lbl)}</span>
+          <div class="spm-aroma-track"><div class="spm-aroma-bar" style="width:${Math.round((100 * cnt) / maxV)}%"></div></div>
+          <span>${cnt}</span>
+        </div>`).join("");
+    };
+
     return `
       <div class="spm-header">
-        <span class="spm-title">📓 Journal du Bar</span>
+        <span class="spm-title">📓 Journal, Infinity & Palais</span>
         <button class="spm-close" data-close>✕</button>
       </div>
       <div class="spm-body">
         <div class="spm-tabs">
-          <button type="button" class="spm-tab ${tab === "tasting" ? "active" : ""}" data-jtab="tasting">🥃 Dégustations (${tastings.length})</button>
-          <button type="button" class="spm-tab ${tab === "exits" ? "active" : ""}" data-jtab="exits">🤝 Ventes & Cadeaux (${exits.length})</button>
+          <button type="button" class="spm-tab ${tab === "tasting" ? "active" : ""}" data-jtab="tasting">🥃 Notes (${tastings.length})</button>
+          <button type="button" class="spm-tab ${tab === "exits" ? "active" : ""}" data-jtab="exits">📦 Sorties (${exits.length})</button>
+          <button type="button" class="spm-tab ${tab === "infinity" ? "active" : ""}" data-jtab="infinity">♾️ Infinity (${infinities.length})</button>
+          <button type="button" class="spm-tab ${tab === "stats" ? "active" : ""}" data-jtab="stats">📊 Palais</button>
         </div>
 
         ${tab === "tasting" ? `
@@ -2077,7 +2601,7 @@ class SpiritueuxCard extends HTMLElement {
               </div>
               <button type="button" class="spm-btn spm-btn--ghost" data-tdel="${esc(t.id)}" style="padding:4px 8px">✕</button>
             </div>`).join("") : `<div class="spm-muted">Aucune dégustation enregistrée.</div>`}
-        ` : `
+        ` : tab === "exits" ? `
           <div class="spm-kpis">
             <div class="spm-kpi"><b>${soldCount}</b><span>Vendues</span></div>
             <div class="spm-kpi"><b>${giftCount}</b><span>Offertes</span></div>
@@ -2086,12 +2610,82 @@ class SpiritueuxCard extends HTMLElement {
           ${exits.length ? exits.map((e) => `
             <div class="spm-jrow">
               <div>
-                <b>${e.reason === "sell" ? "💰 Vente" : "🎁 Cadeau"} · ${esc(e.name)}</b>
+                <b>${e.reason === "sell" ? "💰 Vente" : (e.reason === "finished" ? "🏁 Terminée" : "🎁 Cadeau")} · ${esc(e.name)}</b>
                 <div class="spm-muted">${[e.recipient ? `→ ${e.recipient}` : "", e.date, e.sale_price != null ? `${e.sale_price} €` : ""].filter(Boolean).map(esc).join(" · ")}</div>
                 ${e.comment ? `<div style="font-size:0.8rem">« ${esc(e.comment)} »</div>` : ""}
               </div>
               <button type="button" class="spm-btn spm-btn--ghost" data-edel="${esc(e.id)}" style="padding:4px 8px">✕</button>
-            </div>`).join("") : `<div class="spm-muted">Aucune vente ni cadeau enregistré.</div>`}
+            </div>`).join("") : `<div class="spm-muted">Aucune sortie enregistrée.</div>`}
+        ` : tab === "infinity" ? `
+          <div class="spm-card">
+            <div class="spm-label" style="margin-bottom:6px">♾️ Nouvelle Infinity Bottle (carafe perpétuelle)</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <input class="spm-input" id="inf-name" placeholder="ex. Mon Blend Tourbé" style="flex:2;min-width:140px">
+              <select class="spm-select" id="inf-cat" style="width:120px">
+                ${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}">${v.emoji} ${v.label}</option>`).join("")}
+              </select>
+              <input class="spm-input" id="inf-vol" type="number" value="700" style="width:80px" title="Contenance (ml)">
+              <button type="button" class="spm-btn spm-btn--gold" id="inf-create">+</button>
+            </div>
+          </div>
+          ${infinities.length ? infinities.map((inf) => {
+            const st = calcInf(inf);
+            return `
+              <div class="spm-card" data-infcard="${esc(inf.id)}">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+                  <div>
+                    <b>♾️ ${esc(inf.name)}</b>
+                    <span class="spm-badge">${st.total} / ${st.target} ml (${st.pct}%)</span>
+                    <span class="spm-badge">${st.avgAbv}% ABV moy.</span>
+                  </div>
+                  <button type="button" class="spm-btn spm-btn--ghost" data-infdel="${esc(inf.id)}" style="padding:3px 8px">✕</button>
+                </div>
+                <div class="spm-aroma-track" style="margin-bottom:8px"><div class="spm-aroma-bar" style="width:${st.pct}%"></div></div>
+                ${st.comp.slice(0, 5).map((c) => `
+                  <div class="spm-aroma-row">
+                    <span class="spm-aroma-lbl" style="width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.name)}</span>
+                    <div class="spm-aroma-track"><div class="spm-aroma-bar" style="width:${c.pct}%"></div></div>
+                    <span>${c.pct}% (${c.ml}ml)</span>
+                  </div>`).join("")}
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center">
+                  <select class="spm-select" data-inf-src style="flex:2;min-width:140px;padding:5px 7px;font-size:0.78rem">
+                    <option value="">-- Choisir une bouteille du bar --</option>
+                    ${allSpirits.map((s) => `<option value="${esc(s.id)}">${esc(s.name)} (${s.abv || 40}%)</option>`).join("")}
+                  </select>
+                  <input class="spm-input" data-inf-ml type="number" value="50" min="5" max="700" style="width:72px;padding:5px 7px;font-size:0.78rem" title="ml versés">
+                  <input class="spm-input" data-inf-abv type="number" step="0.1" placeholder="% ABV" style="width:72px;padding:5px 7px;font-size:0.78rem">
+                  <label style="font-size:0.75rem;display:flex;align-items:center;gap:4px"><input type="checkbox" data-inf-fin> Terminer</label>
+                  <button type="button" class="spm-btn spm-btn--gold" data-inf-pour="${esc(inf.id)}" style="padding:5px 10px;font-size:0.78rem">+ Verser</button>
+                </div>
+              </div>`;
+          }).join("") : `<div class="spm-muted">Aucune Infinity Bottle pour le moment — créez-en une pour recycler vos fonds de bouteilles !</div>`}
+        ` : `
+          <div class="spm-kpis" style="grid-template-columns:repeat(4,1fr)">
+            <div class="spm-kpi"><b>${allSpirits.length}</b><span>Bouteilles</span></div>
+            <div class="spm-kpi"><b>${abvs.length ? (abvs.reduce((a, b2) => a + b2, 0) / abvs.length).toFixed(1) : "—"}%</b><span>Degré moy.</span></div>
+            <div class="spm-kpi"><b>${vals.length ? Math.round(vals.reduce((a, b2) => a + b2, 0) / vals.length) : 0} €</b><span>Valeur moy.</span></div>
+            <div class="spm-kpi"><b>${avg}</b><span>Note moy.</span></div>
+          </div>
+          ${aromaBars.length ? `
+          <div class="spm-card">
+            <div class="spm-label" style="margin-bottom:6px">👅 Mon Profil de Palais (${topRated.length ? `d'après ${topRated.length} notes ≥ 4★` : "d'après bouteilles ouvertes"})</div>
+            ${aromaBars.map(([ax, pct]) => `
+              <div class="spm-aroma-row">
+                <span class="spm-aroma-lbl">${esc(ax)}</span>
+                <div class="spm-aroma-track"><div class="spm-aroma-bar" style="width:${pct}%"></div></div>
+                <span>${pct}%</span>
+              </div>`).join("")}
+          </div>` : ""}
+          <div class="spm-card">
+            <div class="spm-label" style="margin-bottom:6px">🥃 Répartition par catégorie</div>
+            ${barRows(byCat, 8) || `<div class="spm-muted">Aucune donnée.</div>`}
+          </div>
+          ${Object.keys(byCountry).length ? `
+          <div class="spm-card">
+            <div class="spm-label" style="margin-bottom:6px">🌍 Origines &amp; Régions</div>
+            ${barRows(byCountry, 5)}
+            ${Object.keys(byRegion).length ? `<div class="spm-label" style="margin:8px 0 4px">Régions</div>${barRows(byRegion, 5)}` : ""}
+          </div>` : ""}
         `}
       </div>`;
   }
@@ -2119,6 +2713,47 @@ class SpiritueuxCard extends HTMLElement {
         if (ev.target?.closest?.("[data-tdel]")) return;
         const entry = (this._data?.tasting_log || []).find((t) => t.id === row.dataset.tedit);
         if (entry) this._openModal("tastingedit", { entry });
+      })
+    );
+    box.querySelector("#inf-create")?.addEventListener("click", async () => {
+      const name = (box.querySelector("#inf-name")?.value || "").trim();
+      if (!name) return;
+      const category = box.querySelector("#inf-cat")?.value || "whisky";
+      const target_volume_ml = parseInt(box.querySelector("#inf-vol")?.value || "700", 10) || 700;
+      if (await this._callService("add_infinity", { name, category, target_volume_ml })) this._openModal("journal", {});
+    });
+    box.querySelectorAll("[data-infdel]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (await this._callService("remove_infinity", { infinity_id: b.dataset.infdel })) this._openModal("journal", {});
+      })
+    );
+    box.querySelectorAll("[data-inf-src]").forEach((sel) =>
+      sel.addEventListener("change", () => {
+        const sp = (this._data?.all_spirits || []).find((s) => s.id === sel.value);
+        const abvInp = sel.closest("[data-infcard]")?.querySelector("[data-inf-abv]");
+        if (sp && abvInp) abvInp.value = String(sp.abv || 40);
+      })
+    );
+    box.querySelectorAll("[data-inf-pour]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const card = b.closest("[data-infcard]");
+        const spirit_id = card?.querySelector("[data-inf-src]")?.value || "";
+        const sp = (this._data?.all_spirits || []).find((s) => s.id === spirit_id);
+        const volume_ml = parseInt(card?.querySelector("[data-inf-ml]")?.value || "50", 10) || 50;
+        const abv = parseFloat(card?.querySelector("[data-inf-abv]")?.value || (sp?.abv || 40)) || 40;
+        const finish_source = !!card?.querySelector("[data-inf-fin]")?.checked;
+        if (!spirit_id) { this._showToast("error", "Sélectionnez une bouteille source."); return; }
+        if (await this._callService("add_infinity_pour", {
+          infinity_id: b.dataset.infPour,
+          spirit_id,
+          spirit_name: sp?.name || "",
+          volume_ml,
+          abv,
+          finish_source,
+        })) {
+          this._openModal("journal", {});
+          this._showToast("success", "Versé dans l'Infinity Bottle ♾️");
+        }
       })
     );
   }
@@ -2434,6 +3069,9 @@ class SpiritueuxCard extends HTMLElement {
     const bars = this._data?.bars || [];
     const shelves = bar.shelves || [];
     const au = this._data?.ai_usage || {};
+    const incompleteCount = (this._data?.all_spirits || []).filter(
+      (s) => !String(s.tasting_notes || "").trim() || !String(s.aroma_profile || "").trim()
+    ).length;
     return `
       <div class="spm-header">
         <span class="spm-title">⚙️ Gérer le bar</span>
@@ -2474,8 +3112,12 @@ class SpiritueuxCard extends HTMLElement {
           <div class="spm-muted">
             <div>IA aujourd'hui : ${au.calls || 0} appel(s) · ${(au.prompt || 0) + (au.output || 0)} tokens</div>
             <div>Dernier inventaire photo : <b>${esc(this._data?.last_inventory_date || "jamais")}</b></div>
+            <div id="st-enrich-status"></div>
           </div>
-          <button type="button" class="spm-btn" id="st-csv">📥 Export CSV</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${incompleteCount > 0 ? `<button type="button" class="spm-btn spm-btn--gold" id="st-enrich-all">✨ Enrichir IA (${incompleteCount})</button>` : ""}
+            <button type="button" class="spm-btn" id="st-csv">📥 Export CSV</button>
+          </div>
         </div>
       </div>`;
   }
@@ -2512,6 +3154,36 @@ class SpiritueuxCard extends HTMLElement {
         if (await this._callService("remove_bar", { bar_id: b.dataset.bdel })) this._openModal("settings", {});
       })
     );
+    box.querySelector("#st-enrich-all")?.addEventListener("click", async () => {
+      const btn = box.querySelector("#st-enrich-all");
+      const st = box.querySelector("#st-enrich-status");
+      if (btn) btn.disabled = true;
+      let done = 0;
+      let total = 0;
+      try {
+        for (let loop = 0; loop < 15; loop++) {
+          const res = await this._hass.connection.sendMessagePromise({
+            type: `${DOMAIN}/enrich_incomplete`, bar_id: "*", limit: 5,
+          });
+          if (res?.error) {
+            if (st) st.textContent = `❌ IA indisponible (${res.error})`;
+            break;
+          }
+          if (!total) total = res.total_incomplete || 0;
+          done += res.enriched || 0;
+          if (st) st.textContent = `⏳ Enrichissement : ${done} / ${total || done} complétée(s)...`;
+          if (!res.remaining || !(res.enriched > 0)) break;
+        }
+        await this._fetchData();
+        if (st) st.textContent = `✅ ${done} fiche(s) enrichie(s).`;
+        this._showToast("success", `✨ ${done} fiche(s) enrichie(s)`);
+      } catch (err) {
+        if (st) st.textContent = "❌ Erreur réseau.";
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
     box.querySelector("#st-csv")?.addEventListener("click", () => {
       const rows = [["Nom", "Catégorie", "Style", "Pays", "Âge", "ABV", "Statut", "Niveau%", "Ouverture", "Prix", "Valeur"]];
       for (const s of (this._data?.all_spirits || [])) {

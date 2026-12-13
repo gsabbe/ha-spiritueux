@@ -243,4 +243,29 @@ const diffHtml = modalCard._inventoryDiffHTML({
 assert.ok(diffHtml.includes('data-ichg="0"') && diffHtml.includes('data-inew="0"') && diffHtml.includes('data-imiss="sp2"'), "Inventory diff renders changes, new bottles, and missing bottles");
 assert.ok(!diffHtml.match(/data-imiss="sp2"[\s\S]*?inv-chk" checked/), "Missing bottle must remain unchecked by default");
 
+// v1.3.0 UI assertions
+assert.ok(addHtml.includes('data-atab="barcode"') && addHtml.includes('id="f-bottler"') && addHtml.includes('id="f-casknum"'), "Add modal renders barcode tab and IB fields");
+const bmV13Html = card._barmanHTML();
+assert.ok(bmV13Html.includes('id="bm-pick-go"') && bmV13Html.includes('id="bm-flight-go"'), "Barman renders Pour Picker and Flight buttons");
+assert.ok(bmV13Html.includes('data-bmtab="shop"') && bmV13Html.includes('data-pantry="citron_vert"'), "Barman renders Caviste/Wishlist tab and Pantry chips");
+
+card._journalTab = "infinity";
+card._data.infinity_bottles = [{ id: "inf1", name: "Blend Islay", target_volume_ml: 700, pours: [{ spirit_name: "Lagavulin", volume_ml: 100, abv: 43 }] }];
+const infHtml = card._journalHTML();
+assert.ok(infHtml.includes('data-jtab="infinity"') && infHtml.includes("43% ABV moy."), "Journal Infinity tab calculates weighted ABV");
+
+card._journalTab = "stats";
+const statsHtml = card._journalHTML();
+assert.ok(statsHtml.includes('data-jtab="stats"') && statsHtml.includes("Mon Profil de Palais"), "Journal Palais & Stats tab renders");
+
+assert.ok(card._settingsHTML().includes('id="st-enrich-all"') && !modalCard._settingsHTML().includes('id="st-enrich-all"'), "Settings modal renders batch enrich button when incomplete spirits exist");
+
+const guestCard = new Card();
+guestCard.setConfig({ title: "Bar Invités", guest_mode: true });
+guestCard._data = guestCard._projectData(raw);
+guestCard._render();
+const guestHtml = guestCard.shadowRoot.innerHTML;
+assert.ok(guestHtml.includes("Carte du Bar") && !guestHtml.includes('id="btn-add"') && !guestHtml.includes("75 €"), "Guest mode hides edit controls and prices");
+assert.ok(!guestCard._detailHTML(raw.spirits[0]).includes('id="det-del"') && !guestCard._detailHTML(raw.spirits[0]).includes("Achat :"), "Guest mode detail hides prices and delete button");
+
 console.log("ALL SPIRITUEUX JS CARD TESTS PASSED");

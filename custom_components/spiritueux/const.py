@@ -5,7 +5,7 @@ from datetime import date, datetime
 from typing import Any
 
 DOMAIN = "spiritueux"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 DATA_FILE = "spiritueux_data.json"
 EVENT_UPDATED = "spiritueux_updated"
 
@@ -116,6 +116,26 @@ CATEGORIES: dict[str, dict[str, Any]] = {
 VALID_SHAPES = {"whisky", "rum", "gin", "tall", "decanter", "tequila", "liqueur", "wine"}
 VALID_FILL_LEVELS = (100, 75, 50, 25, 10)
 SHELF_STYLES = ("oak", "walnut", "brass", "slate")
+PANTRY_ITEMS = [
+    ("citron_jaune", "Citron jaune"),
+    ("citron_vert", "Citron vert"),
+    ("orange", "Orange / zeste"),
+    ("sucre_sirop", "Sirop de sucre"),
+    ("miel", "Miel"),
+    ("angostura", "Angostura Bitters"),
+    ("orange_bitters", "Orange Bitters"),
+    ("vermouth_rouge", "Vermouth rouge"),
+    ("vermouth_sec", "Vermouth sec"),
+    ("campari", "Campari / Aperol"),
+    ("tonic", "Tonic"),
+    ("ginger_beer", "Ginger Beer"),
+    ("eau_gazeuse", "Eau gazeuse / Soda"),
+    ("cola", "Cola"),
+    ("menthe", "Menthe fraîche"),
+    ("blanc_oeuf", "Blanc d'œuf"),
+    ("cafe", "Espresso / Café"),
+    ("grenadine", "Grenadine / Sirop d'orgeat"),
+]
 
 
 def _parse_date(raw: str | None) -> date | None:
@@ -263,4 +283,7 @@ def DEFAULT_DATA() -> dict[str, Any]:
         "exit_log": [],
         "ai_usage": {},
         "last_inventory_date": "",
+        "wishlist": [],
+        "infinity_bottles": [],
+        "pantry": [],
     }

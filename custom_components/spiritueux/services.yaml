@@ -289,3 +289,79 @@ apply_inventory:
       description: Liste de nouvelles bouteilles à ajouter
     finished_ids:
       description: Liste des spirit_id à marquer terminés et retirer du bar
+
+add_wishlist:
+  name: Ajouter à la wishlist
+  description: Ajoute une bouteille recherchée à la liste d'envies.
+  fields:
+    name:
+      description: Nom du spiritueux
+      required: true
+    target_price:
+      description: Prix cible en euros
+
+remove_wishlist:
+  name: Retirer de la wishlist
+  description: Supprime une entrée de la liste d'envies.
+  fields:
+    wishlist_id:
+      description: ID du souhait
+      required: true
+
+wishlist_to_bar:
+  name: Transférer un souhait au bar
+  description: Ajoute un spiritueux de la wishlist au bar et le retire de la wishlist.
+  fields:
+    wishlist_id:
+      description: ID du souhait
+      required: true
+    bar_id:
+      description: ID du bar
+    shelf_id:
+      description: ID de l'étagère
+
+add_infinity:
+  name: Créer une Infinity Bottle
+  description: Crée une carafe perpétuelle pour assembler des fonds de bouteilles.
+  fields:
+    name:
+      description: Nom de l'Infinity Bottle
+      required: true
+    category:
+      description: Catégorie dominante
+    target_volume_ml:
+      description: Volume cible en ml (défaut 700)
+
+add_infinity_pour:
+  name: Verser dans l'Infinity Bottle
+  description: Ajoute un fond de bouteille à une Infinity Bottle et termine éventuellement la bouteille source.
+  fields:
+    infinity_id:
+      description: ID de l'Infinity Bottle
+      required: true
+    spirit_id:
+      description: ID de la bouteille source (optionnel)
+    spirit_name:
+      description: Nom du spiritueux versé
+    volume_ml:
+      description: Volume versé en ml
+    abv:
+      description: Degré d'alcool (%)
+    finish_source:
+      description: "true pour marquer la bouteille source comme terminée"
+
+remove_infinity:
+  name: Supprimer une Infinity Bottle
+  description: Supprime une Infinity Bottle.
+  fields:
+    infinity_id:
+      description: ID de l'Infinity Bottle
+      required: true
+
+set_pantry:
+  name: Enregistrer le garde-manger cocktails
+  description: Sauvegarde la liste des mixers et garnitures disponibles pour les cocktails.
+  fields:
+    items:
+      description: Liste des clés d'ingrédients disponibles
+      required: true
