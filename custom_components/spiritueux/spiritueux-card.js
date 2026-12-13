@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.0.2
+ * Spiritueux Card v1.0.3
  * Gestion de collection de spiritueux pour Home Assistant
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.0.2";
+const CARD_VERSION = "1.0.3";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -156,7 +156,7 @@ const SHAPE_PATHS = {
 
 let _svgUid = 0;
 
-function bottleSVG(spirit, { large = false } = {}) {
+function bottleSVG(spirit, { large = false, compact = false } = {}) {
   const cat = CATEGORIES[spirit?.category] || CATEGORIES.other;
   const shape = SHAPE_PATHS[spirit?.bottle_shape] ? spirit.bottle_shape : cat.shape;
   const pathD = SHAPE_PATHS[shape] || SHAPE_PATHS.whisky;
@@ -167,8 +167,8 @@ function bottleSVG(spirit, { large = false } = {}) {
   const liqH = Math.round((92 * fill) / 100);
   const liqY = 134 - liqH;
   const clipId = `spclip_${++_svgUid}`;
-  const w = large ? 76 : 44;
-  const h = large ? 176 : 102;
+  const w = large ? 76 : (compact ? 30 : 38);
+  const h = large ? 176 : (compact ? 68 : 86);
   const capColor = isOpen ? "#a87744" : "#d49b4b";
   return `
     <svg class="sp-svg${large ? " sp-svg--lg" : ""}" viewBox="0 0 60 140" width="${w}" height="${h}" aria-hidden="true">
@@ -209,10 +209,10 @@ const CARD_CSS = `
   background:radial-gradient(circle at top right, rgba(212,155,75,0.08), transparent 45%), var(--sp-bg);
   border:1px solid var(--sp-border);
   border-radius:16px;
-  padding:14px;
+  padding:12px;
   box-shadow:0 10px 28px rgba(0,0,0,0.35);
 }
-.sp-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+.sp-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
 .sp-brand { display:flex; align-items:center; gap:10px; }
 .sp-title { font-family:'Playfair Display',Georgia,serif; font-size:1.25rem; font-weight:700; color:var(--sp-gold); letter-spacing:0.3px; }
 .sp-barsel {
@@ -227,11 +227,11 @@ const CARD_CSS = `
 .sp-kpi b { color:var(--sp-text); font-size:0.88rem; }
 .sp-kpi--alert { border-color:rgba(224,86,86,0.55); background:rgba(224,86,86,0.12); color:#f5a3a3; }
 .sp-kpi--alert b { color:#ff7b7b; }
-.sp-actions { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+.sp-actions { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
 .sp-btn {
-  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  display:inline-flex; align-items:center; justify-content:center; gap:5px;
   border-radius:10px; border:1px solid var(--sp-border); background:var(--sp-surface2);
-  color:var(--sp-text); padding:8px 12px; font-size:0.84rem; font-weight:600; cursor:pointer; font-family:inherit;
+  color:var(--sp-text); padding:6px 10px; font-size:0.82rem; font-weight:600; cursor:pointer; font-family:inherit;
   transition:transform .12s, border-color .15s, background .15s;
 }
 .sp-btn:hover { border-color:var(--sp-gold); }
@@ -241,7 +241,7 @@ const CARD_CSS = `
 .sp-pill-badge {
   background:#e59a3c; color:#1a1206; border-radius:999px; padding:1px 6px; font-size:0.72rem; font-weight:700;
 }
-.sp-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+.sp-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
 .sp-seg { display:inline-flex; background:var(--sp-surface); border:1px solid var(--sp-border); border-radius:10px; padding:2px; }
 .sp-seg-btn {
   border:none; background:transparent; color:var(--sp-muted); padding:5px 10px; border-radius:8px;
@@ -254,43 +254,45 @@ const CARD_CSS = `
   border-radius:999px; padding:4px 10px; font-size:0.76rem; font-weight:600; cursor:pointer; font-family:inherit;
 }
 .sp-chip.active { border-color:var(--sp-gold); background:rgba(212,155,75,0.16); color:var(--sp-gold); }
-.sp-shelves { display:flex; flex-direction:column; gap:14px; }
+.sp-shelves { display:flex; flex-direction:column; gap:12px; }
 .sp-shelf {
-  background:var(--sp-surface); border:1px solid var(--sp-border); border-radius:14px; padding:12px 12px 0; overflow:hidden;
+  background:var(--sp-surface); border:1px solid var(--sp-border); border-radius:14px; padding:10px 8px 6px; overflow:hidden;
 }
-.sp-shelf-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-size:0.84rem; color:var(--sp-muted); }
-.sp-shelf-head b { color:var(--sp-text); font-size:0.9rem; }
-.sp-shelf-row {
-  display:flex; align-items:flex-end; gap:10px; overflow-x:auto; padding:6px 4px 8px; min-height:142px;
+.sp-shelf-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; padding:0 4px; font-size:0.82rem; color:var(--sp-muted); }
+.sp-shelf-head b { color:var(--sp-text); font-size:0.88rem; }
+.sp-shelf-grid {
+  display:grid; grid-template-columns:repeat(auto-fill, minmax(54px, 1fr));
+  column-gap:0; row-gap:8px; align-items:end;
 }
+@media (min-width:640px) { .sp-shelf-grid { grid-template-columns:repeat(auto-fill, minmax(66px, 1fr)); } }
 .sp-bottle-slot {
-  flex:0 0 74px; display:flex; flex-direction:column; align-items:center; gap:3px;
-  cursor:pointer; padding:4px 3px 2px; border-radius:10px; transition:background .15s, transform .15s;
+  display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:2px;
+  cursor:pointer; padding:4px 2px 5px; border-radius:8px 8px 0 0; min-width:0;
+  transition:background .15s, transform .15s;
 }
-.sp-bottle-slot:hover { background:rgba(212,155,75,0.1); transform:translateY(-2px); }
+.sp-bottle-slot:hover { background:rgba(212,155,75,0.12); transform:translateY(-2px); }
+.sp-shelf--oak .sp-bottle-slot, .sp-shelf--oak .sp-add-ghost { border-bottom:5px solid #4c331e; }
+.sp-shelf--walnut .sp-bottle-slot, .sp-shelf--walnut .sp-add-ghost { border-bottom:5px solid #322015; }
+.sp-shelf--brass .sp-bottle-slot, .sp-shelf--brass .sp-add-ghost { border-bottom:5px solid #725627; }
+.sp-shelf--slate .sp-bottle-slot, .sp-shelf--slate .sp-add-ghost { border-bottom:5px solid #2f363d; }
 .sp-bstat {
-  font-size:0.66rem; font-weight:700; padding:1px 6px; border-radius:999px;
+  font-size:0.58rem; font-weight:700; padding:1px 4px; border-radius:999px;
   background:var(--sp-surface2); border:1px solid var(--sp-border); color:var(--sp-muted); white-space:nowrap;
 }
 .sp-bstat--ok     { border-color:rgba(78,181,124,0.45); color:#72d49b; background:rgba(78,181,124,0.12); }
 .sp-bstat--soon   { border-color:rgba(229,154,60,0.55); color:#f5b762; background:rgba(229,154,60,0.14); }
 .sp-bstat--urgent { border-color:rgba(224,86,86,0.65); color:#ff8888; background:rgba(224,86,86,0.16); }
 .sp-bname {
-  font-size:0.7rem; text-align:center; line-height:1.15; color:var(--sp-text);
-  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; max-width:72px;
+  font-size:0.62rem; text-align:center; line-height:1.12; color:var(--sp-text);
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; width:100%;
 }
-.sp-bmeta { font-size:0.63rem; color:var(--sp-muted); white-space:nowrap; }
+.sp-bmeta { font-size:0.56rem; color:var(--sp-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
 .sp-add-ghost {
-  flex:0 0 58px; height:112px; border:1px dashed var(--sp-border); border-radius:10px;
-  display:flex; align-items:center; justify-content:center; color:var(--sp-muted); font-size:1.3rem;
-  cursor:pointer; margin-bottom:14px; transition:border-color .15s, color .15s;
+  height:94px; align-self:end; border:1px dashed var(--sp-border); border-bottom-style:solid; border-radius:8px 8px 0 0;
+  display:flex; align-items:center; justify-content:center; color:var(--sp-muted); font-size:1.2rem;
+  cursor:pointer; transition:border-color .15s, color .15s;
 }
 .sp-add-ghost:hover { border-color:var(--sp-gold); color:var(--sp-gold); }
-.sp-plank { height:10px; margin:0 -12px; border-top:1px solid rgba(255,255,255,0.1); }
-.sp-plank--oak    { background:linear-gradient(180deg,#5c4028,#3c2716); }
-.sp-plank--walnut { background:linear-gradient(180deg,#3d281c,#24160e); }
-.sp-plank--brass  { background:linear-gradient(180deg,#8d6c34,#523c1a); }
-.sp-plank--slate  { background:linear-gradient(180deg,#394149,#22282d); }
 .sp-filters { display:grid; grid-template-columns:1fr auto auto; gap:8px; margin-bottom:10px; }
 @media (max-width:600px) { .sp-filters { grid-template-columns:1fr; } }
 .sp-input, .sp-select {
@@ -581,13 +583,16 @@ class SpiritueuxCard extends HTMLElement {
     return list;
   }
 
-  _statusBadgeHTML(s) {
-    if (s.status !== "opened") return `<span class="sp-bstat">🔒 Fermée</span>`;
+  _statusBadgeHTML(s, compact = false) {
+    if (s.status !== "opened") {
+      return `<span class="sp-bstat">${compact ? "🔒" : "🔒 Fermée"}</span>`;
+    }
     const cons = computeConservation(s);
     const fill = parseInt(s.fill_level ?? 100, 10);
     const dot = cons.state === "urgent" ? "🔴" : cons.state === "soon" ? "🟠" : "🟢";
     const cls = cons.state === "urgent" ? "sp-bstat--urgent" : cons.state === "soon" ? "sp-bstat--soon" : "sp-bstat--ok";
-    return `<span class="sp-bstat ${cls}" title="${esc(cons.reason)}">${dot} ${fill}%</span>`;
+    const txt = compact ? `${dot}${fill}%` : `${dot} ${fill}%`;
+    return `<span class="sp-bstat ${cls}" title="${esc(cons.reason)}">${txt}</span>`;
   }
 
   _render() {
@@ -609,24 +614,23 @@ class SpiritueuxCard extends HTMLElement {
           .filter((s) => s.shelf_id === sh.id)
           .sort((a, b) => (a.position || 0) - (b.position || 0));
         if (hasFilter && !onShelf.length) return "";
-        const styleCls = `sp-plank--${SHELF_STYLES[sh.style] ? sh.style : "oak"}`;
+        const styleKey = SHELF_STYLES[sh.style] ? sh.style : "oak";
         return `
-          <div class="sp-shelf">
+          <div class="sp-shelf sp-shelf--${styleKey}">
             <div class="sp-shelf-head">
               <b>${esc(sh.name)}</b>
               <span>${onShelf.length} / ${sh.capacity || 12} bout.</span>
             </div>
-            <div class="sp-shelf-row">
+            <div class="sp-shelf-grid">
               ${onShelf.map((s) => `
                 <div class="sp-bottle-slot" data-open-id="${esc(s.id)}" title="${esc(s.name)}">
-                  ${this._statusBadgeHTML(s)}
-                  ${bottleSVG(s)}
+                  ${this._statusBadgeHTML(s, true)}
+                  ${bottleSVG(s, { compact: true })}
                   <div class="sp-bname">${esc(s.name)}</div>
                   <div class="sp-bmeta">${[s.age, s.abv ? `${s.abv}%` : ""].filter(Boolean).map(esc).join(" · ") || esc((CATEGORIES[s.category] || CATEGORIES.other).label)}</div>
                 </div>`).join("")}
               <div class="sp-add-ghost" data-add-shelf="${esc(sh.id)}" title="Ajouter sur ${esc(sh.name)}">+</div>
             </div>
-            <div class="sp-plank ${styleCls}"></div>
           </div>`;
       }).join("") || `<div class="sp-empty">Aucune bouteille ne correspond au filtre actif.</div>`}</div>`;
     } else {

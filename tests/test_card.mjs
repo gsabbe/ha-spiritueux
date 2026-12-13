@@ -140,7 +140,9 @@ card._render();
 const shadowHtml = card.shadowRoot.innerHTML;
 assert.ok(shadowHtml.includes("Lagavulin 16 ans"), "Shelf view renders Salon spirit");
 assert.ok(!shadowHtml.includes("Monkey 47"), "Salon bar filters out Cuisine spirit");
-assert.ok(shadowHtml.includes("🔴 10%"), "Low fill spirit shows urgent badge");
+assert.ok(shadowHtml.includes("🔴10%"), "Low fill spirit shows compact urgent badge on shelf");
+assert.ok(shadowHtml.includes("sp-shelf-grid") && shadowHtml.includes("sp-shelf--oak"), "Condensed multi-row tiered shelf grid rendered");
+assert.ok(!shadowHtml.includes("overflow-x:auto"), "Shelf must not use horizontal scrolling");
 assert.ok(shadowHtml.includes("⏳ 1"), "Journal button shows pending badge");
 
 // Switch to list view & filter
