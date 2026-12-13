@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.0.3
+ * Spiritueux Card v1.0.4
  * Gestion de collection de spiritueux pour Home Assistant
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.0.3";
+const CARD_VERSION = "1.0.4";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -67,6 +67,17 @@ function fmtEur(v) {
   const n = Math.round((parseFloat(v) || 0) * 100) / 100;
   if (!n) return "";
   return Number.isInteger(n) ? `${n} €` : `${n.toFixed(2).replace(".", ",")} €`;
+}
+
+function remainingValue(s) {
+  const full = parseFloat(s?.estimated_value || s?.price || 0) || 0;
+  if (full <= 0) return 0;
+  if (s?.status === "opened") {
+    const rawFill = s?.fill_level;
+    const fill = Math.max(0, Math.min(100, Number(rawFill ?? 100)));
+    return Math.round(full * (Number.isFinite(fill) ? fill : 100)) / 100;
+  }
+  return Math.round(full * 100) / 100;
 }
 
 function parseDateIso(raw) {
@@ -571,7 +582,7 @@ class SpiritueuxCard extends HTMLElement {
           .some((f) => String(f || "").toLowerCase().includes(q))
       );
     }
-    const valOf = (x) => parseFloat(x.estimated_value || x.price || 0);
+    const valOf = (x) => remainingValue(x);
     list.sort((a, b) => {
       if (this._sort === "price_desc") return (parseFloat(b.price) || 0) - (parseFloat(a.price) || 0);
       if (this._sort === "value_desc") return valOf(b) - valOf(a);
@@ -601,7 +612,8 @@ class SpiritueuxCard extends HTMLElement {
     const bar = data.bar || data.bars[0];
     const openedCount = spirits.filter((s) => s.status === "opened").length;
     const urgentCount = spirits.filter((s) => computeConservation(s).state === "urgent").length;
-    const totalVal = spirits.reduce((sum, s) => sum + (parseFloat(s.estimated_value || s.price || 0) || 0), 0);
+    const totalVal = spirits.reduce((sum, s) => sum + remainingValue(s), 0);
+    const fullVal = spirits.reduce((sum, s) => sum + (parseFloat(s.estimated_value || s.price || 0) || 0), 0);
     const pendingReviews = (data.tasting_log || []).filter((t) => t.pending_review === true).length;
     const filtered = this._filteredSpirits(spirits);
     const hasFilter = this._quickFilter !== "all" || !!this._search || !!this._catFilter;
@@ -663,7 +675,7 @@ class SpiritueuxCard extends HTMLElement {
                 </div>
                 <div class="sp-lrow-right">
                   ${this._statusBadgeHTML(s)}
-                  <span class="sp-bmeta">${esc(fmtEur(s.estimated_value || s.price))}</span>
+                  <span class="sp-bmeta">${esc(fmtEur(remainingValue(s)))}</span>
                 </div>
               </div>`;
           }).join("") : `<div class="sp-empty">Aucune bouteille trouvée.</div>`}
@@ -686,7 +698,7 @@ class SpiritueuxCard extends HTMLElement {
             <span class="sp-kpi"><b>${spirits.length}</b> bout.</span>
             <span class="sp-kpi">🔓 <b>${openedCount}</b> ouv.</span>
             ${urgentCount > 0 ? `<span class="sp-kpi sp-kpi--alert">🔴 <b>${urgentCount}</b> à finir</span>` : ""}
-            ${totalVal > 0 ? `<span class="sp-kpi"><b>${Math.round(totalVal)} €</b></span>` : ""}
+            ${fullVal > 0 ? `<span class="sp-kpi" title="Valeur pleine : ${Math.round(fullVal)} €"><b>${Math.round(totalVal)} €</b></span>` : ""}
           </div>
         </div>
         <div class="sp-actions">
@@ -1171,6 +1183,13 @@ class SpiritueuxCard extends HTMLElement {
     const cons = computeConservation(s);
     const isOpen = s.status === "opened";
     const fill = parseInt(s.fill_level ?? 100, 10);
+    const fullVal = parseFloat(s.estimated_value || s.price || 0) || 0;
+    const remVal = remainingValue(s);
+    const valBadge = fullVal > 0
+      ? (isOpen && fill < 100
+          ? `<span class="spm-badge">Valeur restante : ${esc(fmtEur(remVal))} (pleine : ${esc(fmtEur(fullVal))})</span>`
+          : (s.estimated_value ? `<span class="spm-badge">Valeur : ${esc(fmtEur(fullVal))}</span>` : ""))
+      : "";
     const aromas = parseAromaProfile(s.aroma_profile);
     const bannerCls = isOpen ? `spm-banner--${cons.state}` : `spm-banner--${cons.state === "sealed" ? "sealed" : cons.state}`;
     const infoRows = [
@@ -1199,7 +1218,7 @@ class SpiritueuxCard extends HTMLElement {
               ${s.volume ? `<span class="spm-badge">${esc(s.volume)}</span>` : ""}
               ${s.cask ? `<span class="spm-badge">🪵 ${esc(s.cask)}</span>` : ""}
               ${s.price ? `<span class="spm-badge">Achat : ${esc(fmtEur(s.price))}</span>` : ""}
-              ${s.estimated_value ? `<span class="spm-badge">Valeur : ${esc(fmtEur(s.estimated_value))}</span>` : ""}
+              ${valBadge}
               <span class="spm-badge">📍 ${esc(this._barNameOf(s))} · ${esc(this._shelfNameOf(s))}</span>
             </div>
           </div>

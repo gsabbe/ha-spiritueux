@@ -5,7 +5,7 @@ from datetime import date, datetime
 from typing import Any
 
 DOMAIN = "spiritueux"
-VERSION = "1.0.3"
+VERSION = "1.0.4"
 DATA_FILE = "spiritueux_data.json"
 EVENT_UPDATED = "spiritueux_updated"
 
@@ -127,6 +127,18 @@ def _parse_date(raw: str | None) -> date | None:
         return datetime.strptime(txt, "%Y-%m-%d").date()
     except ValueError:
         return None
+
+
+def remaining_bottle_value(spirit: dict[str, Any]) -> float:
+    """Valeur estimée restante d'une bouteille proratisée par son niveau si ouverte."""
+    full = float(spirit.get("estimated_value") or spirit.get("price") or 0.0)
+    if full <= 0:
+        return 0.0
+    if spirit.get("status") == "opened":
+        raw_fill = spirit.get("fill_level")
+        fill = 100 if raw_fill is None else max(0, min(100, int(raw_fill)))
+        return round(full * fill / 100.0, 2)
+    return round(full, 2)
 
 
 def compute_conservation_status(

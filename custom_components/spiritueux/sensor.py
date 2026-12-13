@@ -9,7 +9,13 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CATEGORIES, DOMAIN, EVENT_UPDATED, compute_conservation_status
+from .const import (
+    CATEGORIES,
+    DOMAIN,
+    EVENT_UPDATED,
+    compute_conservation_status,
+    remaining_bottle_value,
+)
 
 _GLOBAL_UIDS = {
     f"{DOMAIN}_bottles",
@@ -30,6 +36,7 @@ def compute_stats(data: dict[str, Any], bar_id: str | None = None) -> dict[str, 
     urgent = 0
     soon = 0
     total_value = 0.0
+    full_value = 0.0
     urgent_names: list[str] = []
     by_category: dict[str, int] = {}
 
@@ -37,7 +44,8 @@ def compute_stats(data: dict[str, Any], bar_id: str | None = None) -> dict[str, 
         cat = s.get("category") or "other"
         by_category[cat] = by_category.get(cat, 0) + 1
         est = float(s.get("estimated_value") or s.get("price") or 0.0)
-        total_value += est
+        full_value += est
+        total_value += remaining_bottle_value(s)
         if s.get("status") == "opened":
             opened += 1
         else:
@@ -56,6 +64,7 @@ def compute_stats(data: dict[str, Any], bar_id: str | None = None) -> dict[str, 
         "urgent": urgent,
         "soon": soon,
         "value": round(total_value, 2),
+        "full_value": round(full_value, 2),
         "urgent_names": urgent_names[:20],
         "by_category": {
             CATEGORIES.get(k, {}).get("label", k): v
@@ -139,6 +148,10 @@ class SpiritueuxValueSensor(_BaseSpiritueuxSensor):
     def native_value(self) -> float:
         return compute_stats(self._get_data())["value"]
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"full_value": compute_stats(self._get_data())["full_value"]}
+
 
 class SpiritueuxOpenedSensor(_BaseSpiritueuxSensor):
     """Nombre de bouteilles actuellement ouvertes."""
@@ -207,6 +220,10 @@ class SpiritueuxBarValueSensor(_BaseSpiritueuxSensor):
     @property
     def native_value(self) -> float:
         return compute_stats(self._get_data(), self._bar_id)["value"]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"full_value": compute_stats(self._get_data(), self._bar_id)["full_value"]}
 
 
 async def async_setup_entry(

@@ -144,6 +144,7 @@ assert.ok(shadowHtml.includes("🔴10%"), "Low fill spirit shows compact urgent 
 assert.ok(shadowHtml.includes("sp-shelf-grid") && shadowHtml.includes("sp-shelf--oak"), "Condensed multi-row tiered shelf grid rendered");
 assert.ok(!shadowHtml.includes("overflow-x:auto"), "Shelf must not use horizontal scrolling");
 assert.ok(shadowHtml.includes("⏳ 1"), "Journal button shows pending badge");
+assert.ok(shadowHtml.includes("<b>8 €</b>") && shadowHtml.includes('title="Valeur pleine : 82 €"'), "Header KPI shows prorated value with full value tooltip");
 
 // Switch to list view & filter
 card._view = "list";
@@ -155,8 +156,12 @@ assert.ok(card.shadowRoot.innerHTML.includes("Lagavulin 16 ans"));
 const detOpened = card._detailHTML(raw.spirits[0]);
 assert.ok(detOpened.includes('data-set-fill="25"'), "Opened bottle shows fill level controls");
 assert.ok(detOpened.includes("spm-aroma-bar"), "Aroma bars rendered");
+assert.ok(detOpened.includes("Valeur restante : 8,20 € (pleine : 82 €)"), "Opened bottle detail shows prorated remaining value");
+const detHalf = card._detailHTML({ id: "sp_half", name: "Test 45", category: "whisky", price: 45, status: "opened", fill_level: 50 });
+assert.ok(detHalf.includes("Valeur restante : 22,50 € (pleine : 45 €)"), "Price-only bottle at 50% shows half value");
 const detSealed = card._detailHTML(raw.spirits[1]);
 assert.ok(detSealed.includes('id="det-open"'), "Sealed bottle shows Ouvrir button");
+assert.ok(detSealed.includes("Valeur : 45 €"), "Sealed bottle shows full value");
 
 // Barman IA multi-bar scope defaults to all bars
 assert.strictEqual(card._barmanIsAllBars(), true);

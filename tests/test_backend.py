@@ -72,7 +72,10 @@ from custom_components.spiritueux import (  # noqa: E402
     _spirits_for_scope,
     reorder_bar_shelves,
 )
-from custom_components.spiritueux.const import compute_conservation_status  # noqa: E402
+from custom_components.spiritueux.const import (  # noqa: E402
+    compute_conservation_status,
+    remaining_bottle_value,
+)
 from custom_components.spiritueux.gemini import (  # noqa: E402
     _clean_spirit_dict,
     _extract_json,
@@ -193,11 +196,13 @@ class TestDataAndSensors(unittest.TestCase):
         self.assertEqual(st_all["opened"], 1)
         self.assertEqual(st_all["sealed"], 1)
         self.assertEqual(st_all["urgent"], 1)
-        self.assertEqual(st_all["value"], 130.0)
+        self.assertEqual(st_all["value"], 53.5)
+        self.assertEqual(st_all["full_value"], 130.0)
 
         st_b2 = compute_stats(d, "b2")
         self.assertEqual(st_b2["total"], 1)
         self.assertEqual(st_b2["value"], 45.0)
+        self.assertEqual(st_b2["full_value"], 45.0)
 
         _bump_ai_usage(d, {"prompt": 100, "output": 50})
         self.assertEqual(d["ai_usage"]["calls"], 1)
@@ -222,6 +227,12 @@ class TestDataAndSensors(unittest.TestCase):
         # Explicit shelf_ids list preserves any unlisted shelves
         explicit = reorder_bar_shelves(shelves, shelf_ids=["sh_bot", "sh_top"])
         self.assertEqual([s["id"] for s in explicit], ["sh_bot", "sh_top", "sh_main"])
+
+    def test_remaining_bottle_value(self) -> None:
+        self.assertEqual(remaining_bottle_value({"price": 45, "status": "opened", "fill_level": 50}), 22.5)
+        self.assertEqual(remaining_bottle_value({"price": 45, "status": "opened", "fill_level": 55}), 24.75)
+        self.assertEqual(remaining_bottle_value({"price": 45, "status": "sealed", "fill_level": 50}), 45.0)
+        self.assertEqual(remaining_bottle_value({"price": 45, "status": "opened", "fill_level": 0}), 0.0)
 
 
 if __name__ == "__main__":
