@@ -1,0 +1,207 @@
+"""Tests unitaires du backend Spiritueux (sans dépendance à une instance HA live)."""
+from __future__ import annotations
+
+import sys
+import types
+import unittest
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+
+def _install_ha_stubs() -> None:
+    """Fournit des stubs minimaux de homeassistant pour exécuter les modules en isolation."""
+    if "homeassistant" in sys.modules:
+        return
+
+    ha = types.ModuleType("homeassistant")
+    sys.modules["homeassistant"] = ha
+
+    for mod_name in (
+        "homeassistant.core",
+        "homeassistant.config_entries",
+        "homeassistant.data_entry_flow",
+        "homeassistant.exceptions",
+        "homeassistant.components",
+        "homeassistant.components.sensor",
+        "homeassistant.components.websocket_api",
+        "homeassistant.helpers",
+        "homeassistant.helpers.aiohttp_client",
+        "homeassistant.helpers.entity_platform",
+        "homeassistant.helpers.entity_registry",
+        "homeassistant.helpers.typing",
+    ):
+        sys.modules[mod_name] = types.ModuleType(mod_name)
+
+    sys.modules["homeassistant.core"].HomeAssistant = object
+    sys.modules["homeassistant.core"].ServiceCall = object
+    sys.modules["homeassistant.core"].callback = lambda fn: fn
+    sys.modules["homeassistant.config_entries"].ConfigEntry = object
+
+    class _BaseFlow:
+        def __init_subclass__(cls, **kwargs):
+            return super().__init_subclass__()
+
+    sys.modules["homeassistant.config_entries"].ConfigFlow = _BaseFlow
+    sys.modules["homeassistant.config_entries"].OptionsFlow = _BaseFlow
+    sys.modules["homeassistant.data_entry_flow"].FlowResult = dict
+    sys.modules["homeassistant.exceptions"].HomeAssistantError = RuntimeError
+    sys.modules["homeassistant.components.sensor"].SensorEntity = object
+    sys.modules["homeassistant.components.websocket_api"].websocket_command = lambda _s: (lambda f: f)
+    sys.modules["homeassistant.components.websocket_api"].async_response = lambda f: f
+    sys.modules["homeassistant.helpers.aiohttp_client"].async_get_clientsession = lambda _h: None
+    sys.modules["homeassistant.helpers.entity_platform"].AddEntitiesCallback = object
+    sys.modules["homeassistant.helpers.typing"].ConfigType = dict
+
+    if "voluptuous" not in sys.modules:
+        vol = types.ModuleType("voluptuous")
+        vol.Required = lambda x, **_kw: x
+        vol.Optional = lambda x, **_kw: x
+        vol.Any = lambda *a: a
+        sys.modules["voluptuous"] = vol
+
+
+_install_ha_stubs()
+
+from custom_components.spiritueux import (  # noqa: E402
+    _build_spirit_record,
+    _bump_ai_usage,
+    _normalize_data,
+    _spirits_for_scope,
+)
+from custom_components.spiritueux.const import compute_conservation_status  # noqa: E402
+from custom_components.spiritueux.gemini import (  # noqa: E402
+    _clean_spirit_dict,
+    _extract_json,
+    _gen_cfg,
+    _pick_models,
+)
+from custom_components.spiritueux.sensor import compute_stats  # noqa: E402
+
+
+class TestConservation(unittest.TestCase):
+    def test_sealed_and_best_before(self) -> None:
+        ref = date(2026, 12, 13)
+        res = compute_conservation_status({"category": "whisky", "status": "sealed"}, today=ref)
+        self.assertEqual(res["state"], "sealed")
+
+        soon = compute_conservation_status(
+            {"category": "liqueur", "status": "sealed", "best_before": "2027-01-15"}, today=ref
+        )
+        self.assertEqual(soon["state"], "soon")
+
+        past = compute_conservation_status(
+            {"category": "liqueur", "status": "sealed", "best_before": "2026-11-01"}, today=ref
+        )
+        self.assertEqual(past["state"], "urgent")
+
+    def test_opened_whisky_fill_levels(self) -> None:
+        ref = date(2026, 12, 13)
+        ok = compute_conservation_status(
+            {"category": "whisky", "status": "opened", "fill_level": 75, "opened_date": "2026-06-13"},
+            today=ref,
+        )
+        self.assertEqual(ok["state"], "ok")
+
+        low_25 = compute_conservation_status(
+            {"category": "whisky", "status": "opened", "fill_level": 25, "opened_date": "2026-10-13"},
+            today=ref,
+        )
+        self.assertEqual(low_25["state"], "soon")
+
+        heel_urgent = compute_conservation_status(
+            {"category": "whisky", "status": "opened", "fill_level": 10, "opened_date": "2026-08-13"},
+            today=ref,
+        )
+        self.assertEqual(heel_urgent["state"], "urgent")
+
+    def test_vermouth_fast_oxidation(self) -> None:
+        ref = date(2026, 12, 13)
+        vm_old = compute_conservation_status(
+            {"category": "vermouth", "status": "opened", "fill_level": 75, "opened_date": "2026-09-01"},
+            today=ref,
+        )
+        self.assertEqual(vm_old["state"], "urgent")
+
+
+class TestGeminiHelpers(unittest.TestCase):
+    def test_gen_cfg_strips_temp_on_gemini_36(self) -> None:
+        cfg_36 = _gen_cfg("gemini-3.6-flash", {"temperature": 0.3, "maxOutputTokens": 2048})
+        self.assertNotIn("temperature", cfg_36)
+        self.assertEqual(cfg_36["thinkingConfig"]["thinkingLevel"], "minimal")
+
+        cfg_25 = _gen_cfg("gemini-2.5-flash", {"temperature": 0.3, "maxOutputTokens": 2048})
+        self.assertEqual(cfg_25["temperature"], 0.3)
+        self.assertEqual(cfg_25["thinkingConfig"]["thinkingBudget"], 0)
+
+    def test_extract_json_fenced(self) -> None:
+        payload = {"candidates": [{"content": {"parts": [{"text": '```json\n{"name": "Ardbeg 10"}\n```'}]}}]}
+        self.assertEqual(_extract_json(payload)["name"], "Ardbeg 10")
+
+    def test_pick_models_priority(self) -> None:
+        chosen = _pick_models(
+            {"gemini-2.5-flash", "gemini-3.6-flash", "gemini-1.5-pro"},
+            ["gemini-3.6-flash", "gemini-2.5-flash"],
+            "gemini-2.5-flash",
+        )
+        self.assertEqual(chosen, ["gemini-3.6-flash", "gemini-2.5-flash"])
+
+    def test_clean_spirit_dict(self) -> None:
+        cleaned = _clean_spirit_dict({
+            "name": "Diplomatico Reserva Exclusiva",
+            "category": "rum",
+            "abv": "40,0",
+            "price": "42.5 €",
+        })
+        self.assertEqual(cleaned["category"], "rum")
+        self.assertEqual(cleaned["abv"], 40.0)
+        self.assertEqual(cleaned["price"], 42.5)
+        self.assertEqual(cleaned["bottle_shape"], "rum")
+
+
+class TestDataAndSensors(unittest.TestCase):
+    def test_normalize_scope_and_stats(self) -> None:
+        d = _normalize_data({
+            "bars": [
+                {"id": "main", "name": "Salon", "shelves": [{"id": "s1", "name": "Haut"}]},
+                {"id": "b2", "name": "Bureau", "shelves": [{"id": "s2", "name": "Bas"}]},
+            ],
+            "spirits": [
+                _build_spirit_record(
+                    {"name": "Lagavulin 16", "category": "whisky", "price": 75, "estimated_value": 85, "status": "opened", "fill_level": 10, "opened_date": "2020-01-01"},
+                    "main",
+                    "s1",
+                    0,
+                ),
+                _build_spirit_record(
+                    {"name": "Monkey 47", "category": "gin", "price": 45, "status": "sealed"},
+                    "b2",
+                    "s2",
+                    0,
+                ),
+            ],
+        })
+        self.assertEqual(len(_spirits_for_scope(d, "*")), 2)
+        self.assertEqual(len(_spirits_for_scope(d, "main")), 1)
+        self.assertEqual(len(_spirits_for_scope(d, "b2")), 1)
+
+        st_all = compute_stats(d)
+        self.assertEqual(st_all["total"], 2)
+        self.assertEqual(st_all["opened"], 1)
+        self.assertEqual(st_all["sealed"], 1)
+        self.assertEqual(st_all["urgent"], 1)
+        self.assertEqual(st_all["value"], 130.0)
+
+        st_b2 = compute_stats(d, "b2")
+        self.assertEqual(st_b2["total"], 1)
+        self.assertEqual(st_b2["value"], 45.0)
+
+        _bump_ai_usage(d, {"prompt": 100, "output": 50})
+        self.assertEqual(d["ai_usage"]["calls"], 1)
+        self.assertEqual(d["ai_usage"]["prompt"], 100)
+
+
+if __name__ == "__main__":
+    unittest.main()

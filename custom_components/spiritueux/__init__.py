@@ -1,0 +1,817 @@
+"""Intégration Home Assistant Spiritueux — Gestion de bar et recommandations IA."""
+from __future__ import annotations
+
+import logging
+import os
+import uuid
+from datetime import datetime
+from typing import Any
+
+import voluptuous as vol
+from homeassistant.components import websocket_api
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.typing import ConfigType
+
+from .const import (
+    CATEGORIES,
+    DATA_FILE,
+    DEFAULT_DATA,
+    DOMAIN,
+    ERR_NO_KEY,
+    EVENT_UPDATED,
+    SHELF_STYLES,
+    VALID_SHAPES,
+    VERSION,
+)
+from .gemini import (
+    discover_gemini_models,
+    gemini_analyze_photo,
+    gemini_audit_bar,
+    gemini_cocktails,
+    gemini_enrich_spirit,
+    gemini_recommend,
+    gemini_search_spirit,
+)
+
+_LOGGER = logging.getLogger(__name__)
+PLATFORMS = ["sensor"]
+_CARD_URL_PATH = "/spiritueux/spiritueux-card.js"
+
+
+def _uid() -> str:
+    return uuid.uuid4().hex[:8]
+
+
+def _normalize_data(data: dict[str, Any] | None) -> dict[str, Any]:
+    """Garantit une structure JSON cohérente (au moins 1 bar avec 1 étagère)."""
+    d = dict(data or {})
+    bars = d.get("bars")
+    if not isinstance(bars, list) or not bars:
+        bars = DEFAULT_DATA()["bars"]
+    for bar in bars:
+        if not bar.get("id"):
+            bar["id"] = _uid()
+        bar.setdefault("name", "Mon Bar")
+        shelves = bar.get("shelves")
+        if not isinstance(shelves, list) or not shelves:
+            bar["shelves"] = [{
+                "id": _uid(),
+                "name": "Étagère principale",
+                "capacity": 12,
+                "style": "oak",
+            }]
+        else:
+            for sh in shelves:
+                if not sh.get("id"):
+                    sh["id"] = _uid()
+                sh.setdefault("name", "Étagère")
+                sh.setdefault("capacity", 12)
+                if sh.get("style") not in SHELF_STYLES:
+                    sh["style"] = "oak"
+    d["bars"] = bars
+    d.setdefault("spirits", [])
+    d.setdefault("tasting_log", [])
+    d.setdefault("exit_log", [])
+    d.setdefault("ai_usage", {})
+    return d
+
+
+def _load(hass: HomeAssistant) -> dict[str, Any]:
+    """Charge spiritueux_data.json de manière synchrone (à appeler via executor)."""
+    import json
+
+    path = hass.config.path(DATA_FILE)
+    if not os.path.exists(path):
+        return DEFAULT_DATA()
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return _normalize_data(json.load(fh))
+    except Exception as exc:
+        _LOGGER.error("Spiritueux: erreur lecture %s (%s)", path, exc)
+        return DEFAULT_DATA()
+
+
+def _save(hass: HomeAssistant, data: dict[str, Any]) -> None:
+    """Écriture atomique (.tmp + os.replace) de spiritueux_data.json."""
+    import json
+
+    path = hass.config.path(DATA_FILE)
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
+
+
+def _find_bar(data: dict[str, Any], bar_id: str | None) -> dict[str, Any]:
+    bars = data.get("bars", [])
+    if bar_id:
+        for b in bars:
+            if b.get("id") == bar_id:
+                return b
+    return bars[0]
+
+
+def _spirits_for_scope(data: dict[str, Any], bar_id: str | None) -> list[dict[str, Any]]:
+    spirits = data.get("spirits", [])
+    if bar_id == "*":
+        return list(spirits)
+    target = _find_bar(data, bar_id).get("id")
+    return [s for s in spirits if (s.get("bar_id") or "main") == target]
+
+
+def _bump_ai_usage(data: dict[str, Any], usage: dict[str, int]) -> None:
+    """Cumule la consommation quotidienne de tokens Gemini."""
+    if not usage or (usage.get("prompt", 0) == 0 and usage.get("output", 0) == 0):
+        return
+    today = datetime.now().strftime("%Y-%m-%d")
+    au = data.get("ai_usage") or {}
+    if au.get("date") != today:
+        au = {"date": today, "prompt": 0, "output": 0, "calls": 0}
+    au["prompt"] = int(au.get("prompt", 0)) + int(usage.get("prompt", 0))
+    au["output"] = int(au.get("output", 0)) + int(usage.get("output", 0))
+    au["calls"] = int(au.get("calls", 0)) + 1
+    data["ai_usage"] = au
+
+
+def _clean_float(val: Any, default: float = 0.0) -> float:
+    try:
+        return round(float(str(val).replace(",", ".").replace("€", "").strip()), 2)
+    except (TypeError, ValueError):
+        return default
+
+
+def _clean_int(val: Any, default: int = 0) -> int:
+    try:
+        return int(float(str(val).strip()))
+    except (TypeError, ValueError):
+        return default
+
+
+def _build_spirit_record(raw: dict[str, Any], bar_id: str, shelf_id: str, position: int) -> dict[str, Any]:
+    """Construit une fiche bouteille normalisée."""
+    cat = str(raw.get("category") or "other").strip().lower()
+    if cat not in CATEGORIES:
+        cat = "other"
+    cat_info = CATEGORIES[cat]
+
+    shape = str(raw.get("bottle_shape") or cat_info["shape"]).strip().lower()
+    if shape not in VALID_SHAPES:
+        shape = cat_info["shape"]
+
+    status = "opened" if raw.get("status") == "opened" else "sealed"
+    fill = _clean_int(raw.get("fill_level"), 100)
+    fill = max(0, min(100, fill)) if status == "opened" else 100
+    today = datetime.now().strftime("%Y-%m-%d")
+    opened_date = (str(raw.get("opened_date") or "").strip() or today) if status == "opened" else ""
+
+    open_months = _clean_int(raw.get("open_shelf_months"), cat_info["open_months"])
+    if open_months <= 0:
+        open_months = cat_info["open_months"]
+
+    price = max(0.0, _clean_float(raw.get("price"), 0.0))
+    est_val = max(0.0, _clean_float(raw.get("estimated_value"), price))
+
+    return {
+        "id": _uid(),
+        "bar_id": bar_id,
+        "shelf_id": shelf_id,
+        "position": max(0, int(position)),
+        "name": str(raw.get("name") or "Sans nom").strip(),
+        "brand": str(raw.get("brand") or "").strip(),
+        "distillery": str(raw.get("distillery") or "").strip(),
+        "category": cat,
+        "substyle": str(raw.get("substyle") or "").strip(),
+        "country": str(raw.get("country") or "").strip(),
+        "region": str(raw.get("region") or "").strip(),
+        "age": str(raw.get("age") or "").strip(),
+        "vintage": str(raw.get("vintage") or "").strip(),
+        "abv": max(0.0, min(96.0, _clean_float(raw.get("abv"), 0.0))),
+        "volume": str(raw.get("volume") or "70cl").strip() or "70cl",
+        "cask": str(raw.get("cask") or "").strip(),
+        "price": price,
+        "estimated_value": est_val if est_val > 0 else price,
+        "rating_ref": max(0.0, min(5.0, _clean_float(raw.get("rating_ref"), 0.0))),
+        "status": status,
+        "fill_level": fill,
+        "opened_date": opened_date,
+        "open_shelf_months": open_months,
+        "best_before": str(raw.get("best_before") or "").strip(),
+        "bottle_shape": shape,
+        "liquid_color": str(raw.get("liquid_color") or cat_info["color"]).strip() or cat_info["color"],
+        "tasting_notes": str(raw.get("tasting_notes") or "").strip(),
+        "aroma_profile": str(raw.get("aroma_profile") or "").strip(),
+        "serving_advice": str(raw.get("serving_advice") or "").strip(),
+        "pairings": str(raw.get("pairings") or "").strip(),
+        "cocktails": str(raw.get("cocktails") or "").strip(),
+        "when_to_drink": str(raw.get("when_to_drink") or "").strip(),
+        "occasion": str(raw.get("occasion") or "").strip(),
+        "notes": str(raw.get("notes") or "").strip(),
+        "added_date": today,
+    }
+
+
+async def _async_register_card(hass: HomeAssistant) -> None:
+    """Sert spiritueux-card.js via HTTP et l'inscrit dans Lovelace."""
+    card_path = os.path.join(os.path.dirname(__file__), "spiritueux-card.js")
+    if not await hass.async_add_executor_job(os.path.exists, card_path):
+        _LOGGER.error("Spiritueux: spiritueux-card.js introuvable (%s)", card_path)
+        return
+
+    url = f"{_CARD_URL_PATH}?v={VERSION}"
+    if not hass.data[DOMAIN].get("_card_http_done"):
+        ok = False
+        try:
+            from aiohttp import web
+            from homeassistant.components.http import HomeAssistantView
+
+            class _SpiritueuxCardView(HomeAssistantView):
+                url = _CARD_URL_PATH
+                name = "spiritueux:card"
+                requires_auth = False
+
+                async def get(self, request):
+                    return web.FileResponse(card_path, headers={"Cache-Control": "no-cache"})
+
+            hass.http.register_view(_SpiritueuxCardView())
+            ok = True
+        except Exception as exc:
+            _LOGGER.warning("Spiritueux: vue HTTP impossible (%s), essai chemin statique", exc)
+            try:
+                from homeassistant.components.http import StaticPathConfig
+
+                await hass.http.async_register_static_paths(
+                    [StaticPathConfig(_CARD_URL_PATH, card_path, False)]
+                )
+                ok = True
+            except Exception as exc2:
+                _LOGGER.error("Spiritueux: impossible de servir la carte (%s)", exc2)
+        if ok:
+            hass.data[DOMAIN]["_card_http_done"] = True
+
+    try:
+        lovelace = hass.data.get("lovelace")
+        resources = (
+            getattr(lovelace, "resources", None)
+            if lovelace is not None and not isinstance(lovelace, dict)
+            else (lovelace or {}).get("resources")
+        )
+        if resources is None:
+            from homeassistant.components.frontend import add_extra_js_url
+
+            add_extra_js_url(hass, url)
+            return
+        if not resources.loaded:
+            await resources.async_load()
+        existing = [r for r in resources.async_items() if _CARD_URL_PATH in (r.get("url") or "")]
+        if existing:
+            for r in existing:
+                if r.get("url") != url:
+                    await resources.async_update_item(r["id"], {"res_type": "module", "url": url})
+        else:
+            await resources.async_create_item({"res_type": "module", "url": url})
+    except Exception as exc:
+        _LOGGER.error("Spiritueux: ressource Lovelace impossible (%s) — ajoutez %s", exc, url)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Initialise l'espace de données du domaine."""
+    hass.data.setdefault(DOMAIN, {})
+    return True
+
+
+async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Met à jour la clé Gemini à chaud lors de la modification des options."""
+    new_key = entry.options.get("gemini_api_key", entry.data.get("gemini_api_key", ""))
+    hass.data[DOMAIN]["gemini_key"] = new_key
+    if new_key:
+        hass.async_create_task(discover_gemini_models(hass, new_key))
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Initialise l'intégration Spiritueux."""
+    hass.data.setdefault(DOMAIN, {})
+    data = await hass.async_add_executor_job(_load, hass)
+    if entry.data.get("bar_name") and data.get("bars"):
+        if data["bars"][0].get("id") == "main" and data["bars"][0].get("name") == "Mon Bar":
+            data["bars"][0]["name"] = entry.data["bar_name"]
+            await hass.async_add_executor_job(_save, hass, data)
+
+    gemini_key = entry.options.get("gemini_api_key", entry.data.get("gemini_api_key", ""))
+    hass.data[DOMAIN]["data"] = data
+    hass.data[DOMAIN]["gemini_key"] = gemini_key
+    hass.data[DOMAIN]["entry_id"] = entry.entry_id
+
+    if gemini_key:
+        hass.async_create_task(discover_gemini_models(hass, gemini_key))
+
+    await _async_register_card(hass)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+
+    def _get() -> dict[str, Any]:
+        return hass.data[DOMAIN]["data"]
+
+    async def _persist(d: dict[str, Any]) -> None:
+        hass.data[DOMAIN]["data"] = d
+        await hass.async_add_executor_job(_save, hass, d)
+        hass.bus.async_fire(EVENT_UPDATED)
+
+    def _gkey() -> str:
+        return hass.data[DOMAIN].get("gemini_key", "")
+
+    async def _record_usage(usage: dict[str, int]) -> None:
+        if usage and (usage.get("prompt", 0) > 0 or usage.get("output", 0) > 0):
+            d = _get()
+            _bump_ai_usage(d, usage)
+            await hass.async_add_executor_job(_save, hass, d)
+
+    # ── WebSockets ────────────────────────────────────────────────────────────
+
+    if not hass.data[DOMAIN].get("_ws_registered"):
+        @websocket_api.websocket_command({vol.Required("type"): "spiritueux/get_data"})
+        @websocket_api.async_response
+        async def ws_get_data(hass: HomeAssistant, connection, msg: dict) -> None:
+            d = await hass.async_add_executor_job(_load, hass)
+            hass.data[DOMAIN]["data"] = d
+            connection.send_result(msg["id"], d)
+
+        @websocket_api.websocket_command({
+            vol.Required("type"): "spiritueux/analyze_photo",
+            vol.Required("image_base64"): str,
+            vol.Optional("mime_type", default="image/jpeg"): str,
+        })
+        @websocket_api.async_response
+        async def ws_analyze_photo(hass: HomeAssistant, connection, msg: dict) -> None:
+            key = _gkey()
+            if not key:
+                connection.send_result(msg["id"], {"error": ERR_NO_KEY})
+                return
+            res, usage, err = await gemini_analyze_photo(
+                hass, key, msg["image_base64"], msg.get("mime_type", "image/jpeg")
+            )
+            await _record_usage(usage)
+            connection.send_result(msg["id"], {"spirit": res, "usage": usage, "error": err})
+
+        @websocket_api.websocket_command({
+            vol.Required("type"): "spiritueux/search_spirit",
+            vol.Required("query"): str,
+        })
+        @websocket_api.async_response
+        async def ws_search_spirit(hass: HomeAssistant, connection, msg: dict) -> None:
+            key = _gkey()
+            if not key:
+                connection.send_result(msg["id"], {"results": [], "error": ERR_NO_KEY})
+                return
+            results, usage, err = await gemini_search_spirit(hass, key, msg["query"])
+            await _record_usage(usage)
+            connection.send_result(msg["id"], {"results": results, "usage": usage, "error": err})
+
+        @websocket_api.websocket_command({
+            vol.Required("type"): "spiritueux/enrich_spirit",
+            vol.Required("spirit_id"): str,
+        })
+        @websocket_api.async_response
+        async def ws_enrich_spirit(hass: HomeAssistant, connection, msg: dict) -> None:
+            key = _gkey()
+            if not key:
+                connection.send_result(msg["id"], {"error": ERR_NO_KEY})
+                return
+            d = _get()
+            target = next((s for s in d["spirits"] if s.get("id") == msg["spirit_id"]), None)
+            if not target:
+                connection.send_result(msg["id"], {"error": "not_found"})
+                return
+            enriched, usage, err = await gemini_enrich_spirit(hass, key, target)
+            if enriched:
+                for field in (
+                    "brand", "distillery", "substyle", "country", "region", "age", "vintage",
+                    "cask", "tasting_notes", "aroma_profile", "serving_advice", "pairings",
+                    "cocktails", "when_to_drink", "bottle_shape", "liquid_color",
+                ):
+                    if enriched.get(field) and not target.get(field):
+                        target[field] = enriched[field]
+                if enriched.get("abv") and not target.get("abv"):
+                    target["abv"] = enriched["abv"]
+                if enriched.get("estimated_value"):
+                    target["estimated_value"] = enriched["estimated_value"]
+                if enriched.get("price") and not target.get("price"):
+                    target["price"] = enriched["price"]
+                if enriched.get("rating_ref") and not target.get("rating_ref"):
+                    target["rating_ref"] = enriched["rating_ref"]
+                if enriched.get("open_shelf_months") and not target.get("open_shelf_months"):
+                    target["open_shelf_months"] = enriched["open_shelf_months"]
+                _bump_ai_usage(d, usage)
+                await _persist(d)
+            else:
+                await _record_usage(usage)
+            connection.send_result(msg["id"], {"spirit": target, "usage": usage, "error": err})
+
+        @websocket_api.websocket_command({
+            vol.Required("type"): "spiritueux/recommend",
+            vol.Optional("mood", default=""): str,
+            vol.Optional("notes", default=""): str,
+            vol.Optional("only_opened", default=False): bool,
+            vol.Optional("bar_id", default="*"): vol.Any(str, None),
+        })
+        @websocket_api.async_response
+        async def ws_recommend(hass: HomeAssistant, connection, msg: dict) -> None:
+            key = _gkey()
+            if not key:
+                connection.send_result(msg["id"], {"error": ERR_NO_KEY})
+                return
+            d = _get()
+            pool = _spirits_for_scope(d, msg.get("bar_id") or "*")
+            if not pool:
+                connection.send_result(msg["id"], {"error": "empty_bar"})
+                return
+            res, usage, err = await gemini_recommend(
+                hass, key, pool, msg.get("mood", ""), msg.get("notes", ""), bool(msg.get("only_opened"))
+            )
+            await _record_usage(usage)
+            connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
+
+        @websocket_api.websocket_command({
+            vol.Required("type"): "spiritueux/cocktail_ideas",
+            vol.Optional("preference", default=""): str,
+            vol.Optional("only_opened", default=False): bool,
+            vol.Optional("bar_id", default="*"): vol.Any(str, None),
+        })
+        @websocket_api.async_response
+        async def ws_cocktail_ideas(hass: HomeAssistant, connection, msg: dict) -> None:
+            key = _gkey()
+            if not key:
+                connection.send_result(msg["id"], {"error": ERR_NO_KEY})
+                return
+            d = _get()
+            pool = _spirits_for_scope(d, msg.get("bar_id") or "*")
+            if not pool:
+                connection.send_result(msg["id"], {"error": "empty_bar"})
+                return
+            res, usage, err = await gemini_cocktails(
+                hass, key, pool, msg.get("preference", ""), bool(msg.get("only_opened"))
+            )
+            await _record_usage(usage)
+            connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
+
+        @websocket_api.websocket_command({
+            vol.Required("type"): "spiritueux/audit_bar",
+            vol.Optional("budget", default=80): vol.Any(int, float, str, None),
+            vol.Optional("bar_id", default="*"): vol.Any(str, None),
+        })
+        @websocket_api.async_response
+        async def ws_audit_bar(hass: HomeAssistant, connection, msg: dict) -> None:
+            key = _gkey()
+            if not key:
+                connection.send_result(msg["id"], {"error": ERR_NO_KEY})
+                return
+            d = _get()
+            pool = _spirits_for_scope(d, msg.get("bar_id") or "*")
+            if not pool:
+                connection.send_result(msg["id"], {"error": "empty_bar"})
+                return
+            budget = max(10.0, _clean_float(msg.get("budget"), 80.0))
+            res, usage, err = await gemini_audit_bar(hass, key, pool, budget)
+            await _record_usage(usage)
+            connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
+
+        @websocket_api.websocket_command({vol.Required("type"): "spiritueux/ai_usage"})
+        @websocket_api.async_response
+        async def ws_ai_usage(hass: HomeAssistant, connection, msg: dict) -> None:
+            d = _get()
+            today = datetime.now().strftime("%Y-%m-%d")
+            au = d.get("ai_usage") or {}
+            if au.get("date") != today:
+                au = {"date": today, "prompt": 0, "output": 0, "calls": 0}
+            connection.send_result(msg["id"], {"usage": au})
+
+        for cmd in (
+            ws_get_data,
+            ws_analyze_photo,
+            ws_search_spirit,
+            ws_enrich_spirit,
+            ws_recommend,
+            ws_cocktail_ideas,
+            ws_audit_bar,
+            ws_ai_usage,
+        ):
+            websocket_api.async_register_command(hass, cmd)
+        hass.data[DOMAIN]["_ws_registered"] = True
+
+    # ── Services ──────────────────────────────────────────────────────────────
+
+    async def svc_add_spirit(call: ServiceCall) -> None:
+        d = _get()
+        bar = _find_bar(d, call.data.get("bar_id"))
+        shelves = bar["shelves"]
+        shelf = next((s for s in shelves if s.get("id") == call.data.get("shelf_id")), shelves[0])
+        qty = max(1, min(12, _clean_int(call.data.get("quantity"), 1)))
+        on_shelf = [sp for sp in d["spirits"] if sp.get("shelf_id") == shelf["id"]]
+        next_pos = max((sp.get("position", 0) for sp in on_shelf), default=-1) + 1
+        for i in range(qty):
+            rec = _build_spirit_record(dict(call.data), bar["id"], shelf["id"], next_pos + i)
+            d["spirits"].append(rec)
+        if next_pos + qty > int(shelf.get("capacity") or 12):
+            shelf["capacity"] = next_pos + qty
+        await _persist(d)
+
+    async def svc_update_spirit(call: ServiceCall) -> None:
+        d = _get()
+        sid = call.data.get("spirit_id")
+        target = next((s for s in d["spirits"] if s.get("id") == sid), None)
+        if not target:
+            raise HomeAssistantError(f"Spiritueux introuvable : {sid}")
+        str_fields = (
+            "name", "brand", "distillery", "substyle", "country", "region", "age",
+            "vintage", "volume", "cask", "opened_date", "best_before", "liquid_color",
+            "tasting_notes", "aroma_profile", "serving_advice", "pairings", "cocktails",
+            "when_to_drink", "occasion", "notes",
+        )
+        for f in str_fields:
+            if f in call.data:
+                target[f] = str(call.data[f] or "").strip()
+        if "category" in call.data and call.data["category"] in CATEGORIES:
+            target["category"] = call.data["category"]
+        if "bottle_shape" in call.data and call.data["bottle_shape"] in VALID_SHAPES:
+            target["bottle_shape"] = call.data["bottle_shape"]
+        for nf in ("abv", "price", "estimated_value", "rating_ref"):
+            if nf in call.data:
+                target[nf] = max(0.0, _clean_float(call.data[nf], target.get(nf, 0.0)))
+        if "open_shelf_months" in call.data:
+            om = _clean_int(call.data["open_shelf_months"], target.get("open_shelf_months", 24))
+            if om > 0:
+                target["open_shelf_months"] = om
+        if "status" in call.data:
+            st = "opened" if call.data["status"] == "opened" else "sealed"
+            target["status"] = st
+            if st == "sealed":
+                target["fill_level"] = 100
+                target["opened_date"] = ""
+            elif not target.get("opened_date"):
+                target["opened_date"] = datetime.now().strftime("%Y-%m-%d")
+        if "fill_level" in call.data and target.get("status") == "opened":
+            target["fill_level"] = max(0, min(100, _clean_int(call.data["fill_level"], 100)))
+        await _persist(d)
+
+    async def svc_set_bottle_status(call: ServiceCall) -> None:
+        d = _get()
+        sid = call.data.get("spirit_id")
+        target = next((s for s in d["spirits"] if s.get("id") == sid), None)
+        if not target:
+            raise HomeAssistantError(f"Spiritueux introuvable : {sid}")
+        status = "opened" if call.data.get("status") == "opened" else "sealed"
+        target["status"] = status
+        if status == "opened":
+            if "fill_level" in call.data:
+                target["fill_level"] = max(0, min(100, _clean_int(call.data["fill_level"], 100)))
+            else:
+                target["fill_level"] = max(0, min(100, _clean_int(target.get("fill_level"), 100)))
+            opened_date = str(call.data.get("opened_date") or "").strip()
+            if opened_date:
+                target["opened_date"] = opened_date
+            elif not target.get("opened_date"):
+                target["opened_date"] = datetime.now().strftime("%Y-%m-%d")
+        else:
+            target["fill_level"] = 100
+            target["opened_date"] = ""
+        await _persist(d)
+
+    async def svc_log_tasting(call: ServiceCall) -> None:
+        d = _get()
+        sid = call.data.get("spirit_id")
+        target = next((s for s in d["spirits"] if s.get("id") == sid), None)
+        if not target:
+            raise HomeAssistantError(f"Spiritueux introuvable : {sid}")
+
+        rating = max(0.0, min(5.0, round(_clean_float(call.data.get("rating"), 0.0), 1)))
+        comment = str(call.data.get("comment") or "").strip()
+        serve_mode = str(call.data.get("serve_mode") or "Pur").strip() or "Pur"
+        tdate = str(call.data.get("date") or "").strip() or datetime.now().strftime("%Y-%m-%d")
+        pending = bool(call.data.get("pending_review", False))
+        finish = bool(call.data.get("finish_bottle", False))
+
+        rec: dict[str, Any] = {
+            "id": _uid(),
+            "spirit_id": sid,
+            "name": target.get("name", ""),
+            "brand": target.get("brand", ""),
+            "category": target.get("category", "other"),
+            "substyle": target.get("substyle", ""),
+            "age": target.get("age", ""),
+            "abv": target.get("abv", 0),
+            "price": target.get("price", 0),
+            "date": tdate,
+            "my_rating": rating,
+            "my_comment": comment,
+            "serve_mode": serve_mode,
+            "finished_bottle": finish,
+        }
+        if pending:
+            rec["pending_review"] = True
+
+        log = d.setdefault("tasting_log", [])
+        log.append(rec)
+        d["tasting_log"] = log[-1000:]
+
+        if finish:
+            d["spirits"].remove(target)
+        else:
+            if target.get("status") != "opened":
+                target["status"] = "opened"
+                if not target.get("opened_date"):
+                    target["opened_date"] = tdate
+            if "new_fill_level" in call.data and call.data["new_fill_level"] not in (None, ""):
+                target["fill_level"] = max(0, min(100, _clean_int(call.data["new_fill_level"], target.get("fill_level", 100))))
+
+        await _persist(d)
+
+    async def svc_update_tasting(call: ServiceCall) -> None:
+        d = _get()
+        tid = call.data.get("tasting_id")
+        target = next((t for t in d.get("tasting_log", []) if t.get("id") == tid), None)
+        if not target:
+            raise HomeAssistantError(f"Dégustation introuvable : {tid}")
+        if "rating" in call.data:
+            target["my_rating"] = max(0.0, min(5.0, round(_clean_float(call.data["rating"], 0.0), 1)))
+        if "comment" in call.data:
+            target["my_comment"] = str(call.data["comment"] or "").strip()
+        if "serve_mode" in call.data:
+            target["serve_mode"] = str(call.data["serve_mode"] or "Pur").strip()
+        if "date" in call.data and call.data["date"]:
+            target["date"] = str(call.data["date"]).strip()
+        if bool(call.data.get("pending_review", False)):
+            target["pending_review"] = True
+        else:
+            target.pop("pending_review", None)
+        await _persist(d)
+
+    async def svc_delete_tasting(call: ServiceCall) -> None:
+        d = _get()
+        tid = call.data.get("tasting_id")
+        d["tasting_log"] = [t for t in d.get("tasting_log", []) if t.get("id") != tid]
+        await _persist(d)
+
+    async def svc_remove_spirit(call: ServiceCall) -> None:
+        d = _get()
+        sid = call.data.get("spirit_id")
+        target = next((s for s in d["spirits"] if s.get("id") == sid), None)
+        if not target:
+            return
+        reason = str(call.data.get("reason") or "remove").strip().lower()
+        if reason not in ("remove", "sell", "gift"):
+            raise HomeAssistantError(f"Motif invalide : {reason}")
+        if reason in ("sell", "gift"):
+            exits = d.setdefault("exit_log", [])
+            sale_price = None
+            if reason == "sell" and call.data.get("sale_price") not in (None, ""):
+                sale_price = max(0.0, _clean_float(call.data.get("sale_price"), 0.0))
+            exits.append({
+                "id": _uid(),
+                "date": str(call.data.get("date") or "").strip() or datetime.now().strftime("%Y-%m-%d"),
+                "reason": reason,
+                "name": target.get("name", ""),
+                "category": target.get("category", "other"),
+                "recipient": str(call.data.get("recipient") or "").strip()[:120],
+                "comment": str(call.data.get("comment") or "").strip()[:400],
+                "sale_price": sale_price,
+                "estimated_value": target.get("estimated_value") or target.get("price") or 0,
+            })
+            d["exit_log"] = exits[-1000:]
+        d["spirits"].remove(target)
+        await _persist(d)
+
+    async def svc_delete_exit(call: ServiceCall) -> None:
+        d = _get()
+        eid = call.data.get("exit_id")
+        d["exit_log"] = [e for e in d.get("exit_log", []) if e.get("id") != eid]
+        await _persist(d)
+
+    async def svc_add_bar(call: ServiceCall) -> None:
+        d = _get()
+        name = str(call.data.get("name") or "").strip()
+        if not name:
+            raise HomeAssistantError("Nom de bar requis.")
+        d["bars"].append({
+            "id": _uid(),
+            "name": name,
+            "shelves": [{"id": _uid(), "name": "Étagère 1", "capacity": 12, "style": "oak"}],
+        })
+        await _persist(d)
+
+    async def svc_rename_bar(call: ServiceCall) -> None:
+        d = _get()
+        bid = call.data.get("bar_id")
+        name = str(call.data.get("name") or "").strip()
+        if not name:
+            raise HomeAssistantError("Nom de bar requis.")
+        bar = next((b for b in d["bars"] if b.get("id") == bid), None)
+        if not bar:
+            raise HomeAssistantError(f"Bar introuvable : {bid}")
+        bar["name"] = name
+        await _persist(d)
+
+    async def svc_remove_bar(call: ServiceCall) -> None:
+        d = _get()
+        bid = call.data.get("bar_id")
+        if len(d["bars"]) <= 1:
+            raise HomeAssistantError("Impossible de supprimer le dernier bar.")
+        if any((s.get("bar_id") or "main") == bid for s in d["spirits"]):
+            raise HomeAssistantError("Ce bar contient encore des bouteilles.")
+        d["bars"] = [b for b in d["bars"] if b.get("id") != bid]
+        await _persist(d)
+
+    async def svc_add_shelf(call: ServiceCall) -> None:
+        d = _get()
+        bar = _find_bar(d, call.data.get("bar_id"))
+        name = str(call.data.get("name") or "").strip() or f"Étagère {len(bar['shelves']) + 1}"
+        style = str(call.data.get("style") or "oak").strip().lower()
+        if style not in SHELF_STYLES:
+            style = "oak"
+        cap = max(2, min(40, _clean_int(call.data.get("capacity"), 12)))
+        bar["shelves"].append({"id": _uid(), "name": name, "capacity": cap, "style": style})
+        await _persist(d)
+
+    async def svc_update_shelf(call: ServiceCall) -> None:
+        d = _get()
+        bar = _find_bar(d, call.data.get("bar_id"))
+        shid = call.data.get("shelf_id")
+        sh = next((s for s in bar["shelves"] if s.get("id") == shid), None)
+        if not sh:
+            raise HomeAssistantError(f"Étagère introuvable : {shid}")
+        if "name" in call.data and str(call.data["name"]).strip():
+            sh["name"] = str(call.data["name"]).strip()
+        if "style" in call.data and call.data["style"] in SHELF_STYLES:
+            sh["style"] = call.data["style"]
+        if "capacity" in call.data:
+            sh["capacity"] = max(2, min(40, _clean_int(call.data["capacity"], 12)))
+        await _persist(d)
+
+    async def svc_remove_shelf(call: ServiceCall) -> None:
+        d = _get()
+        bar = _find_bar(d, call.data.get("bar_id"))
+        shid = call.data.get("shelf_id")
+        if len(bar["shelves"]) <= 1:
+            raise HomeAssistantError("Impossible de supprimer la dernière étagère du bar.")
+        attached = [sp for sp in d["spirits"] if sp.get("shelf_id") == shid]
+        target_sh = call.data.get("target_shelf_id")
+        if attached:
+            if not target_sh or target_sh == shid:
+                raise HomeAssistantError("Cette étagère contient encore des bouteilles.")
+            for sp in attached:
+                sp["shelf_id"] = target_sh
+        bar["shelves"] = [s for s in bar["shelves"] if s.get("id") != shid]
+        await _persist(d)
+
+    async def svc_move_spirit(call: ServiceCall) -> None:
+        d = _get()
+        sid = call.data.get("spirit_id")
+        target = next((s for s in d["spirits"] if s.get("id") == sid), None)
+        if not target:
+            raise HomeAssistantError(f"Spiritueux introuvable : {sid}")
+        if call.data.get("bar_id"):
+            bar = _find_bar(d, call.data["bar_id"])
+            target["bar_id"] = bar["id"]
+            if not call.data.get("shelf_id"):
+                target["shelf_id"] = bar["shelves"][0]["id"]
+        if call.data.get("shelf_id"):
+            target["shelf_id"] = call.data["shelf_id"]
+        if "position" in call.data:
+            target["position"] = max(0, _clean_int(call.data["position"], 0))
+        await _persist(d)
+
+    services = {
+        "add_spirit": svc_add_spirit,
+        "update_spirit": svc_update_spirit,
+        "set_bottle_status": svc_set_bottle_status,
+        "log_tasting": svc_log_tasting,
+        "update_tasting": svc_update_tasting,
+        "delete_tasting": svc_delete_tasting,
+        "remove_spirit": svc_remove_spirit,
+        "delete_exit": svc_delete_exit,
+        "add_bar": svc_add_bar,
+        "rename_bar": svc_rename_bar,
+        "remove_bar": svc_remove_bar,
+        "add_shelf": svc_add_shelf,
+        "update_shelf": svc_update_shelf,
+        "remove_shelf": svc_remove_shelf,
+        "move_spirit": svc_move_spirit,
+    }
+    for sname, handler in services.items():
+        hass.services.async_register(DOMAIN, sname, handler)
+
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Décharge proprement la plateforme Spiritueux."""
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unload_ok:
+        for sname in (
+            "add_spirit", "update_spirit", "set_bottle_status", "log_tasting",
+            "update_tasting", "delete_tasting", "remove_spirit", "delete_exit",
+            "add_bar", "rename_bar", "remove_bar", "add_shelf", "update_shelf",
+            "remove_shelf", "move_spirit",
+        ):
+            hass.services.async_remove(DOMAIN, sname)
+    return unload_ok

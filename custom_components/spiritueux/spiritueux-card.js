@@ -1,0 +1,1930 @@
+/**
+ * Spiritueux Card v1.0.0
+ * Gestion de collection de spiritueux pour Home Assistant
+ */
+
+const DOMAIN = "spiritueux";
+const CARD_VERSION = "1.0.0";
+
+const CATEGORIES = {
+  whisky:   { label: "Whisky",                emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
+  rum:      { label: "Rhum",                  emoji: "🏴‍☠️", shape: "rum",      color: "#9e4f1e", open_months: 24, low_fill_months: 6 },
+  gin:      { label: "Gin",                   emoji: "🌿", shape: "gin",      color: "#5ea8a7", open_months: 24, low_fill_months: 8 },
+  vodka:    { label: "Vodka",                 emoji: "❄️", shape: "tall",     color: "#8cb8d6", open_months: 36, low_fill_months: 12 },
+  cognac:   { label: "Cognac & Armagnac",     emoji: "🪵", shape: "decanter", color: "#a84a18", open_months: 24, low_fill_months: 6 },
+  tequila:  { label: "Tequila & Mezcal",      emoji: "🌵", shape: "tequila",  color: "#c4a35a", open_months: 24, low_fill_months: 6 },
+  liqueur:  { label: "Liqueur & Crème",       emoji: "🍯", shape: "liqueur",  color: "#b85c8a", open_months: 12, low_fill_months: 4 },
+  vermouth: { label: "Vermouth & Apéritif",   emoji: "🫒", shape: "wine",     color: "#9b2335", open_months: 3,  low_fill_months: 1 },
+  brandy:   { label: "Calvados & Eau-de-vie", emoji: "🍏", shape: "tall",     color: "#c4842b", open_months: 24, low_fill_months: 6 },
+  other:    { label: "Autre spiritueux",      emoji: "🍾", shape: "whisky",   color: "#8c7b6b", open_months: 18, low_fill_months: 6 },
+};
+
+const AROMA_AXES = ["Tourbé", "Boisé", "Fruité", "Épicé", "Floral", "Gourmand", "Marin", "Agrumes"];
+const FILL_LEVELS = [
+  { v: 100, label: "100%" },
+  { v: 75,  label: "75%" },
+  { v: 50,  label: "50%" },
+  { v: 25,  label: "25%" },
+  { v: 10,  label: "Fond" },
+];
+const SHELF_STYLES = {
+  oak:    "Chêne",
+  walnut: "Noyer",
+  brass:  "Laiton",
+  slate:  "Ardoise",
+};
+const SERVE_MODES = ["Pur", "2 gouttes d'eau", "Sur glace", "Cocktail"];
+const BARMAN_MOODS = [
+  "Digestif",
+  "Apéritif",
+  "Au coin du feu",
+  "Tourbé & intense",
+  "Doux & gourmand",
+  "Frais & fruité",
+  "Avec chocolat noir",
+  "Avec fromage",
+  "Avec cigare",
+];
+
+const DEFAULT_DATA = () => ({
+  bars: [{ id: "main", name: "Mon Bar", shelves: [{ id: "sh_main", name: "Étagère principale", capacity: 12, style: "oak" }] }],
+  spirits: [],
+  tasting_log: [],
+  exit_log: [],
+  ai_usage: {},
+});
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function fmtEur(v) {
+  const n = Math.round((parseFloat(v) || 0) * 100) / 100;
+  if (!n) return "";
+  return Number.isInteger(n) ? `${n} €` : `${n.toFixed(2).replace(".", ",")} €`;
+}
+
+function parseDateIso(raw) {
+  if (!raw || typeof raw !== "string") return null;
+  const m = raw.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function computeConservation(spirit, refDate = null) {
+  const today = refDate || new Date();
+  const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  const cat = CATEGORIES[spirit?.category] || CATEGORIES.other;
+  const status = spirit?.status || "sealed";
+
+  if (status !== "opened") {
+    const bb = parseDateIso(spirit?.best_before);
+    if (bb) {
+      const daysLeft = Math.round((bb.getTime() - todayUtc) / 86400000);
+      const monthsLeft = Math.round((daysLeft / 30.4375) * 10) / 10;
+      if (daysLeft <= 0) {
+        return { state: "urgent", months_open: 0, effective_months: 0, remaining_months: monthsLeft, reason: `Fermée — DLUO dépassée (${spirit.best_before})` };
+      }
+      if (daysLeft <= 60) {
+        return { state: "soon", months_open: 0, effective_months: 0, remaining_months: monthsLeft, reason: `Fermée — à boire avant ${spirit.best_before}` };
+      }
+    }
+    const base = parseInt(spirit?.open_shelf_months, 10) || cat.open_months;
+    return { state: "sealed", months_open: 0, effective_months: base, remaining_months: base, reason: "Fermée — conservation optimale" };
+  }
+
+  const base = Math.max(1, parseInt(spirit?.open_shelf_months, 10) || cat.open_months);
+  const low = cat.low_fill_months;
+  const fillRaw = parseInt(spirit?.fill_level ?? 100, 10);
+  const fill = Number.isNaN(fillRaw) ? 100 : Math.max(0, Math.min(100, fillRaw));
+
+  let effective = base;
+  if (fill <= 15) effective = Math.min(base, Math.max(1, Math.floor(low / 2)));
+  else if (fill <= 25) effective = Math.min(base, low);
+
+  const opened = parseDateIso(spirit?.opened_date);
+  const monthsOpen = opened ? Math.max(0, Math.round(((todayUtc - opened.getTime()) / 86400000 / 30.4375) * 10) / 10) : 0;
+  const remaining = Math.round((effective - monthsOpen) * 10) / 10;
+  const monthsLbl = monthsOpen >= 1 ? Math.round(monthsOpen) : monthsOpen;
+
+  let state = "ok";
+  let reason = `Ouverte depuis ${monthsLbl} mois · niveau ${fill}% (bonne tenue)`;
+  if (remaining <= 0 || (fill <= 15 && monthsOpen >= 2)) {
+    state = "urgent";
+    reason = fill <= 15
+      ? `Ouverte depuis ${monthsLbl} mois · fond de bouteille (${fill}%) — oxydation rapide`
+      : `Ouverte depuis ${monthsLbl} mois (seuil conseillé : ${effective} mois)`;
+  } else if (remaining <= Math.max(1, 0.25 * effective) || fill <= 25) {
+    state = "soon";
+    reason = fill <= 25
+      ? `Niveau bas (${fill}%) · ouverte depuis ${monthsLbl} mois — à finir sous ${Math.max(0, Math.round(remaining))} mois`
+      : `Ouverte depuis ${monthsLbl} mois · reste ~${Math.max(1, Math.round(remaining))} mois conseillés`;
+  }
+  return { state, months_open: monthsOpen, effective_months: effective, remaining_months: remaining, reason };
+}
+
+function parseAromaProfile(str) {
+  if (!str || typeof str !== "string") return null;
+  const norm = (x) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const map = Object.fromEntries(AROMA_AXES.map((a) => [norm(a), a]));
+  const out = {};
+  for (const part of str.split(/[|,;]/)) {
+    const m = part.match(/^\s*([^:%]+?)\s*[:\s]\s*(\d{1,3})\s*%?\s*$/);
+    if (!m) continue;
+    const axis = map[norm(m[1])];
+    if (axis) out[axis] = Math.max(0, Math.min(100, parseInt(m[2], 10)));
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+const SHAPE_PATHS = {
+  whisky:   "M24,14 L36,14 L36,34 L48,46 L48,128 Q48,134 42,134 L18,134 Q12,134 12,128 L12,46 L24,34 Z",
+  rum:      "M25,14 L35,14 L35,30 Q47,36 47,54 L45,126 Q45,134 39,134 L21,134 Q15,134 15,126 L13,54 Q13,36 25,30 Z",
+  gin:      "M24,14 L36,14 L36,32 L46,42 L46,128 Q46,134 40,134 L20,134 Q14,134 14,128 L14,42 L24,32 Z",
+  tall:     "M25,10 L35,10 L35,34 L43,46 L43,128 Q43,134 38,134 L22,134 Q17,134 17,128 L17,46 L25,34 Z",
+  decanter: "M24,16 L36,16 L36,36 Q52,44 52,78 Q52,126 42,134 L18,134 Q8,126 8,78 Q8,44 24,36 Z",
+  tequila:  "M25,12 L35,12 L35,30 L47,42 L47,126 Q47,134 40,134 L20,134 Q13,134 13,126 L13,42 L25,30 Z",
+  liqueur:  "M24,16 L36,16 L36,36 L49,54 L49,124 Q49,134 40,134 L20,134 Q11,134 11,124 L11,54 L24,36 Z",
+  wine:     "M25,10 L35,10 L35,44 Q43,54 43,66 L43,129 Q43,134 38,134 L22,134 Q17,134 17,129 L17,66 Q17,54 25,44 Z",
+};
+
+let _svgUid = 0;
+
+function bottleSVG(spirit, { large = false } = {}) {
+  const cat = CATEGORIES[spirit?.category] || CATEGORIES.other;
+  const shape = SHAPE_PATHS[spirit?.bottle_shape] ? spirit.bottle_shape : cat.shape;
+  const pathD = SHAPE_PATHS[shape] || SHAPE_PATHS.whisky;
+  const liqColor = /^#[0-9a-fA-F]{6}$/.test(spirit?.liquid_color || "") ? spirit.liquid_color : cat.color;
+  const isOpen = spirit?.status === "opened";
+  const fill = isOpen ? Math.max(0, Math.min(100, parseInt(spirit?.fill_level ?? 100, 10) || 0)) : 100;
+  // La zone utile du liquide va de y=42 (épaule) à y=134 (base), hauteur 92px
+  const liqH = Math.round((92 * fill) / 100);
+  const liqY = 134 - liqH;
+  const clipId = `spclip_${++_svgUid}`;
+  const w = large ? 76 : 44;
+  const h = large ? 176 : 102;
+  const capColor = isOpen ? "#a87744" : "#d49b4b";
+  return `
+    <svg class="sp-svg${large ? " sp-svg--lg" : ""}" viewBox="0 0 60 140" width="${w}" height="${h}" aria-hidden="true">
+      <defs>
+        <clipPath id="${clipId}"><path d="${pathD}"/></clipPath>
+      </defs>
+      <path d="${pathD}" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.22)" stroke-width="1.6"/>
+      ${liqH > 0 ? `<rect x="6" y="${liqY}" width="48" height="${liqH + 2}" fill="${esc(liqColor)}" fill-opacity="0.88" clip-path="url(#${clipId})"/>` : ""}
+      ${liqH > 2 ? `<rect x="8" y="${liqY}" width="44" height="2" fill="rgba(255,255,255,0.28)" clip-path="url(#${clipId})"/>` : ""}
+      <rect x="18" y="66" width="24" height="32" rx="2.5" fill="rgba(20,16,13,0.78)" stroke="rgba(212,155,75,0.45)" stroke-width="0.9" clip-path="url(#${clipId})"/>
+      <line x1="22" y1="76" x2="38" y2="76" stroke="#d49b4b" stroke-width="1.3" stroke-linecap="round"/>
+      <line x1="22" y1="82" x2="38" y2="82" stroke="rgba(255,255,255,0.4)" stroke-width="1"/>
+      <line x1="24" y1="88" x2="36" y2="88" stroke="rgba(255,255,255,0.25)" stroke-width="1"/>
+      <path d="M21,46 L21,126" stroke="rgba(255,255,255,0.16)" stroke-width="2" stroke-linecap="round"/>
+      <rect x="24" y="6" width="12" height="8" rx="1.5" fill="${capColor}"/>
+      ${!isOpen ? `<rect x="23" y="13" width="14" height="4" rx="1" fill="#e6be7a"/>` : ""}
+    </svg>`;
+}
+
+const CARD_CSS = `
+:host {
+  display:block;
+  --sp-bg:#14110f;
+  --sp-surface:#1d1815;
+  --sp-surface2:#26201b;
+  --sp-border:#382e26;
+  --sp-text:#f3ebe1;
+  --sp-muted:#b5a594;
+  --sp-gold:#d49b4b;
+  --sp-red:#e05656;
+  --sp-orange:#e59a3c;
+  --sp-green:#4eb57c;
+  font-family:'Inter',system-ui,-apple-system,sans-serif;
+  color:var(--sp-text);
+}
+* { box-sizing:border-box; }
+.sp-card {
+  background:radial-gradient(circle at top right, rgba(212,155,75,0.08), transparent 45%), var(--sp-bg);
+  border:1px solid var(--sp-border);
+  border-radius:16px;
+  padding:14px;
+  box-shadow:0 10px 28px rgba(0,0,0,0.35);
+}
+.sp-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+.sp-brand { display:flex; align-items:center; gap:10px; }
+.sp-title { font-family:'Playfair Display',Georgia,serif; font-size:1.25rem; font-weight:700; color:var(--sp-gold); letter-spacing:0.3px; }
+.sp-barsel {
+  background:var(--sp-surface2); color:var(--sp-text); border:1px solid var(--sp-border);
+  border-radius:8px; padding:4px 8px; font-size:0.84rem; font-family:inherit; cursor:pointer;
+}
+.sp-kpis { display:flex; gap:6px; flex-wrap:wrap; }
+.sp-kpi {
+  background:var(--sp-surface); border:1px solid var(--sp-border); border-radius:10px;
+  padding:5px 10px; font-size:0.78rem; color:var(--sp-muted); display:flex; align-items:center; gap:5px;
+}
+.sp-kpi b { color:var(--sp-text); font-size:0.88rem; }
+.sp-kpi--alert { border-color:rgba(224,86,86,0.55); background:rgba(224,86,86,0.12); color:#f5a3a3; }
+.sp-kpi--alert b { color:#ff7b7b; }
+.sp-actions { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+.sp-btn {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  border-radius:10px; border:1px solid var(--sp-border); background:var(--sp-surface2);
+  color:var(--sp-text); padding:8px 12px; font-size:0.84rem; font-weight:600; cursor:pointer; font-family:inherit;
+  transition:transform .12s, border-color .15s, background .15s;
+}
+.sp-btn:hover { border-color:var(--sp-gold); }
+.sp-btn:active { transform:scale(0.98); }
+.sp-btn--gold { background:linear-gradient(135deg,#d49b4b,#b67d2e); color:#19120b; border-color:#e0ac61; }
+.sp-btn--ghost { background:transparent; }
+.sp-pill-badge {
+  background:#e59a3c; color:#1a1206; border-radius:999px; padding:1px 6px; font-size:0.72rem; font-weight:700;
+}
+.sp-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+.sp-seg { display:inline-flex; background:var(--sp-surface); border:1px solid var(--sp-border); border-radius:10px; padding:2px; }
+.sp-seg-btn {
+  border:none; background:transparent; color:var(--sp-muted); padding:5px 10px; border-radius:8px;
+  font-size:0.8rem; font-weight:600; cursor:pointer; font-family:inherit;
+}
+.sp-seg-btn.active { background:var(--sp-surface2); color:var(--sp-gold); }
+.sp-chips { display:flex; gap:6px; flex-wrap:wrap; }
+.sp-chip {
+  border:1px solid var(--sp-border); background:var(--sp-surface); color:var(--sp-muted);
+  border-radius:999px; padding:4px 10px; font-size:0.76rem; font-weight:600; cursor:pointer; font-family:inherit;
+}
+.sp-chip.active { border-color:var(--sp-gold); background:rgba(212,155,75,0.16); color:var(--sp-gold); }
+.sp-shelves { display:flex; flex-direction:column; gap:14px; }
+.sp-shelf {
+  background:var(--sp-surface); border:1px solid var(--sp-border); border-radius:14px; padding:12px 12px 0; overflow:hidden;
+}
+.sp-shelf-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-size:0.84rem; color:var(--sp-muted); }
+.sp-shelf-head b { color:var(--sp-text); font-size:0.9rem; }
+.sp-shelf-row {
+  display:flex; align-items:flex-end; gap:10px; overflow-x:auto; padding:6px 4px 8px; min-height:142px;
+}
+.sp-bottle-slot {
+  flex:0 0 74px; display:flex; flex-direction:column; align-items:center; gap:3px;
+  cursor:pointer; padding:4px 3px 2px; border-radius:10px; transition:background .15s, transform .15s;
+}
+.sp-bottle-slot:hover { background:rgba(212,155,75,0.1); transform:translateY(-2px); }
+.sp-bstat {
+  font-size:0.66rem; font-weight:700; padding:1px 6px; border-radius:999px;
+  background:var(--sp-surface2); border:1px solid var(--sp-border); color:var(--sp-muted); white-space:nowrap;
+}
+.sp-bstat--ok     { border-color:rgba(78,181,124,0.45); color:#72d49b; background:rgba(78,181,124,0.12); }
+.sp-bstat--soon   { border-color:rgba(229,154,60,0.55); color:#f5b762; background:rgba(229,154,60,0.14); }
+.sp-bstat--urgent { border-color:rgba(224,86,86,0.65); color:#ff8888; background:rgba(224,86,86,0.16); }
+.sp-bname {
+  font-size:0.7rem; text-align:center; line-height:1.15; color:var(--sp-text);
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; max-width:72px;
+}
+.sp-bmeta { font-size:0.63rem; color:var(--sp-muted); white-space:nowrap; }
+.sp-add-ghost {
+  flex:0 0 58px; height:112px; border:1px dashed var(--sp-border); border-radius:10px;
+  display:flex; align-items:center; justify-content:center; color:var(--sp-muted); font-size:1.3rem;
+  cursor:pointer; margin-bottom:14px; transition:border-color .15s, color .15s;
+}
+.sp-add-ghost:hover { border-color:var(--sp-gold); color:var(--sp-gold); }
+.sp-plank { height:10px; margin:0 -12px; border-top:1px solid rgba(255,255,255,0.1); }
+.sp-plank--oak    { background:linear-gradient(180deg,#5c4028,#3c2716); }
+.sp-plank--walnut { background:linear-gradient(180deg,#3d281c,#24160e); }
+.sp-plank--brass  { background:linear-gradient(180deg,#8d6c34,#523c1a); }
+.sp-plank--slate  { background:linear-gradient(180deg,#394149,#22282d); }
+.sp-filters { display:grid; grid-template-columns:1fr auto auto; gap:8px; margin-bottom:10px; }
+@media (max-width:600px) { .sp-filters { grid-template-columns:1fr; } }
+.sp-input, .sp-select {
+  background:var(--sp-surface); color:var(--sp-text); border:1px solid var(--sp-border);
+  border-radius:9px; padding:7px 10px; font-size:0.84rem; font-family:inherit; width:100%;
+}
+.sp-list { display:flex; flex-direction:column; gap:8px; }
+.sp-lrow {
+  display:flex; align-items:center; gap:10px; background:var(--sp-surface); border:1px solid var(--sp-border);
+  border-radius:12px; padding:8px 10px; cursor:pointer; transition:border-color .15s;
+}
+.sp-lrow:hover { border-color:var(--sp-gold); }
+.sp-lrow-main { flex:1; min-width:0; }
+.sp-lrow-title { font-weight:600; font-size:0.9rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sp-lrow-sub { font-size:0.76rem; color:var(--sp-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
+.sp-lrow-right { display:flex; flex-direction:column; align-items:flex-end; gap:4px; }
+.sp-empty { text-align:center; padding:26px 10px; color:var(--sp-muted); font-size:0.86rem; }
+.sp-toast {
+  position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:99999;
+  background:#26201b; color:#f3ebe1; border:1px solid #d49b4b; border-radius:10px;
+  padding:9px 14px; font-size:0.84rem; font-weight:600; box-shadow:0 8px 24px rgba(0,0,0,0.5);
+}
+.sp-toast--error { border-color:#e05656; color:#ffb4b4; }
+`;
+
+const MODAL_CSS = `
+.spm-overlay {
+  position:fixed; inset:0; z-index:9999; background:rgba(8,6,5,0.74); backdrop-filter:blur(4px);
+  display:flex; align-items:center; justify-content:center; padding:14px;
+  font-family:'Inter',system-ui,-apple-system,sans-serif; color:#f3ebe1;
+}
+.spm-box {
+  width:100%; max-width:560px; max-height:90vh; display:flex; flex-direction:column;
+  background:#1a1512; border:1px solid #3c3026; border-radius:16px; overflow:hidden;
+  box-shadow:0 20px 50px rgba(0,0,0,0.6);
+}
+.spm-box--wide { max-width:700px; }
+.spm-header {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:13px 16px; border-bottom:1px solid #352b22; background:#211a16;
+}
+.spm-title { font-family:'Playfair Display',Georgia,serif; font-size:1.1rem; font-weight:700; color:#d49b4b; }
+.spm-close {
+  border:none; background:#2b221c; color:#d8c9b8; width:30px; height:30px; border-radius:8px;
+  cursor:pointer; font-size:1rem; font-weight:700;
+}
+.spm-body { padding:14px 16px; overflow-y:auto; flex:1; }
+.spm-footer {
+  display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;
+  padding:12px 16px; border-top:1px solid #352b22; background:#181310;
+}
+.spm-btn {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  border-radius:10px; border:1px solid #44372c; background:#28211b; color:#f3ebe1;
+  padding:8px 13px; font-size:0.84rem; font-weight:600; cursor:pointer; font-family:inherit;
+}
+.spm-btn:disabled { opacity:0.5; cursor:not-allowed; }
+.spm-btn--gold { background:linear-gradient(135deg,#d49b4b,#b67d2e); color:#19120b; border-color:#e0ac61; }
+.spm-btn--green { background:#2a5c41; border-color:#4eb57c; color:#eafff2; }
+.spm-btn--danger { background:#592222; border-color:#c94d4d; color:#ffdcdc; }
+.spm-btn--ghost { background:transparent; }
+.spm-tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+.spm-tab {
+  flex:1; min-width:90px; text-align:center; border:1px solid #3a2f26; background:#231c17;
+  color:#b5a594; border-radius:9px; padding:7px 8px; font-size:0.8rem; font-weight:600; cursor:pointer; font-family:inherit;
+}
+.spm-tab.active { border-color:#d49b4b; background:rgba(212,155,75,0.16); color:#d49b4b; }
+.spm-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+@media (max-width:540px) { .spm-grid { grid-template-columns:1fr; } }
+.spm-field { display:flex; flex-direction:column; gap:4px; margin-bottom:10px; }
+.spm-field--full { grid-column:1 / -1; }
+.spm-label { font-size:0.74rem; color:#b5a594; font-weight:600; }
+.spm-input, .spm-select, .spm-textarea {
+  background:#241e19; color:#f3ebe1; border:1px solid #3d3128; border-radius:8px;
+  padding:8px 10px; font-size:0.84rem; font-family:inherit; width:100%;
+}
+.spm-textarea { min-height:68px; resize:vertical; }
+.spm-hero { display:flex; gap:14px; align-items:center; background:#221c17; border:1px solid #382e26; border-radius:12px; padding:12px; margin-bottom:12px; }
+.spm-badges { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+.spm-badge { font-size:0.72rem; padding:2px 8px; border-radius:999px; background:#2c241d; border:1px solid #44382d; color:#e2d4c4; }
+.spm-banner { border-radius:10px; padding:10px 12px; font-size:0.82rem; margin-bottom:12px; border:1px solid; line-height:1.4; }
+.spm-banner--sealed { background:rgba(181,165,148,0.1); border-color:#504338; color:#d8c9b8; }
+.spm-banner--ok     { background:rgba(78,181,124,0.12); border-color:#4eb57c; color:#b8f0cf; }
+.spm-banner--soon   { background:rgba(229,154,60,0.14); border-color:#e59a3c; color:#ffd9a3; }
+.spm-banner--urgent { background:rgba(224,86,86,0.15); border-color:#e05656; color:#ffbebe; }
+.spm-fillbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+.spm-fillbtn {
+  flex:1; min-width:52px; border:1px solid #42352b; background:#241e19; color:#cbbba8;
+  border-radius:8px; padding:7px 4px; font-size:0.78rem; font-weight:700; cursor:pointer; font-family:inherit;
+}
+.spm-fillbtn.active { border-color:#d49b4b; background:rgba(212,155,75,0.2); color:#f2c77d; }
+.spm-card { background:#211b16; border:1px solid #372d25; border-radius:10px; padding:10px 12px; margin-bottom:10px; font-size:0.82rem; line-height:1.45; }
+.spm-aroma-row { display:flex; align-items:center; gap:8px; margin-bottom:4px; font-size:0.75rem; }
+.spm-aroma-lbl { width:72px; color:#cbbba8; }
+.spm-aroma-track { flex:1; height:7px; background:#2e2620; border-radius:999px; overflow:hidden; }
+.spm-aroma-bar { height:100%; background:linear-gradient(90deg,#b67d2e,#e4b468); border-radius:999px; }
+.spm-stars { display:flex; gap:6px; font-size:1.5rem; cursor:pointer; }
+.spm-star { color:#5d4f42; }
+.spm-star.on { color:#d49b4b; }
+.spm-chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+.spm-chip {
+  border:1px solid #3f3329; background:#231c17; color:#cbbba8; border-radius:999px;
+  padding:5px 10px; font-size:0.76rem; font-weight:600; cursor:pointer; font-family:inherit;
+}
+.spm-chip.active { border-color:#d49b4b; background:rgba(212,155,75,0.18); color:#d49b4b; }
+.spm-jrow {
+  display:flex; justify-content:space-between; align-items:flex-start; gap:8px;
+  background:#221c17; border:1px solid #382e26; border-radius:10px; padding:9px 11px; margin-bottom:8px;
+}
+.spm-jrow--click { cursor:pointer; }
+.spm-jrow--click:hover { border-color:#d49b4b; }
+.spm-kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px; }
+.spm-kpi { background:#221c17; border:1px solid #382e26; border-radius:10px; padding:8px; text-align:center; }
+.spm-kpi b { display:block; font-size:1.05rem; color:#d49b4b; }
+.spm-kpi span { font-size:0.72rem; color:#b5a594; }
+.spm-muted { color:#b5a594; font-size:0.8rem; }
+.spm-scope { display:flex; gap:6px; margin-bottom:10px; }
+.spm-scope-btn {
+  flex:1; padding:6px 8px; border-radius:8px; border:1px solid #3d3128; background:#241e19;
+  color:#b5a594; font-size:0.78rem; font-weight:600; cursor:pointer; font-family:inherit;
+}
+.spm-scope-btn.active { border-color:#d49b4b; background:rgba(212,155,75,0.16); color:#d49b4b; }
+`;
+
+class SpiritueuxCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = {};
+    this._data = DEFAULT_DATA();
+    this._barId = null;
+    this._view = "shelves";
+    this._quickFilter = "all";
+    this._search = "";
+    this._catFilter = "";
+    this._sort = "name";
+    this._modal = null;
+    this._modalStyle = null;
+    this._unsub = null;
+    this._barmanTab = "recommend";
+    this._barmanScope = "all";
+    this._journalTab = "tasting";
+    this._journalPendingOnly = false;
+    this._addTab = "photo";
+  }
+
+  static getStubConfig() {
+    return { title: "Spiritueux" };
+  }
+
+  setConfig(config) {
+    this._config = { ...(config || {}) };
+    if (this._config.bar_id) this._barId = this._config.bar_id;
+    this._render();
+  }
+
+  getCardSize() {
+    return 6;
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (first && hass) {
+      this._fetchData();
+      this._subscribe();
+    }
+  }
+
+  disconnectedCallback() {
+    if (this._unsub) {
+      try { this._unsub(); } catch (e) {}
+      this._unsub = null;
+    }
+    this._closeModal();
+  }
+
+  async _subscribe() {
+    if (!this._hass?.connection || this._unsub) return;
+    try {
+      this._unsub = await this._hass.connection.subscribeEvents(
+        () => this._fetchData(),
+        `${DOMAIN}_updated`
+      );
+    } catch (e) {}
+  }
+
+  async _fetchData() {
+    if (!this._hass?.connection) return;
+    try {
+      const raw = await this._hass.connection.sendMessagePromise({ type: `${DOMAIN}/get_data` });
+      this._data = this._projectData(raw);
+    } catch (e) {
+      this._data = this._data || DEFAULT_DATA();
+    }
+    if (!this._modal) this._render();
+  }
+
+  _projectData(raw) {
+    const bars = raw?.bars?.length ? raw.bars : DEFAULT_DATA().bars;
+    let bid = this._config?.bar_id || this._barId;
+    if (!bid) {
+      try { bid = localStorage.getItem("spiritueux-bar"); } catch (e) {}
+    }
+    const bar = bars.find((b) => b.id === bid) || bars[0];
+    this._barId = bar.id;
+    const allSpirits = raw?.spirits || [];
+    const barSpirits = allSpirits.filter((s) => (s.bar_id || "main") === bar.id);
+    return {
+      bar,
+      bars,
+      spirits: barSpirits,
+      all_spirits: allSpirits,
+      tasting_log: raw?.tasting_log || [],
+      exit_log: raw?.exit_log || [],
+      ai_usage: raw?.ai_usage || {},
+    };
+  }
+
+  async _callService(service, data) {
+    try {
+      await this._hass.callService(DOMAIN, service, data);
+      await this._fetchData();
+      return true;
+    } catch (err) {
+      this._showToast("error", `Erreur : ${err?.message || err}`);
+      return false;
+    }
+  }
+
+  _showToast(kind, msg) {
+    const old = this.shadowRoot.querySelector(".sp-toast");
+    if (old) old.remove();
+    const el = document.createElement("div");
+    el.className = `sp-toast${kind === "error" ? " sp-toast--error" : ""}`;
+    el.textContent = msg;
+    this.shadowRoot.appendChild(el);
+    setTimeout(() => el.remove(), 3200);
+  }
+
+  _barNameOf(spirit) {
+    const bar = (this._data?.bars || []).find((b) => b.id === (spirit?.bar_id || "main"));
+    return bar?.name || "Bar";
+  }
+
+  _shelfNameOf(spirit) {
+    for (const b of (this._data?.bars || [])) {
+      const sh = (b.shelves || []).find((x) => x.id === spirit?.shelf_id);
+      if (sh) return sh.name;
+    }
+    return "Étagère";
+  }
+
+  _filteredSpirits(source = null) {
+    let list = (source || this._data?.spirits || []).slice();
+    if (this._quickFilter === "opened") list = list.filter((s) => s.status === "opened");
+    else if (this._quickFilter === "sealed") list = list.filter((s) => s.status !== "opened");
+    else if (this._quickFilter === "urgent") {
+      list = list.filter((s) => {
+        const st = computeConservation(s).state;
+        return st === "urgent" || st === "soon";
+      });
+    }
+    if (this._catFilter) list = list.filter((s) => s.category === this._catFilter);
+    if (this._search) {
+      const q = this._search.toLowerCase();
+      list = list.filter((s) =>
+        [s.name, s.brand, s.distillery, s.substyle, s.country, s.region, s.cask, s.notes]
+          .some((f) => String(f || "").toLowerCase().includes(q))
+      );
+    }
+    const valOf = (x) => parseFloat(x.estimated_value || x.price || 0);
+    list.sort((a, b) => {
+      if (this._sort === "price_desc") return (parseFloat(b.price) || 0) - (parseFloat(a.price) || 0);
+      if (this._sort === "value_desc") return valOf(b) - valOf(a);
+      if (this._sort === "abv_desc") return (parseFloat(b.abv) || 0) - (parseFloat(a.abv) || 0);
+      if (this._sort === "fill_asc") return (parseInt(a.fill_level, 10) || 100) - (parseInt(b.fill_level, 10) || 100);
+      if (this._sort === "open_asc") return String(a.opened_date || "9999").localeCompare(String(b.opened_date || "9999"));
+      return String(a.name || "").localeCompare(String(b.name || ""));
+    });
+    return list;
+  }
+
+  _statusBadgeHTML(s) {
+    if (s.status !== "opened") return `<span class="sp-bstat">🔒 Fermée</span>`;
+    const cons = computeConservation(s);
+    const fill = parseInt(s.fill_level ?? 100, 10);
+    const dot = cons.state === "urgent" ? "🔴" : cons.state === "soon" ? "🟠" : "🟢";
+    const cls = cons.state === "urgent" ? "sp-bstat--urgent" : cons.state === "soon" ? "sp-bstat--soon" : "sp-bstat--ok";
+    return `<span class="sp-bstat ${cls}" title="${esc(cons.reason)}">${dot} ${fill}%</span>`;
+  }
+
+  _render() {
+    const data = this._data || DEFAULT_DATA();
+    const spirits = data.spirits || [];
+    const bar = data.bar || data.bars[0];
+    const openedCount = spirits.filter((s) => s.status === "opened").length;
+    const urgentCount = spirits.filter((s) => computeConservation(s).state === "urgent").length;
+    const totalVal = spirits.reduce((sum, s) => sum + (parseFloat(s.estimated_value || s.price || 0) || 0), 0);
+    const pendingReviews = (data.tasting_log || []).filter((t) => t.pending_review === true).length;
+    const filtered = this._filteredSpirits(spirits);
+    const hasFilter = this._quickFilter !== "all" || !!this._search || !!this._catFilter;
+
+    let bodyHTML = "";
+    if (this._view === "shelves") {
+      const shelves = bar.shelves || [];
+      bodyHTML = `<div class="sp-shelves">${shelves.map((sh) => {
+        const onShelf = filtered
+          .filter((s) => s.shelf_id === sh.id)
+          .sort((a, b) => (a.position || 0) - (b.position || 0));
+        if (hasFilter && !onShelf.length) return "";
+        const styleCls = `sp-plank--${SHELF_STYLES[sh.style] ? sh.style : "oak"}`;
+        return `
+          <div class="sp-shelf">
+            <div class="sp-shelf-head">
+              <b>${esc(sh.name)}</b>
+              <span>${onShelf.length} / ${sh.capacity || 12} bout.</span>
+            </div>
+            <div class="sp-shelf-row">
+              ${onShelf.map((s) => `
+                <div class="sp-bottle-slot" data-open-id="${esc(s.id)}" title="${esc(s.name)}">
+                  ${this._statusBadgeHTML(s)}
+                  ${bottleSVG(s)}
+                  <div class="sp-bname">${esc(s.name)}</div>
+                  <div class="sp-bmeta">${[s.age, s.abv ? `${s.abv}%` : ""].filter(Boolean).map(esc).join(" · ") || esc((CATEGORIES[s.category] || CATEGORIES.other).label)}</div>
+                </div>`).join("")}
+              <div class="sp-add-ghost" data-add-shelf="${esc(sh.id)}" title="Ajouter sur ${esc(sh.name)}">+</div>
+            </div>
+            <div class="sp-plank ${styleCls}"></div>
+          </div>`;
+      }).join("") || `<div class="sp-empty">Aucune bouteille ne correspond au filtre actif.</div>`}</div>`;
+    } else {
+      const catOpts = [`<option value="">Toutes catégories</option>`]
+        .concat(Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${this._catFilter === k ? "selected" : ""}>${v.emoji} ${v.label}</option>`))
+        .join("");
+      bodyHTML = `
+        <div class="sp-filters">
+          <input class="sp-input" id="sp-search" type="text" placeholder="🔍 Rechercher un whisky, rhum, fût, pays..." value="${esc(this._search)}">
+          <select class="sp-select" id="sp-cat">${catOpts}</select>
+          <select class="sp-select" id="sp-sort">
+            <option value="name" ${this._sort === "name" ? "selected" : ""}>Nom A→Z</option>
+            <option value="value_desc" ${this._sort === "value_desc" ? "selected" : ""}>Valeur ↓</option>
+            <option value="price_desc" ${this._sort === "price_desc" ? "selected" : ""}>Prix ↓</option>
+            <option value="abv_desc" ${this._sort === "abv_desc" ? "selected" : ""}>Degré ↓</option>
+            <option value="fill_asc" ${this._sort === "fill_asc" ? "selected" : ""}>Niveau ↑</option>
+            <option value="open_asc" ${this._sort === "open_asc" ? "selected" : ""}>Ouverture ↑</option>
+          </select>
+        </div>
+        <div class="sp-list">
+          ${filtered.length ? filtered.map((s) => {
+            const cat = CATEGORIES[s.category] || CATEGORIES.other;
+            const sub = [cat.label, s.substyle, s.age, s.abv ? `${s.abv}%` : "", this._shelfNameOf(s)].filter(Boolean).map(esc).join(" · ");
+            return `
+              <div class="sp-lrow" data-open-id="${esc(s.id)}">
+                ${bottleSVG(s)}
+                <div class="sp-lrow-main">
+                  <div class="sp-lrow-title">${esc(s.name)}</div>
+                  <div class="sp-lrow-sub">${sub}</div>
+                </div>
+                <div class="sp-lrow-right">
+                  ${this._statusBadgeHTML(s)}
+                  <span class="sp-bmeta">${esc(fmtEur(s.estimated_value || s.price))}</span>
+                </div>
+              </div>`;
+          }).join("") : `<div class="sp-empty">Aucune bouteille trouvée.</div>`}
+        </div>`;
+    }
+
+    const barSel = (!this._config?.bar_id && data.bars.length > 1)
+      ? `<select class="sp-barsel" id="sp-barsel">${data.bars.map((b) => `<option value="${esc(b.id)}" ${b.id === bar.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select>`
+      : `<span class="sp-bmeta" style="font-size:0.84rem">${esc(bar.name)}</span>`;
+
+    this.shadowRoot.innerHTML = `
+      <style>${CARD_CSS}</style>
+      <div class="sp-card">
+        <div class="sp-head">
+          <div class="sp-brand">
+            <span class="sp-title">${esc(this._config?.title || "🥃 Spiritueux")}</span>
+            ${barSel}
+          </div>
+          <div class="sp-kpis">
+            <span class="sp-kpi"><b>${spirits.length}</b> bout.</span>
+            <span class="sp-kpi">🔓 <b>${openedCount}</b> ouv.</span>
+            ${urgentCount > 0 ? `<span class="sp-kpi sp-kpi--alert">🔴 <b>${urgentCount}</b> à finir</span>` : ""}
+            ${totalVal > 0 ? `<span class="sp-kpi"><b>${Math.round(totalVal)} €</b></span>` : ""}
+          </div>
+        </div>
+        <div class="sp-actions">
+          <button class="sp-btn sp-btn--gold" id="btn-add">+ Ajouter</button>
+          <button class="sp-btn" id="btn-barman">🍸 Barman IA</button>
+          <button class="sp-btn" id="btn-journal">📓 Journal${pendingReviews > 0 ? ` <span class="sp-pill-badge">⏳ ${pendingReviews}</span>` : ""}</button>
+          <button class="sp-btn sp-btn--ghost" id="btn-settings">⚙️ Bar</button>
+        </div>
+        <div class="sp-toolbar">
+          <div class="sp-seg">
+            <button class="sp-seg-btn ${this._view === "shelves" ? "active" : ""}" data-view="shelves">🥃 Étagères</button>
+            <button class="sp-seg-btn ${this._view === "list" ? "active" : ""}" data-view="list">📋 Liste</button>
+          </div>
+          <div class="sp-chips">
+            <button class="sp-chip ${this._quickFilter === "all" ? "active" : ""}" data-qf="all">Toutes</button>
+            <button class="sp-chip ${this._quickFilter === "opened" ? "active" : ""}" data-qf="opened">🔓 Ouvertes</button>
+            <button class="sp-chip ${this._quickFilter === "sealed" ? "active" : ""}" data-qf="sealed">🔒 Fermées</button>
+            <button class="sp-chip ${this._quickFilter === "urgent" ? "active" : ""}" data-qf="urgent">🔴 À finir</button>
+          </div>
+        </div>
+        ${bodyHTML}
+      </div>`;
+
+    this._bindMainEvents();
+  }
+
+  _bindMainEvents() {
+    const r = this.shadowRoot;
+    r.querySelector("#sp-barsel")?.addEventListener("change", (e) => {
+      this._barId = e.target.value;
+      try { localStorage.setItem("spiritueux-bar", this._barId); } catch (err) {}
+      this._data = this._projectData({ ...this._data, spirits: this._data.all_spirits });
+      this._render();
+    });
+    r.querySelector("#btn-add")?.addEventListener("click", () => this._openModal("add", {}));
+    r.querySelector("#btn-barman")?.addEventListener("click", () => this._openModal("barman", {}));
+    r.querySelector("#btn-journal")?.addEventListener("click", () => this._openModal("journal", {}));
+    r.querySelector("#btn-settings")?.addEventListener("click", () => this._openModal("settings", {}));
+
+    r.querySelectorAll("[data-view]").forEach((b) =>
+      b.addEventListener("click", () => { this._view = b.dataset.view; this._render(); })
+    );
+    r.querySelectorAll("[data-qf]").forEach((b) =>
+      b.addEventListener("click", () => { this._quickFilter = b.dataset.qf; this._render(); })
+    );
+    r.querySelectorAll("[data-open-id]").forEach((el) =>
+      el.addEventListener("click", () => {
+        const sp = (this._data?.all_spirits || []).find((x) => x.id === el.dataset.openId);
+        if (sp) this._openModal("detail", { spirit: sp });
+      })
+    );
+    r.querySelectorAll("[data-add-shelf]").forEach((el) =>
+      el.addEventListener("click", () => this._openModal("add", { shelf_id: el.dataset.addShelf }))
+    );
+
+    r.querySelector("#sp-search")?.addEventListener("input", (e) => {
+      this._search = e.target.value;
+      this._render();
+      const inp = this.shadowRoot.querySelector("#sp-search");
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    });
+    r.querySelector("#sp-cat")?.addEventListener("change", (e) => { this._catFilter = e.target.value; this._render(); });
+    r.querySelector("#sp-sort")?.addEventListener("change", (e) => { this._sort = e.target.value; this._render(); });
+  }
+
+  // ── Modales ────────────────────────────────────────────────────────────────
+
+  _openModal(type, opts = {}) {
+    this._closeModal();
+    const style = document.createElement("style");
+    style.textContent = MODAL_CSS;
+    document.head.appendChild(style);
+    this._modalStyle = style;
+
+    const overlay = document.createElement("div");
+    overlay.className = "spm-overlay";
+    const box = document.createElement("div");
+    box.className = `spm-box${type === "barman" || type === "journal" ? " spm-box--wide" : ""}`;
+
+    if (type === "add") box.innerHTML = this._addModalHTML(opts);
+    else if (type === "detail") box.innerHTML = this._detailHTML(opts.spirit);
+    else if (type === "tasting") box.innerHTML = this._tastingFormHTML(opts.spirit);
+    else if (type === "tastingedit") box.innerHTML = this._tastingEditHTML(opts.entry);
+    else if (type === "release") box.innerHTML = this._releaseHTML(opts.spirit);
+    else if (type === "barman") box.innerHTML = this._barmanHTML();
+    else if (type === "journal") box.innerHTML = this._journalHTML();
+    else if (type === "settings") box.innerHTML = this._settingsHTML();
+
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    this._modal = overlay;
+
+    overlay.addEventListener("click", (e) => { if (e.target === overlay) this._closeModal(); });
+    box.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => this._closeModal()));
+
+    if (type === "add") this._bindAddModal(box, opts);
+    else if (type === "detail") this._bindDetailModal(box, opts.spirit);
+    else if (type === "tasting") this._bindTastingForm(box, opts.spirit);
+    else if (type === "tastingedit") this._bindTastingEdit(box, opts.entry);
+    else if (type === "release") this._bindReleaseModal(box, opts.spirit);
+    else if (type === "barman") this._bindBarmanModal(box);
+    else if (type === "journal") this._bindJournalModal(box);
+    else if (type === "settings") this._bindSettingsModal(box);
+  }
+
+  _closeModal() {
+    this._modal?.remove();
+    this._modal = null;
+    this._modalStyle?.remove();
+    this._modalStyle = null;
+  }
+
+  // ── Ajout / Édition ────────────────────────────────────────────────────────
+
+  _addModalHTML(opts = {}) {
+    const edit = opts.edit || null;
+    const dup = opts.duplicate || null;
+    const seed = edit || dup || opts.draft || {};
+    const isEdit = !!edit;
+    const tab = isEdit ? "form" : (this._addTab || "photo");
+    const today = new Date().toISOString().slice(0, 10);
+    const bars = this._data?.bars || [];
+    const targetBar = bars.find((b) => b.id === (seed.bar_id || this._barId)) || bars[0];
+    const shelves = targetBar?.shelves || [];
+    const targetShelf = seed.shelf_id || opts.shelf_id || shelves[0]?.id || "";
+    const cat = seed.category || "whisky";
+    const status = seed.status === "opened" ? "opened" : "sealed";
+
+    return `
+      <div class="spm-header">
+        <span class="spm-title">${isEdit ? "✏️ Modifier le spiritueux" : "🥃 Ajouter un spiritueux"}</span>
+        <button class="spm-close" data-close>✕</button>
+      </div>
+      <div class="spm-body">
+        ${!isEdit ? `
+        <div class="spm-tabs" id="add-tabs">
+          <button type="button" class="spm-tab ${tab === "photo" ? "active" : ""}" data-atab="photo">📷 Photo IA</button>
+          <button type="button" class="spm-tab ${tab === "search" ? "active" : ""}" data-atab="search">🔍 Recherche IA</button>
+          <button type="button" class="spm-tab ${tab === "form" ? "active" : ""}" data-atab="form">✍️ Formulaire</button>
+        </div>
+        <div id="add-pane-photo" style="display:${tab === "photo" ? "block" : "none"}">
+          <div class="spm-card">Prenez en photo ou sélectionnez l'étiquette d'une bouteille : Gemini identifie automatiquement le spiritueux, son degré, son prix, ses arômes et ses conseils de service.</div>
+          <div class="spm-field">
+            <label class="spm-label">Photo de la bouteille / étiquette</label>
+            <input class="spm-input" type="file" id="sp-photo-inp" accept="image/*" capture="environment">
+          </div>
+          <div id="sp-photo-status" class="spm-muted"></div>
+        </div>
+        <div id="add-pane-search" style="display:${tab === "search" ? "block" : "none"}">
+          <div class="spm-field">
+            <label class="spm-label">Nom du spiritueux à rechercher</label>
+            <div style="display:flex;gap:8px">
+              <input class="spm-input" type="text" id="sp-ai-query" placeholder="ex. Lagavulin 16, Diplomatico Reserva, Monkey 47...">
+              <button type="button" class="spm-btn spm-btn--gold" id="sp-ai-go">Chercher</button>
+            </div>
+          </div>
+          <div id="sp-ai-results"></div>
+        </div>` : ""}
+
+        <div id="add-pane-form" style="display:${tab === "form" ? "block" : "none"}">
+          <div class="spm-grid">
+            <div class="spm-field spm-field--full">
+              <label class="spm-label">Nom complet *</label>
+              <input class="spm-input" id="f-name" value="${esc(seed.name || "")}" placeholder="ex. Lagavulin 16 ans">
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Catégorie</label>
+              <select class="spm-select" id="f-category">
+                ${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${cat === k ? "selected" : ""}>${v.emoji} ${v.label}</option>`).join("")}
+              </select>
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Style / Appellation</label>
+              <input class="spm-input" id="f-substyle" value="${esc(seed.substyle || "")}" placeholder="Single Malt Islay, Rhum Agricole...">
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Marque / Maison</label>
+              <input class="spm-input" id="f-brand" value="${esc(seed.brand || "")}">
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Distillerie</label>
+              <input class="spm-input" id="f-distillery" value="${esc(seed.distillery || "")}">
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Pays</label>
+              <input class="spm-input" id="f-country" value="${esc(seed.country || "")}">
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Région</label>
+              <input class="spm-input" id="f-region" value="${esc(seed.region || "")}">
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Âge / Compte d'âge</label>
+              <input class="spm-input" id="f-age" value="${esc(seed.age || "")}" placeholder="16 ans, XO, VSOP...">
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Degré (% ABV)</label>
+              <input class="spm-input" id="f-abv" type="number" step="0.1" value="${esc(seed.abv || "")}">
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Contenance</label>
+              <input class="spm-input" id="f-volume" value="${esc(seed.volume || "70cl")}">
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Fût / Vieillissement</label>
+              <input class="spm-input" id="f-cask" value="${esc(seed.cask || "")}" placeholder="Ex-Bourbon & Sherry">
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Prix d'achat (€)</label>
+              <input class="spm-input" id="f-price" type="number" step="0.5" value="${esc(seed.price || "")}">
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Valeur estimée (€)</label>
+              <input class="spm-input" id="f-estval" type="number" step="0.5" value="${esc(seed.estimated_value || seed.price || "")}">
+            </div>
+            ${!isEdit ? `
+            <div class="spm-field">
+              <label class="spm-label">Bar</label>
+              <select class="spm-select" id="f-bar">
+                ${bars.map((b) => `<option value="${esc(b.id)}" ${b.id === targetBar?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Étagère</label>
+              <select class="spm-select" id="f-shelf">
+                ${shelves.map((s) => `<option value="${esc(s.id)}" ${s.id === targetShelf ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Quantité</label>
+              <input class="spm-input" id="f-qty" type="number" min="1" max="12" value="1">
+            </div>` : ""}
+            <div class="spm-field">
+              <label class="spm-label">Statut d'ouverture</label>
+              <select class="spm-select" id="f-status">
+                <option value="sealed" ${status === "sealed" ? "selected" : ""}>🔒 Fermée</option>
+                <option value="opened" ${status === "opened" ? "selected" : ""}>🔓 Ouverte</option>
+              </select>
+            </div>
+            <div class="spm-field" id="f-fill-wrap" style="display:${status === "opened" ? "flex" : "none"}">
+              <label class="spm-label">Niveau restant (%)</label>
+              <select class="spm-select" id="f-fill">
+                ${FILL_LEVELS.map((fl) => `<option value="${fl.v}" ${(parseInt(seed.fill_level ?? 100, 10) === fl.v) ? "selected" : ""}>${fl.label}</option>`).join("")}
+              </select>
+            </div>
+            <div class="spm-field" id="f-odate-wrap" style="display:${status === "opened" ? "flex" : "none"}">
+              <label class="spm-label">Date d'ouverture</label>
+              <input class="spm-input" id="f-odate" type="date" value="${esc(seed.opened_date || today)}">
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Tenue ouverte conseillée (mois)</label>
+              <input class="spm-input" id="f-shelfmonths" type="number" min="1" max="120" value="${esc(seed.open_shelf_months || CATEGORIES[cat].open_months)}">
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Forme de bouteille</label>
+              <select class="spm-select" id="f-shape">
+                ${Object.keys(SHAPE_PATHS).map((sh) => `<option value="${sh}" ${(seed.bottle_shape || CATEGORIES[cat].shape) === sh ? "selected" : ""}>${sh}</option>`).join("")}
+              </select>
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Couleur liquide</label>
+              <input class="spm-input" id="f-color" type="color" value="${esc(seed.liquid_color || CATEGORIES[cat].color)}" style="height:36px;padding:3px">
+            </div>
+            <div class="spm-field spm-field--full">
+              <label class="spm-label">Notes de dégustation</label>
+              <textarea class="spm-textarea" id="f-tasting">${esc(seed.tasting_notes || "")}</textarea>
+            </div>
+            <div class="spm-field spm-field--full">
+              <label class="spm-label">Profil aromatique (Axe:NN|...)</label>
+              <input class="spm-input" id="f-aromas" value="${esc(seed.aroma_profile || "")}" placeholder="Tourbé:40|Boisé:25|Marin:20|Épicé:15">
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Conseil de service</label>
+              <input class="spm-input" id="f-serving" value="${esc(seed.serving_advice || "")}" placeholder="Pur dans un verre tulipe...">
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Quand la boire</label>
+              <input class="spm-input" id="f-when" value="${esc(seed.when_to_drink || "")}" placeholder="Digestif, apéritif...">
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Accords</label>
+              <input class="spm-input" id="f-pairings" value="${esc(seed.pairings || "")}" placeholder="Chocolat noir 70%, Roquefort...">
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Idées cocktails</label>
+              <input class="spm-input" id="f-cocktails" value="${esc(seed.cocktails || "")}">
+            </div>
+            <div class="spm-field spm-field--full">
+              <label class="spm-label">Notes personnelles</label>
+              <input class="spm-input" id="f-notes" value="${esc(seed.notes || "")}">
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="spm-footer">
+        <button class="spm-btn spm-btn--ghost" data-close>Annuler</button>
+        <button class="spm-btn spm-btn--gold" id="f-save" style="display:${tab === "form" ? "inline-flex" : "none"}">💾 ${isEdit ? "Enregistrer" : "Ajouter au bar"}</button>
+      </div>`;
+  }
+
+  _bindAddModal(box, opts = {}) {
+    const isEdit = !!opts.edit;
+    const switchTab = (tab) => {
+      this._addTab = tab;
+      box.querySelectorAll("[data-atab]").forEach((b) => b.classList.toggle("active", b.dataset.atab === tab));
+      ["photo", "search", "form"].forEach((p) => {
+        const el = box.querySelector(`#add-pane-${p}`);
+        if (el) el.style.display = p === tab ? "block" : "none";
+      });
+      const saveBtn = box.querySelector("#f-save");
+      if (saveBtn) saveBtn.style.display = tab === "form" ? "inline-flex" : "none";
+    };
+    box.querySelectorAll("[data-atab]").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.atab)));
+
+    const fillFormFromAI = (sp) => {
+      const set = (id, val) => { const el = box.querySelector(id); if (el && val != null && val !== "") el.value = String(val); };
+      set("#f-name", sp.name);
+      set("#f-category", sp.category);
+      set("#f-substyle", sp.substyle);
+      set("#f-brand", sp.brand);
+      set("#f-distillery", sp.distillery);
+      set("#f-country", sp.country);
+      set("#f-region", sp.region);
+      set("#f-age", sp.age);
+      set("#f-abv", sp.abv);
+      set("#f-volume", sp.volume);
+      set("#f-cask", sp.cask);
+      set("#f-price", sp.price);
+      set("#f-estval", sp.estimated_value || sp.price);
+      set("#f-shelfmonths", sp.open_shelf_months);
+      set("#f-shape", sp.bottle_shape);
+      set("#f-color", sp.liquid_color);
+      set("#f-tasting", sp.tasting_notes);
+      set("#f-aromas", sp.aroma_profile);
+      set("#f-serving", sp.serving_advice);
+      set("#f-when", sp.when_to_drink);
+      set("#f-pairings", sp.pairings);
+      set("#f-cocktails", sp.cocktails);
+      switchTab("form");
+    };
+
+    box.querySelector("#sp-photo-inp")?.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const st = box.querySelector("#sp-photo-status");
+      if (st) st.textContent = "⏳ Analyse Gemini de l'étiquette en cours...";
+      try {
+        const b64 = await this._resizeImageBase64(file, 1280);
+        const res = await this._hass.connection.sendMessagePromise({
+          type: `${DOMAIN}/analyze_photo`, image_base64: b64, mime_type: "image/jpeg",
+        });
+        if (res?.error || !res?.spirit) {
+          if (st) st.textContent = `❌ Analyse impossible (${res?.error || "inconnu"}).`;
+          return;
+        }
+        if (st) st.textContent = "✅ Bouteille reconnue ! Vérifiez les champs ci-dessous.";
+        fillFormFromAI(res.spirit);
+      } catch (err) {
+        if (st) st.textContent = "❌ Erreur lors de l'analyse photo.";
+      }
+    });
+
+    const doAiSearch = async () => {
+      const q = (box.querySelector("#sp-ai-query")?.value || "").trim();
+      const out = box.querySelector("#sp-ai-results");
+      if (!q || !out) return;
+      out.innerHTML = `<div class="spm-muted">⏳ Recherche Gemini...</div>`;
+      try {
+        const res = await this._hass.connection.sendMessagePromise({ type: `${DOMAIN}/search_spirit`, query: q });
+        if (res?.error) { out.innerHTML = `<div class="spm-muted">❌ IA indisponible (${esc(res.error)}).</div>`; return; }
+        const list = res?.results || [];
+        if (!list.length) { out.innerHTML = `<div class="spm-muted">Aucun résultat trouvé.</div>`; return; }
+        out.innerHTML = list.map((it, idx) => `
+          <div class="spm-jrow spm-jrow--click" data-pick-ai="${idx}">
+            <div>
+              <b>${esc(it.name)}</b>
+              <div class="spm-muted">${[CATEGORIES[it.category]?.label, it.substyle, it.abv ? `${it.abv}%` : "", fmtEur(it.price)].filter(Boolean).map(esc).join(" · ")}</div>
+            </div>
+            <span class="spm-badge">Choisir</span>
+          </div>`).join("");
+        out.querySelectorAll("[data-pick-ai]").forEach((row) =>
+          row.addEventListener("click", () => fillFormFromAI(list[parseInt(row.dataset.pickAi, 10)]))
+        );
+      } catch (err) {
+        out.innerHTML = `<div class="spm-muted">❌ Erreur réseau.</div>`;
+      }
+    };
+    box.querySelector("#sp-ai-go")?.addEventListener("click", doAiSearch);
+    box.querySelector("#sp-ai-query")?.addEventListener("keydown", (e) => { if (e.key === "Enter") doAiSearch(); });
+
+    box.querySelector("#f-bar")?.addEventListener("change", (e) => {
+      const bar = (this._data?.bars || []).find((b) => b.id === e.target.value);
+      const shSel = box.querySelector("#f-shelf");
+      if (bar && shSel) {
+        shSel.innerHTML = (bar.shelves || []).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
+      }
+    });
+
+    box.querySelector("#f-status")?.addEventListener("change", (e) => {
+      const open = e.target.value === "opened";
+      box.querySelector("#f-fill-wrap").style.display = open ? "flex" : "none";
+      box.querySelector("#f-odate-wrap").style.display = open ? "flex" : "none";
+    });
+
+    box.querySelector("#f-save")?.addEventListener("click", async () => {
+      const val = (id) => (box.querySelector(id)?.value || "").trim();
+      const name = val("#f-name");
+      if (!name) { this._showToast("error", "Le nom est obligatoire."); return; }
+      const payload = {
+        name,
+        category: val("#f-category"),
+        substyle: val("#f-substyle"),
+        brand: val("#f-brand"),
+        distillery: val("#f-distillery"),
+        country: val("#f-country"),
+        region: val("#f-region"),
+        age: val("#f-age"),
+        abv: parseFloat(val("#f-abv")) || 0,
+        volume: val("#f-volume") || "70cl",
+        cask: val("#f-cask"),
+        price: parseFloat(val("#f-price")) || 0,
+        estimated_value: parseFloat(val("#f-estval")) || parseFloat(val("#f-price")) || 0,
+        status: val("#f-status"),
+        fill_level: parseInt(val("#f-fill"), 10) || 100,
+        opened_date: val("#f-status") === "opened" ? val("#f-odate") : "",
+        open_shelf_months: parseInt(val("#f-shelfmonths"), 10) || 24,
+        bottle_shape: val("#f-shape"),
+        liquid_color: val("#f-color"),
+        tasting_notes: val("#f-tasting"),
+        aroma_profile: val("#f-aromas"),
+        serving_advice: val("#f-serving"),
+        when_to_drink: val("#f-when"),
+        pairings: val("#f-pairings"),
+        cocktails: val("#f-cocktails"),
+        notes: val("#f-notes"),
+      };
+      if (isEdit) {
+        payload.spirit_id = opts.edit.id;
+        if (await this._callService("update_spirit", payload)) {
+          this._closeModal();
+          this._showToast("success", "Spiritueux mis à jour ✓");
+        }
+      } else {
+        payload.bar_id = val("#f-bar") || this._barId;
+        payload.shelf_id = val("#f-shelf");
+        payload.quantity = parseInt(val("#f-qty"), 10) || 1;
+        if (await this._callService("add_spirit", payload)) {
+          this._closeModal();
+          this._showToast("success", "Ajouté au bar 🥃");
+        }
+      }
+    });
+  }
+
+  _resizeImageBase64(file, maxDim = 1280) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = reject;
+        img.onload = () => {
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+          resolve(dataUrl.split(",")[1]);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // ── Fiche détail ───────────────────────────────────────────────────────────
+
+  _detailHTML(s) {
+    const cat = CATEGORIES[s.category] || CATEGORIES.other;
+    const cons = computeConservation(s);
+    const isOpen = s.status === "opened";
+    const fill = parseInt(s.fill_level ?? 100, 10);
+    const aromas = parseAromaProfile(s.aroma_profile);
+    const bannerCls = isOpen ? `spm-banner--${cons.state}` : `spm-banner--${cons.state === "sealed" ? "sealed" : cons.state}`;
+    const infoRows = [
+      ["🥃 Service", s.serving_advice],
+      ["⏰ Quand la boire", s.when_to_drink],
+      ["🍫 Accords", s.pairings],
+      ["🍸 Cocktails", s.cocktails],
+      ["📝 Dégustation", s.tasting_notes],
+      ["📌 Notes perso", s.notes],
+    ].filter((x) => x[1]);
+
+    return `
+      <div class="spm-header">
+        <span class="spm-title">${cat.emoji} ${esc(s.name)}</span>
+        <button class="spm-close" data-close>✕</button>
+      </div>
+      <div class="spm-body">
+        <div class="spm-hero">
+          ${bottleSVG(s, { large: true })}
+          <div style="flex:1;min-width:0">
+            <div style="font-weight:700;font-size:1.05rem">${esc(s.name)}</div>
+            <div class="spm-muted">${[s.brand, s.distillery, s.substyle, s.country, s.region].filter(Boolean).map(esc).join(" · ")}</div>
+            <div class="spm-badges">
+              ${s.age ? `<span class="spm-badge">${esc(s.age)}</span>` : ""}
+              ${s.abv ? `<span class="spm-badge">${s.abv}% ABV</span>` : ""}
+              ${s.volume ? `<span class="spm-badge">${esc(s.volume)}</span>` : ""}
+              ${s.cask ? `<span class="spm-badge">🪵 ${esc(s.cask)}</span>` : ""}
+              ${s.price ? `<span class="spm-badge">Achat : ${esc(fmtEur(s.price))}</span>` : ""}
+              ${s.estimated_value ? `<span class="spm-badge">Valeur : ${esc(fmtEur(s.estimated_value))}</span>` : ""}
+              <span class="spm-badge">📍 ${esc(this._barNameOf(s))} · ${esc(this._shelfNameOf(s))}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="spm-banner ${bannerCls}">
+          <b>${isOpen ? "🔓 Bouteille ouverte" : "🔒 Bouteille fermée"}</b> — ${esc(cons.reason)}
+        </div>
+
+        ${isOpen ? `
+        <div class="spm-field">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+            <span class="spm-label">Niveau restant (${fill}%)</span>
+            <button type="button" class="spm-btn spm-btn--ghost" id="det-seal" style="padding:3px 8px;font-size:0.75rem">🔒 Marquer fermée</button>
+          </div>
+          <div class="spm-fillbar">
+            ${FILL_LEVELS.map((fl) => `<button type="button" class="spm-fillbtn ${fill === fl.v ? "active" : ""}" data-set-fill="${fl.v}">${fl.label}</button>`).join("")}
+          </div>
+        </div>` : `
+        <div style="margin-bottom:12px">
+          <button type="button" class="spm-btn spm-btn--green" id="det-open" style="width:100%">🔓 Ouvrir cette bouteille (100% · aujourd'hui)</button>
+        </div>`}
+
+        ${aromas ? `
+        <div class="spm-card">
+          <div class="spm-label" style="margin-bottom:8px">Profil aromatique</div>
+          ${AROMA_AXES.filter((a) => aromas[a] > 0).map((a) => `
+            <div class="spm-aroma-row">
+              <span class="spm-aroma-lbl">${a}</span>
+              <div class="spm-aroma-track"><div class="spm-aroma-bar" style="width:${aromas[a]}%"></div></div>
+              <span>${aromas[a]}</span>
+            </div>`).join("")}
+        </div>` : ""}
+
+        ${infoRows.map(([lbl, txt]) => `
+          <div class="spm-card">
+            <div class="spm-label" style="margin-bottom:3px">${lbl}</div>
+            <div>${esc(txt)}</div>
+          </div>`).join("")}
+      </div>
+      <div class="spm-footer">
+        <button class="spm-btn spm-btn--gold" id="det-taste">🥃 Déguster / Noter</button>
+        <button class="spm-btn" id="det-enrich">✨ Enrichir IA</button>
+        <button class="spm-btn" id="det-edit">✏️ Modifier</button>
+        <button class="spm-btn" id="det-dup">📋 Dupliquer</button>
+        <button class="spm-btn" id="det-release">🤝 Vendre / Offrir</button>
+        <button class="spm-btn spm-btn--danger" id="det-del">🗑️</button>
+      </div>`;
+  }
+
+  _bindDetailModal(box, spirit) {
+    box.querySelector("#det-open")?.addEventListener("click", async () => {
+      if (await this._callService("set_bottle_status", { spirit_id: spirit.id, status: "opened", fill_level: 100 })) {
+        const refreshed = (this._data?.all_spirits || []).find((x) => x.id === spirit.id);
+        if (refreshed) this._openModal("detail", { spirit: refreshed });
+        this._showToast("success", "Bouteille marquée ouverte 🔓");
+      }
+    });
+    box.querySelector("#det-seal")?.addEventListener("click", async () => {
+      if (await this._callService("set_bottle_status", { spirit_id: spirit.id, status: "sealed", fill_level: 100 })) {
+        const refreshed = (this._data?.all_spirits || []).find((x) => x.id === spirit.id);
+        if (refreshed) this._openModal("detail", { spirit: refreshed });
+      }
+    });
+    box.querySelectorAll("[data-set-fill]").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const lv = parseInt(btn.dataset.setFill, 10);
+        if (await this._callService("set_bottle_status", { spirit_id: spirit.id, status: "opened", fill_level: lv })) {
+          const refreshed = (this._data?.all_spirits || []).find((x) => x.id === spirit.id);
+          if (refreshed) this._openModal("detail", { spirit: refreshed });
+        }
+      })
+    );
+    box.querySelector("#det-taste")?.addEventListener("click", () => this._openModal("tasting", { spirit }));
+    box.querySelector("#det-edit")?.addEventListener("click", () => this._openModal("add", { edit: spirit }));
+    box.querySelector("#det-dup")?.addEventListener("click", () => this._openModal("add", { duplicate: spirit }));
+    box.querySelector("#det-release")?.addEventListener("click", () => this._openModal("release", { spirit }));
+    box.querySelector("#det-del")?.addEventListener("click", async () => {
+      if (await this._callService("remove_spirit", { spirit_id: spirit.id, reason: "remove" })) {
+        this._closeModal();
+        this._showToast("success", "Bouteille retirée.");
+      }
+    });
+    box.querySelector("#det-enrich")?.addEventListener("click", async () => {
+      const b = box.querySelector("#det-enrich");
+      if (b) { b.disabled = true; b.textContent = "⏳ Gemini..."; }
+      try {
+        const res = await this._hass.connection.sendMessagePromise({
+          type: `${DOMAIN}/enrich_spirit`, spirit_id: spirit.id,
+        });
+        if (res?.error) { this._showToast("error", `IA indisponible (${res.error})`); if (b) { b.disabled = false; b.textContent = "✨ Enrichir IA"; } return; }
+        await this._fetchData();
+        const refreshed = (this._data?.all_spirits || []).find((x) => x.id === spirit.id) || res.spirit;
+        if (refreshed) this._openModal("detail", { spirit: refreshed });
+        this._showToast("success", "Fiche & estimation enrichies ✨");
+      } catch (err) {
+        if (b) { b.disabled = false; b.textContent = "✨ Enrichir IA"; }
+      }
+    });
+  }
+
+  // ── Dégustation ────────────────────────────────────────────────────────────
+
+  _tastingFormHTML(spirit) {
+    const today = new Date().toISOString().slice(0, 10);
+    return `
+      <div class="spm-header">
+        <span class="spm-title">🥃 Dégustation — ${esc(spirit.name)}</span>
+        <button class="spm-close" data-close>✕</button>
+      </div>
+      <div class="spm-body">
+        <div class="spm-field">
+          <label class="spm-label">Ma note</label>
+          <div class="spm-stars" id="t-stars">${[1,2,3,4,5].map((n) => `<span class="spm-star" data-star="${n}">☆</span>`).join("")}</div>
+          <input type="hidden" id="t-rating" value="0">
+        </div>
+        <div class="spm-field">
+          <label class="spm-label">Mode de service</label>
+          <div class="spm-chips" id="t-modes">
+            ${SERVE_MODES.map((m, i) => `<button type="button" class="spm-chip ${i === 0 ? "active" : ""}" data-smode="${esc(m)}">${esc(m)}</button>`).join("")}
+          </div>
+        </div>
+        <div class="spm-grid">
+          <div class="spm-field">
+            <label class="spm-label">Date</label>
+            <input class="spm-input" id="t-date" type="date" value="${today}">
+          </div>
+          <div class="spm-field">
+            <label class="spm-label">Niveau après dégustation</label>
+            <select class="spm-select" id="t-nextfill">
+              <option value="keep">Inchangé (${spirit.status === "opened" ? `${spirit.fill_level}%` : "ouvrira à 100%"})</option>
+              ${FILL_LEVELS.map((fl) => `<option value="${fl.v}">${fl.label}</option>`).join("")}
+              <option value="finish">🏁 Bouteille terminée (retirer du bar)</option>
+            </select>
+          </div>
+        </div>
+        <div class="spm-field">
+          <label class="spm-label">Commentaire de dégustation</label>
+          <textarea class="spm-textarea" id="t-comment" placeholder="Arômes perçus, avec ou sans eau, accord..."></textarea>
+        </div>
+      </div>
+      <div class="spm-footer">
+        <button class="spm-btn spm-btn--ghost" data-close>Annuler</button>
+        <button class="spm-btn" id="t-later">⏳ Noter plus tard</button>
+        <button class="spm-btn spm-btn--gold" id="t-submit">🥃 Valider</button>
+      </div>`;
+  }
+
+  _bindStarPicker(box, starsId, hiddenId, initial = 0) {
+    const stars = [...box.querySelectorAll(`#${starsId} .spm-star`)];
+    const hidden = box.querySelector(`#${hiddenId}`);
+    const paint = (v) => {
+      if (hidden) hidden.value = String(v);
+      stars.forEach((el) => {
+        const n = parseInt(el.dataset.star, 10);
+        el.textContent = n <= v ? "★" : "☆";
+        el.classList.toggle("on", n <= v);
+      });
+    };
+    stars.forEach((el) =>
+      el.addEventListener("click", () => {
+        const n = parseInt(el.dataset.star, 10);
+        paint(n === parseInt(hidden?.value || "0", 10) ? 0 : n);
+      })
+    );
+    paint(initial);
+  }
+
+  _bindTastingForm(box, spirit) {
+    this._bindStarPicker(box, "t-stars", "t-rating", 0);
+    let serveMode = SERVE_MODES[0];
+    box.querySelectorAll("[data-smode]").forEach((b) =>
+      b.addEventListener("click", () => {
+        serveMode = b.dataset.smode;
+        box.querySelectorAll("[data-smode]").forEach((x) => x.classList.toggle("active", x === b));
+      })
+    );
+    const submit = async (pending) => {
+      const nf = box.querySelector("#t-nextfill")?.value || "keep";
+      const payload = {
+        spirit_id: spirit.id,
+        rating: parseFloat(box.querySelector("#t-rating")?.value || "0") || 0,
+        serve_mode: serveMode,
+        date: box.querySelector("#t-date")?.value || "",
+        comment: (box.querySelector("#t-comment")?.value || "").trim(),
+        pending_review: pending,
+        finish_bottle: nf === "finish",
+      };
+      if (nf !== "keep" && nf !== "finish") payload.new_fill_level = parseInt(nf, 10);
+      if (await this._callService("log_tasting", payload)) {
+        this._closeModal();
+        this._showToast("success", pending ? "À noter plus tard dans le journal ⏳" : "Dégustation enregistrée 🥃");
+      }
+    };
+    box.querySelector("#t-later")?.addEventListener("click", () => submit(true));
+    box.querySelector("#t-submit")?.addEventListener("click", () => submit(false));
+  }
+
+  _tastingEditHTML(entry) {
+    return `
+      <div class="spm-header">
+        <span class="spm-title">✏️ ${esc(entry.name)}</span>
+        <button class="spm-close" data-close>✕</button>
+      </div>
+      <div class="spm-body">
+        <div class="spm-field">
+          <label class="spm-label">Ma note</label>
+          <div class="spm-stars" id="te-stars">${[1,2,3,4,5].map((n) => `<span class="spm-star" data-star="${n}">☆</span>`).join("")}</div>
+          <input type="hidden" id="te-rating" value="${Math.round(parseFloat(entry.my_rating) || 0)}">
+        </div>
+        <div class="spm-grid">
+          <div class="spm-field">
+            <label class="spm-label">Service</label>
+            <select class="spm-select" id="te-mode">
+              ${SERVE_MODES.map((m) => `<option value="${esc(m)}" ${entry.serve_mode === m ? "selected" : ""}>${esc(m)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="spm-field">
+            <label class="spm-label">Date</label>
+            <input class="spm-input" id="te-date" type="date" value="${esc(entry.date || "")}">
+          </div>
+        </div>
+        <div class="spm-field">
+          <label class="spm-label">Commentaire</label>
+          <textarea class="spm-textarea" id="te-comment">${esc(entry.my_comment || "")}</textarea>
+        </div>
+      </div>
+      <div class="spm-footer">
+        <button class="spm-btn spm-btn--ghost" id="te-back">← Journal</button>
+        <button class="spm-btn spm-btn--gold" id="te-save">💾 Enregistrer</button>
+      </div>`;
+  }
+
+  _bindTastingEdit(box, entry) {
+    this._bindStarPicker(box, "te-stars", "te-rating", Math.round(parseFloat(entry.my_rating) || 0));
+    box.querySelector("#te-back")?.addEventListener("click", () => this._openModal("journal", {}));
+    box.querySelector("#te-save")?.addEventListener("click", async () => {
+      const ok = await this._callService("update_tasting", {
+        tasting_id: entry.id,
+        rating: parseFloat(box.querySelector("#te-rating")?.value || "0") || 0,
+        serve_mode: box.querySelector("#te-mode")?.value || "Pur",
+        date: box.querySelector("#te-date")?.value || "",
+        comment: (box.querySelector("#te-comment")?.value || "").trim(),
+        pending_review: false,
+      });
+      if (ok) {
+        this._openModal("journal", {});
+        this._showToast("success", "Dégustation mise à jour ✓");
+      }
+    });
+  }
+
+  // ── Vendre / Offrir ────────────────────────────────────────────────────────
+
+  _releaseHTML(spirit) {
+    const today = new Date().toISOString().slice(0, 10);
+    return `
+      <div class="spm-header">
+        <span class="spm-title">🤝 Vendre / Offrir — ${esc(spirit.name)}</span>
+        <button class="spm-close" data-close>✕</button>
+      </div>
+      <div class="spm-body">
+        <div class="spm-grid">
+          <div class="spm-field">
+            <label class="spm-label">Motif</label>
+            <select class="spm-select" id="rel-reason">
+              <option value="gift">🎁 Offrir (cadeau)</option>
+              <option value="sell">💰 Vendre</option>
+            </select>
+          </div>
+          <div class="spm-field">
+            <label class="spm-label">Date</label>
+            <input class="spm-input" id="rel-date" type="date" value="${today}">
+          </div>
+          <div class="spm-field">
+            <label class="spm-label">Destinataire / Acheteur</label>
+            <input class="spm-input" id="rel-recipient" placeholder="Prénom...">
+          </div>
+          <div class="spm-field" id="rel-price-wrap" style="display:none">
+            <label class="spm-label">Prix de vente (€)</label>
+            <input class="spm-input" id="rel-price" type="number" step="0.5" value="${esc(spirit.estimated_value || spirit.price || "")}">
+          </div>
+          <div class="spm-field spm-field--full">
+            <label class="spm-label">Commentaire</label>
+            <input class="spm-input" id="rel-comment">
+          </div>
+        </div>
+      </div>
+      <div class="spm-footer">
+        <button class="spm-btn spm-btn--ghost" data-close>Annuler</button>
+        <button class="spm-btn spm-btn--gold" id="rel-submit">Valider la sortie</button>
+      </div>`;
+  }
+
+  _bindReleaseModal(box, spirit) {
+    box.querySelector("#rel-reason")?.addEventListener("change", (e) => {
+      box.querySelector("#rel-price-wrap").style.display = e.target.value === "sell" ? "flex" : "none";
+    });
+    box.querySelector("#rel-submit")?.addEventListener("click", async () => {
+      const reason = box.querySelector("#rel-reason")?.value || "gift";
+      const payload = {
+        spirit_id: spirit.id,
+        reason,
+        date: box.querySelector("#rel-date")?.value || "",
+        recipient: (box.querySelector("#rel-recipient")?.value || "").trim(),
+        comment: (box.querySelector("#rel-comment")?.value || "").trim(),
+      };
+      if (reason === "sell") payload.sale_price = parseFloat(box.querySelector("#rel-price")?.value || "0") || 0;
+      if (await this._callService("remove_spirit", payload)) {
+        this._closeModal();
+        this._showToast("success", reason === "sell" ? "Vente enregistrée 💰" : "Cadeau enregistré 🎁");
+      }
+    });
+  }
+
+  // ── Barman IA ──────────────────────────────────────────────────────────────
+
+  _barmanIsAllBars() {
+    return (this._data?.bars || []).length > 1 && (this._barmanScope || "all") === "all";
+  }
+
+  _barmanPool() {
+    return this._barmanIsAllBars() ? (this._data?.all_spirits || []) : (this._data?.spirits || []);
+  }
+
+  _barmanBarParam() {
+    return this._barmanIsAllBars() ? "*" : (this._barId || "main");
+  }
+
+  _barmanHTML() {
+    const tab = this._barmanTab || "recommend";
+    const bars = this._data?.bars || [];
+    const hasMulti = bars.length > 1;
+    const scope = this._barmanScope || "all";
+    const pool = this._barmanPool();
+
+    const groups = { urgent: [], soon: [], ok: [], sealed: [] };
+    for (const s of pool) groups[computeConservation(s).state].push(s);
+
+    const renderGroup = (title, items) => items.length ? `
+      <div class="spm-label" style="margin:10px 0 6px">${title} (${items.length})</div>
+      ${items.map((s) => {
+        const c = computeConservation(s);
+        return `
+          <div class="spm-jrow spm-jrow--click" data-bopen="${esc(s.id)}">
+            <div>
+              <b>${esc(s.name)}</b> ${s.status === "opened" ? `<span class="spm-badge">${s.fill_level}%</span>` : ""}
+              <div class="spm-muted">${esc(c.reason)}</div>
+            </div>
+            <span class="spm-badge">${esc(this._barNameOf(s))}</span>
+          </div>`;
+      }).join("")}` : "";
+
+    return `
+      <div class="spm-header">
+        <span class="spm-title">🍸 Barman IA & Conseils</span>
+        <button class="spm-close" data-close>✕</button>
+      </div>
+      <div class="spm-body">
+        ${hasMulti ? `
+        <div class="spm-scope" id="bm-scope">
+          <button type="button" class="spm-scope-btn ${scope === "all" ? "active" : ""}" data-bmscope="all">🏛️ Tous les bars</button>
+          <button type="button" class="spm-scope-btn ${scope === "bar" ? "active" : ""}" data-bmscope="bar">📍 ${esc(this._data?.bar?.name || "Ce bar")}</button>
+        </div>` : ""}
+
+        <div class="spm-tabs">
+          <button type="button" class="spm-tab ${tab === "recommend" ? "active" : ""}" data-bmtab="recommend">🥃 Que boire ?</button>
+          <button type="button" class="spm-tab ${tab === "cocktails" ? "active" : ""}" data-bmtab="cocktails">🍹 Cocktails</button>
+          <button type="button" class="spm-tab ${tab === "finish" ? "active" : ""}" data-bmtab="finish">⏰ À finir (${groups.urgent.length + groups.soon.length})</button>
+          <button type="button" class="spm-tab ${tab === "audit" ? "active" : ""}" data-bmtab="audit">🎯 Audit & Achats</button>
+        </div>
+
+        <div id="bm-pane-recommend" style="display:${tab === "recommend" ? "block" : "none"}">
+          <div class="spm-chips" id="bm-moods">
+            ${BARMAN_MOODS.map((m) => `<button type="button" class="spm-chip" data-mood="${esc(m)}">${esc(m)}</button>`).join("")}
+          </div>
+          <div class="spm-field">
+            <input class="spm-input" id="bm-notes" placeholder="Précision libre (ex. envie de rhum épicé, dessert aux pommes...)">
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;margin-bottom:10px;cursor:pointer">
+            <input type="checkbox" id="bm-opened-only"> Privilégier uniquement les bouteilles déjà ouvertes
+          </label>
+          <button type="button" class="spm-btn spm-btn--gold" id="bm-go" style="width:100%;margin-bottom:10px">✨ Demander au Barman</button>
+          <div id="bm-rec-out"></div>
+        </div>
+
+        <div id="bm-pane-cocktails" style="display:${tab === "cocktails" ? "block" : "none"}">
+          <div class="spm-field">
+            <input class="spm-input" id="bm-ck-pref" placeholder="Style souhaité (ex. frais et citronné, Old Fashioned, tiki...)">
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;margin-bottom:10px;cursor:pointer">
+            <input type="checkbox" id="bm-ck-opened"> Utiliser uniquement des bouteilles déjà ouvertes
+          </label>
+          <button type="button" class="spm-btn spm-btn--gold" id="bm-ck-go" style="width:100%;margin-bottom:10px">🍹 Proposer des cocktails</button>
+          <div id="bm-ck-out"></div>
+        </div>
+
+        <div id="bm-pane-finish" style="display:${tab === "finish" ? "block" : "none"}">
+          ${renderGroup("🔴 À finir rapidement", groups.urgent)}
+          ${renderGroup("🟠 À surveiller", groups.soon)}
+          ${renderGroup("🟢 Ouvertes — bonne tenue", groups.ok)}
+          ${renderGroup("🔒 Fermées", groups.sealed)}
+          ${!pool.length ? `<div class="spm-muted">Aucune bouteille dans ce périmètre.</div>` : ""}
+        </div>
+
+        <div id="bm-pane-audit" style="display:${tab === "audit" ? "block" : "none"}">
+          <div class="spm-field">
+            <label class="spm-label">Budget indicatif par nouvelle bouteille (€)</label>
+            <input class="spm-input" id="bm-budget" type="number" value="70" min="15" max="1000">
+          </div>
+          <button type="button" class="spm-btn spm-btn--gold" id="bm-audit-go" style="width:100%;margin-bottom:10px">🎯 Analyser ma collection</button>
+          <div id="bm-audit-out"></div>
+        </div>
+      </div>`;
+  }
+
+  _bindBarmanModal(box) {
+    box.querySelectorAll("[data-bmscope]").forEach((b) =>
+      b.addEventListener("click", () => {
+        this._barmanScope = b.dataset.bmscope;
+        this._openModal("barman", {});
+      })
+    );
+    box.querySelectorAll("[data-bmtab]").forEach((b) =>
+      b.addEventListener("click", () => {
+        this._barmanTab = b.dataset.bmtab;
+        box.querySelectorAll("[data-bmtab]").forEach((x) => x.classList.toggle("active", x === b));
+        ["recommend", "cocktails", "finish", "audit"].forEach((p) => {
+          const el = box.querySelector(`#bm-pane-${p}`);
+          if (el) el.style.display = p === this._barmanTab ? "block" : "none";
+        });
+      })
+    );
+    box.querySelectorAll("[data-bopen]").forEach((el) =>
+      el.addEventListener("click", () => {
+        const sp = (this._data?.all_spirits || []).find((x) => x.id === el.dataset.bopen);
+        if (sp) this._openModal("detail", { spirit: sp });
+      })
+    );
+
+    let mood = "";
+    box.querySelectorAll("[data-mood]").forEach((b) =>
+      b.addEventListener("click", () => {
+        mood = mood === b.dataset.mood ? "" : b.dataset.mood;
+        box.querySelectorAll("[data-mood]").forEach((x) => x.classList.toggle("active", x.dataset.mood === mood));
+      })
+    );
+
+    box.querySelector("#bm-go")?.addEventListener("click", async () => {
+      const out = box.querySelector("#bm-rec-out");
+      const notes = (box.querySelector("#bm-notes")?.value || "").trim();
+      const onlyOpened = !!box.querySelector("#bm-opened-only")?.checked;
+      const pool = this._barmanPool();
+      if (!pool.length) { out.innerHTML = `<div class="spm-muted">Aucune bouteille disponible.</div>`; return; }
+      out.innerHTML = `<div class="spm-muted">⏳ Le Barman IA sélectionne les meilleures bouteilles...</div>`;
+      try {
+        const res = await this._hass.connection.sendMessagePromise({
+          type: `${DOMAIN}/recommend`, mood, notes, only_opened: onlyOpened, bar_id: this._barmanBarParam(),
+        });
+        if (res?.error) {
+          // Repli local sans clé Gemini : priorise ouvertes + urgentes
+          const local = pool
+            .filter((s) => !onlyOpened || s.status === "opened")
+            .sort((a, b) => {
+              const rank = { urgent: 0, soon: 1, ok: 2, sealed: 3 };
+              return rank[computeConservation(a).state] - rank[computeConservation(b).state];
+            })
+            .slice(0, 5);
+          out.innerHTML = `<div class="spm-card">ℹ️ Recommandation locale (IA : ${esc(res.error)}) — priorité aux bouteilles ouvertes / à finir.</div>` +
+            local.map((s) => `
+              <div class="spm-jrow spm-jrow--click" data-rec-open="${esc(s.id)}">
+                <div><b>${esc(s.name)}</b><div class="spm-muted">${esc(computeConservation(s).reason)}</div></div>
+                <span class="spm-badge">${esc(this._barNameOf(s))}</span>
+              </div>`).join("");
+        } else {
+          const r = res.result || {};
+          const items = (r.results || []).map((x) => ({ rec: x, sp: pool.find((s) => s.id === x.id) })).filter((x) => x.sp);
+          out.innerHTML = (r.summary ? `<div class="spm-card">🍸 ${esc(r.summary)}</div>` : "") +
+            (items.length ? items.map(({ rec, sp }) => `
+              <div class="spm-jrow spm-jrow--click" data-rec-open="${esc(sp.id)}">
+                <div>
+                  <b>${esc(sp.name)}</b> ${sp.status === "opened" ? `<span class="spm-badge">${sp.fill_level}%</span>` : `<span class="spm-badge">🔒</span>`}
+                  ${rec.reason ? `<div class="spm-muted" style="margin-top:3px">${esc(rec.reason)}</div>` : ""}
+                  ${rec.serving ? `<div class="spm-muted">🥃 ${esc(rec.serving)}</div>` : ""}
+                  ${rec.pairing ? `<div class="spm-muted">🍫 ${esc(rec.pairing)}</div>` : ""}
+                </div>
+                <span class="spm-badge">${esc(this._barNameOf(sp))}</span>
+              </div>`).join("") : `<div class="spm-muted">Aucune proposition trouvée.</div>`);
+        }
+        out.querySelectorAll("[data-rec-open]").forEach((row) =>
+          row.addEventListener("click", () => {
+            const sp = pool.find((s) => s.id === row.dataset.recOpen);
+            if (sp) this._openModal("detail", { spirit: sp });
+          })
+        );
+      } catch (err) {
+        out.innerHTML = `<div class="spm-muted">❌ Erreur réseau.</div>`;
+      }
+    });
+
+    box.querySelector("#bm-ck-go")?.addEventListener("click", async () => {
+      const out = box.querySelector("#bm-ck-out");
+      const pref = (box.querySelector("#bm-ck-pref")?.value || "").trim();
+      const onlyOpened = !!box.querySelector("#bm-ck-opened")?.checked;
+      out.innerHTML = `<div class="spm-muted">⏳ Création de recettes sur mesure...</div>`;
+      try {
+        const res = await this._hass.connection.sendMessagePromise({
+          type: `${DOMAIN}/cocktail_ideas`, preference: pref, only_opened: onlyOpened, bar_id: this._barmanBarParam(),
+        });
+        if (res?.error) { out.innerHTML = `<div class="spm-muted">❌ IA indisponible (${esc(res.error)}).</div>`; return; }
+        const list = res.result?.cocktails || [];
+        out.innerHTML = list.length ? list.map((c) => `
+          <div class="spm-card">
+            <b>🍸 ${esc(c.name)}</b> ${c.glass ? `<span class="spm-badge">${esc(c.glass)}</span>` : ""}
+            <div class="spm-muted" style="margin-top:4px">🥃 Bar : ${esc(c.bar_ingredients)}</div>
+            ${c.extra_ingredients ? `<div class="spm-muted">🍋 Compléments : ${esc(c.extra_ingredients)}</div>` : ""}
+            <div style="margin-top:4px">${esc(c.recipe)}</div>
+            ${c.garnish ? `<div class="spm-muted" style="margin-top:3px">✨ Décor : ${esc(c.garnish)}</div>` : ""}
+          </div>`).join("") : `<div class="spm-muted">Aucun cocktail trouvé.</div>`;
+      } catch (err) {
+        out.innerHTML = `<div class="spm-muted">❌ Erreur réseau.</div>`;
+      }
+    });
+
+    box.querySelector("#bm-audit-go")?.addEventListener("click", async () => {
+      const out = box.querySelector("#bm-audit-out");
+      const budget = parseFloat(box.querySelector("#bm-budget")?.value || "70") || 70;
+      out.innerHTML = `<div class="spm-muted">⏳ Audit du bar en cours...</div>`;
+      try {
+        const res = await this._hass.connection.sendMessagePromise({
+          type: `${DOMAIN}/audit_bar`, budget, bar_id: this._barmanBarParam(),
+        });
+        if (res?.error) { out.innerHTML = `<div class="spm-muted">❌ IA indisponible (${esc(res.error)}).</div>`; return; }
+        const r = res.result || {};
+        out.innerHTML = `
+          ${r.strengths?.length ? `<div class="spm-card"><b>✅ Points forts</b><ul>${r.strengths.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+          ${r.gaps?.length ? `<div class="spm-card"><b>🔍 Styles à compléter</b><ul>${r.gaps.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+          ${(r.suggestions || []).map((s) => `
+            <div class="spm-card">
+              <b>🛒 ${esc(s.name)}</b> ${s.est_price ? `<span class="spm-badge">~${s.est_price} €</span>` : ""}
+              <div class="spm-muted">${esc(s.style || s.category || "")}</div>
+              <div style="margin-top:4px">${esc(s.why || "")}</div>
+            </div>`).join("")}`;
+      } catch (err) {
+        out.innerHTML = `<div class="spm-muted">❌ Erreur réseau.</div>`;
+      }
+    });
+  }
+
+  // ── Journal ────────────────────────────────────────────────────────────────
+
+  _journalHTML() {
+    const tab = this._journalTab === "exits" ? "exits" : "tasting";
+    const tastings = (this._data?.tasting_log || []).slice().reverse();
+    const exits = (this._data?.exit_log || []).slice().reverse();
+    const pending = tastings.filter((t) => t.pending_review === true);
+    if (!pending.length) this._journalPendingOnly = false;
+    const shown = this._journalPendingOnly ? pending : tastings;
+    const rated = tastings.filter((t) => (t.my_rating || 0) > 0);
+    const avg = rated.length ? (rated.reduce((s, t) => s + t.my_rating, 0) / rated.length).toFixed(1) : "—";
+    const finishedCount = tastings.filter((t) => t.finished_bottle).length;
+
+    const soldCount = exits.filter((e) => e.reason === "sell").length;
+    const giftCount = exits.filter((e) => e.reason === "gift").length;
+    const cashIn = exits.filter((e) => e.reason === "sell").reduce((s, e) => s + (parseFloat(e.sale_price) || 0), 0);
+
+    return `
+      <div class="spm-header">
+        <span class="spm-title">📓 Journal du Bar</span>
+        <button class="spm-close" data-close>✕</button>
+      </div>
+      <div class="spm-body">
+        <div class="spm-tabs">
+          <button type="button" class="spm-tab ${tab === "tasting" ? "active" : ""}" data-jtab="tasting">🥃 Dégustations (${tastings.length})</button>
+          <button type="button" class="spm-tab ${tab === "exits" ? "active" : ""}" data-jtab="exits">🤝 Ventes & Cadeaux (${exits.length})</button>
+        </div>
+
+        ${tab === "tasting" ? `
+          <div class="spm-kpis">
+            <div class="spm-kpi"><b>${tastings.length}</b><span>Dégustations</span></div>
+            <div class="spm-kpi"><b>${finishedCount}</b><span>Terminées</span></div>
+            <div class="spm-kpi"><b>${avg}</b><span>Note moy.</span></div>
+          </div>
+          ${pending.length ? `
+          <div class="spm-chips">
+            <button type="button" class="spm-chip ${!this._journalPendingOnly ? "active" : ""}" data-jp="0">Toutes (${tastings.length})</button>
+            <button type="button" class="spm-chip ${this._journalPendingOnly ? "active" : ""}" data-jp="1">⏳ À noter (${pending.length})</button>
+          </div>` : ""}
+          ${shown.length ? shown.map((t) => `
+            <div class="spm-jrow spm-jrow--click" data-tedit="${esc(t.id)}">
+              <div style="flex:1;min-width:0">
+                <b>${esc(t.name)}</b> ${t.finished_bottle ? `<span class="spm-badge">🏁 Terminée</span>` : ""}
+                <div class="spm-muted">${[t.serve_mode, t.date].filter(Boolean).map(esc).join(" · ")}</div>
+                ${t.my_comment ? `<div style="margin-top:3px;font-size:0.8rem">« ${esc(t.my_comment)} »</div>` : ""}
+                <div style="margin-top:3px;color:#d49b4b;font-size:0.82rem">${t.pending_review && !(t.my_rating > 0) ? "⏳ À noter" : (t.my_rating > 0 ? "★".repeat(Math.round(t.my_rating)) + "☆".repeat(5 - Math.round(t.my_rating)) : "—")}</div>
+              </div>
+              <button type="button" class="spm-btn spm-btn--ghost" data-tdel="${esc(t.id)}" style="padding:4px 8px">✕</button>
+            </div>`).join("") : `<div class="spm-muted">Aucune dégustation enregistrée.</div>`}
+        ` : `
+          <div class="spm-kpis">
+            <div class="spm-kpi"><b>${soldCount}</b><span>Vendues</span></div>
+            <div class="spm-kpi"><b>${giftCount}</b><span>Offertes</span></div>
+            <div class="spm-kpi"><b>${Math.round(cashIn)} €</b><span>Encaissé</span></div>
+          </div>
+          ${exits.length ? exits.map((e) => `
+            <div class="spm-jrow">
+              <div>
+                <b>${e.reason === "sell" ? "💰 Vente" : "🎁 Cadeau"} · ${esc(e.name)}</b>
+                <div class="spm-muted">${[e.recipient ? `→ ${e.recipient}` : "", e.date, e.sale_price != null ? `${e.sale_price} €` : ""].filter(Boolean).map(esc).join(" · ")}</div>
+                ${e.comment ? `<div style="font-size:0.8rem">« ${esc(e.comment)} »</div>` : ""}
+              </div>
+              <button type="button" class="spm-btn spm-btn--ghost" data-edel="${esc(e.id)}" style="padding:4px 8px">✕</button>
+            </div>`).join("") : `<div class="spm-muted">Aucune vente ni cadeau enregistré.</div>`}
+        `}
+      </div>`;
+  }
+
+  _bindJournalModal(box) {
+    box.querySelectorAll("[data-jtab]").forEach((b) =>
+      b.addEventListener("click", () => { this._journalTab = b.dataset.jtab; this._openModal("journal", {}); })
+    );
+    box.querySelectorAll("[data-jp]").forEach((b) =>
+      b.addEventListener("click", () => { this._journalPendingOnly = b.dataset.jp === "1"; this._openModal("journal", {}); })
+    );
+    box.querySelectorAll("[data-tdel]").forEach((b) =>
+      b.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        if (await this._callService("delete_tasting", { tasting_id: b.dataset.tdel })) this._openModal("journal", {});
+      })
+    );
+    box.querySelectorAll("[data-edel]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (await this._callService("delete_exit", { exit_id: b.dataset.edel })) this._openModal("journal", {});
+      })
+    );
+    box.querySelectorAll("[data-tedit]").forEach((row) =>
+      row.addEventListener("click", (ev) => {
+        if (ev.target?.closest?.("[data-tdel]")) return;
+        const entry = (this._data?.tasting_log || []).find((t) => t.id === row.dataset.tedit);
+        if (entry) this._openModal("tastingedit", { entry });
+      })
+    );
+  }
+
+  // ── Paramètres Bar & Étagères ──────────────────────────────────────────────
+
+  _settingsHTML() {
+    const bar = this._data?.bar || this._data?.bars?.[0];
+    const bars = this._data?.bars || [];
+    const au = this._data?.ai_usage || {};
+    return `
+      <div class="spm-header">
+        <span class="spm-title">⚙️ Gérer le bar</span>
+        <button class="spm-close" data-close>✕</button>
+      </div>
+      <div class="spm-body">
+        <div class="spm-card">
+          <div class="spm-label" style="margin-bottom:6px">Étagères de « ${esc(bar.name)} »</div>
+          ${(bar.shelves || []).map((sh) => `
+            <div class="spm-jrow">
+              <div><b>${esc(sh.name)}</b> <span class="spm-muted">(${SHELF_STYLES[sh.style] || sh.style} · cap. ${sh.capacity || 12})</span></div>
+              ${(bar.shelves || []).length > 1 ? `<button type="button" class="spm-btn spm-btn--ghost" data-shdel="${esc(sh.id)}" style="padding:3px 8px">✕</button>` : ""}
+            </div>`).join("")}
+          <div style="display:flex;gap:6px;margin-top:8px">
+            <input class="spm-input" id="st-shname" placeholder="Nouvelle étagère...">
+            <select class="spm-select" id="st-shstyle" style="width:120px">
+              ${Object.entries(SHELF_STYLES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}
+            </select>
+            <button type="button" class="spm-btn spm-btn--gold" id="st-shadd">+</button>
+          </div>
+        </div>
+
+        <div class="spm-card">
+          <div class="spm-label" style="margin-bottom:6px">Espaces Bar (${bars.length})</div>
+          ${bars.map((b) => `<div class="spm-jrow"><span><b>${esc(b.name)}</b></span>${bars.length > 1 ? `<button type="button" class="spm-btn spm-btn--ghost" data-bdel="${esc(b.id)}" style="padding:3px 8px">✕</button>` : ""}</div>`).join("")}
+          <div style="display:flex;gap:6px;margin-top:8px">
+            <input class="spm-input" id="st-barname" placeholder="Nouveau bar (ex. Cave à cigares, Salon)...">
+            <button type="button" class="spm-btn spm-btn--gold" id="st-baradd">+</button>
+          </div>
+        </div>
+
+        <div class="spm-card" style="display:flex;justify-content:space-between;align-items:center">
+          <span class="spm-muted">IA aujourd'hui : ${au.calls || 0} appel(s) · ${(au.prompt || 0) + (au.output || 0)} tokens</span>
+          <button type="button" class="spm-btn" id="st-csv">📥 Export CSV</button>
+        </div>
+      </div>`;
+  }
+
+  _bindSettingsModal(box) {
+    box.querySelector("#st-shadd")?.addEventListener("click", async () => {
+      const name = (box.querySelector("#st-shname")?.value || "").trim();
+      const style = box.querySelector("#st-shstyle")?.value || "oak";
+      if (!name) return;
+      if (await this._callService("add_shelf", { bar_id: this._barId, name, style })) this._openModal("settings", {});
+    });
+    box.querySelectorAll("[data-shdel]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (await this._callService("remove_shelf", { bar_id: this._barId, shelf_id: b.dataset.shdel })) this._openModal("settings", {});
+      })
+    );
+    box.querySelector("#st-baradd")?.addEventListener("click", async () => {
+      const name = (box.querySelector("#st-barname")?.value || "").trim();
+      if (!name) return;
+      if (await this._callService("add_bar", { name })) this._openModal("settings", {});
+    });
+    box.querySelectorAll("[data-bdel]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (await this._callService("remove_bar", { bar_id: b.dataset.bdel })) this._openModal("settings", {});
+      })
+    );
+    box.querySelector("#st-csv")?.addEventListener("click", () => {
+      const rows = [["Nom", "Catégorie", "Style", "Pays", "Âge", "ABV", "Statut", "Niveau%", "Ouverture", "Prix", "Valeur"]];
+      for (const s of (this._data?.all_spirits || [])) {
+        rows.push([s.name, s.category, s.substyle, s.country, s.age, s.abv, s.status, s.fill_level, s.opened_date, s.price, s.estimated_value]);
+      }
+      const csv = "\ufeff" + rows.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")).join("\r\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      a.download = `spiritueux-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    });
+  }
+}
+
+if (!customElements.get("spiritueux-card")) {
+  customElements.define("spiritueux-card", SpiritueuxCard);
+}
+window.customCards = window.customCards || [];
+if (!window.customCards.some((c) => c.type === "spiritueux-card")) {
+  window.customCards.push({
+    type: "spiritueux-card",
+    name: "Spiritueux — Bar & Collection",
+    description: "Gestion visuelle de vos whiskys, rhums et spiritueux avec reconnaissance IA, niveaux et conseils.",
+    preview: true,
+  });
+}
+console.info(` 🥃 SPIRITUEUX-CARD v${CARD_VERSION} `);

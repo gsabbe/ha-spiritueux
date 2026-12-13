@@ -1,0 +1,651 @@
+"""Couche IA Google Gemini pour Spiritueux (découverte de modèles + prompts dédiés)."""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import re
+import time
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from .const import (
+    AROMA_AXES,
+    CATEGORIES,
+    ERR_INVALID_KEY,
+    ERR_NO_MODEL,
+    ERR_PARSE_ERROR,
+    ERR_QUOTA_EXCEEDED,
+    ERR_TIMEOUT,
+    ERR_TRUNCATED,
+    ERR_UNAVAILABLE,
+    VALID_SHAPES,
+    compute_conservation_status,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+GEMINI_TEXT_FALLBACK = "gemini-2.5-flash-lite"
+GEMINI_VISION_FALLBACK = "gemini-2.5-flash"
+
+_PREF_TEXT = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.8-flash",
+    "gemini-3.1-flash-lite",
+    "gemini-3-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.5-flash",
+]
+_PREF_VISION = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.8-flash",
+    "gemini-3-flash",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+]
+
+_GEMINI_MODELS: dict[str, Any] = {
+    "text": [],
+    "vision": [],
+    "discovered": False,
+}
+
+_SEARCH_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+_CACHE_TTL = 300
+
+
+def _text_models() -> list[str]:
+    """Chaîne de modèles texte à essayer."""
+    return list(_GEMINI_MODELS["text"] or [GEMINI_TEXT_FALLBACK, GEMINI_VISION_FALLBACK])
+
+
+def _vision_models() -> list[str]:
+    """Chaîne de modèles vision à essayer."""
+    return list(_GEMINI_MODELS["vision"] or [GEMINI_VISION_FALLBACK, GEMINI_TEXT_FALLBACK])
+
+
+def _thinking_cfg(model: str) -> dict[str, Any]:
+    """Réglage minimal du thinking selon la famille Gemini."""
+    m = (model or "").lower()
+    if "2.5" in m:
+        return {"thinkingConfig": {"thinkingBudget": 0}}
+    if m.startswith(("gemini-3.6", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash")):
+        return {"thinkingConfig": {"thinkingLevel": "minimal"}}
+    if m.startswith(("gemini-4", "gemini-3")):
+        return {"thinkingConfig": {"thinkingLevel": "low"}}
+    return {}
+
+
+def _gen_cfg(model: str, base: dict[str, Any]) -> dict[str, Any]:
+    """generationConfig adapté au modèle (retire temperature/topP/topK sur 3.6+/4)."""
+    m = (model or "").lower()
+    cleaned = dict(base)
+    if m.startswith(("gemini-4", "gemini-3.6", "gemini-3.7", "gemini-3.8")):
+        for key in ("temperature", "topP", "topK", "top_p", "top_k"):
+            cleaned.pop(key, None)
+    return {**cleaned, **_thinking_cfg(model)}
+
+
+def _pick_models(available: set[str], prefs: list[str], fallback: str) -> list[str]:
+    """Trie les modèles disponibles selon la liste de préférences."""
+    chosen = [m for m in prefs if m in available]
+    if fallback in available and fallback not in chosen:
+        chosen.append(fallback)
+    if not chosen:
+        chosen = [m for m in sorted(available) if "flash" in m][:2] or sorted(available)[:1]
+    return chosen
+
+
+async def discover_gemini_models(hass: HomeAssistant, api_key: str) -> None:
+    """Découvre les modèles Gemini compatibles generateContent ouverts à la clé."""
+    if not api_key:
+        return
+    session = async_get_clientsession(hass)
+    try:
+        async with session.get(
+            "https://generativelanguage.googleapis.com/v1beta/models",
+            params={"key": api_key, "pageSize": "200"},
+            timeout=15,
+        ) as resp:
+            if resp.status != 200:
+                _LOGGER.warning("Spiritueux — découverte modèles Gemini : HTTP %s", resp.status)
+                return
+            data = await resp.json(content_type=None)
+    except Exception as exc:
+        _LOGGER.warning("Spiritueux — découverte modèles Gemini impossible (%s)", exc)
+        return
+
+    available: set[str] = set()
+    for m in data.get("models", []):
+        name = (m.get("name") or "").split("/")[-1]
+        methods = m.get("supportedGenerationMethods") or m.get("supportedActions") or []
+        if name and (not methods or "generateContent" in methods):
+            available.add(name)
+    if not available:
+        return
+
+    _GEMINI_MODELS["text"] = _pick_models(available, _PREF_TEXT, GEMINI_TEXT_FALLBACK)
+    _GEMINI_MODELS["vision"] = _pick_models(available, _PREF_VISION, GEMINI_VISION_FALLBACK)
+    _GEMINI_MODELS["discovered"] = True
+    _LOGGER.info(
+        "Spiritueux — modèles Gemini découverts : texte=%s | vision=%s",
+        _GEMINI_MODELS["text"],
+        _GEMINI_MODELS["vision"],
+    )
+
+
+def extract_usage(data: dict[str, Any] | None) -> dict[str, int]:
+    """Extrait la consommation de tokens depuis usageMetadata."""
+    um = (data or {}).get("usageMetadata") or {}
+    return {
+        "prompt": int(um.get("promptTokenCount") or 0),
+        "output": int(um.get("candidatesTokenCount") or 0),
+    }
+
+
+def _extract_json(data: dict[str, Any]) -> Any:
+    """Extrait le JSON depuis la réponse brute Gemini (gère les blocs ```json)."""
+    cands = data.get("candidates") or []
+    if not cands:
+        raise ValueError("Aucun candidat dans la réponse Gemini")
+    parts = (cands[0].get("content") or {}).get("parts") or []
+    text = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
+    if not text:
+        raise ValueError("Réponse texte Gemini vide")
+    # Retire éventuelles balises markdown
+    text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s*```$", "", text).strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        # Cherche le premier objet ou tableau JSON complet
+        m = re.search(r"(\{[\s\S]*\}|\[[\s\S]*\])", text)
+        if m:
+            return json.loads(m.group(1))
+        raise
+
+
+async def _gemini_call(
+    hass: HomeAssistant,
+    api_key: str,
+    models: list[str],
+    body: dict[str, Any],
+    base_cfg: dict[str, Any],
+    timeout_s: int,
+    label: str,
+) -> tuple[dict[str, Any] | None, str | None]:
+    """Appelle Gemini en essayant la liste de modèles avec gestion d'erreurs unifiée."""
+    if not api_key:
+        return None, ERR_INVALID_KEY
+    session = async_get_clientsession(hass)
+    last_err = ERR_UNAVAILABLE
+
+    for model in models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        payload = {**body, "generationConfig": _gen_cfg(model, base_cfg)}
+        try:
+            async with session.post(
+                url,
+                params={"key": api_key},
+                json=payload,
+                timeout=timeout_s,
+            ) as resp:
+                if resp.status == 200:
+                    data = await resp.json(content_type=None)
+                    cands = data.get("candidates") or []
+                    finish = cands[0].get("finishReason", "") if cands else ""
+                    if finish == "MAX_TOKENS":
+                        _LOGGER.warning("%s (%s): réponse tronquée (MAX_TOKENS)", label, model)
+                        last_err = ERR_TRUNCATED
+                        continue
+                    return data, None
+                if resp.status in (400, 401, 403):
+                    txt = await resp.text()
+                    _LOGGER.warning("%s (%s): HTTP %s (%s)", label, model, resp.status, txt[:180])
+                    return None, ERR_INVALID_KEY
+                if resp.status == 404:
+                    _LOGGER.debug("%s (%s): HTTP 404, essai modèle suivant", label, model)
+                    last_err = ERR_NO_MODEL
+                    continue
+                if resp.status == 429:
+                    _LOGGER.warning("%s (%s): quota dépassé (429)", label, model)
+                    last_err = ERR_QUOTA_EXCEEDED
+                    continue
+                _LOGGER.warning("%s (%s): HTTP %s", label, model, resp.status)
+                last_err = ERR_UNAVAILABLE
+        except asyncio.TimeoutError:
+            _LOGGER.warning("%s (%s): délai dépassé (%ss)", label, model, timeout_s)
+            last_err = ERR_TIMEOUT
+        except Exception as exc:
+            _LOGGER.warning("%s (%s): erreur réseau %s", label, model, exc)
+            last_err = ERR_UNAVAILABLE
+
+    return None, last_err
+
+
+def _clean_spirit_dict(raw: dict[str, Any]) -> dict[str, Any]:
+    """Normalise un objet spiritueux retourné par Gemini."""
+    if not isinstance(raw, dict):
+        return {}
+    cat = str(raw.get("category") or "other").strip().lower()
+    if cat not in CATEGORIES:
+        cat = "other"
+    cat_info = CATEGORIES[cat]
+
+    shape = str(raw.get("bottle_shape") or cat_info["shape"]).strip().lower()
+    if shape not in VALID_SHAPES:
+        shape = cat_info["shape"]
+
+    def _num(val: Any, default: float = 0.0) -> float:
+        try:
+            return round(float(str(val).replace(",", ".").replace("€", "").strip()), 2)
+        except (TypeError, ValueError):
+            return default
+
+    def _int(val: Any, default: int = 0) -> int:
+        try:
+            return int(float(str(val).strip()))
+        except (TypeError, ValueError):
+            return default
+
+    color = str(raw.get("liquid_color") or "").strip()
+    if not re.match(r"^#[0-9a-fA-F]{6}$", color):
+        color = cat_info["color"]
+
+    open_months = _int(raw.get("open_shelf_months"), cat_info["open_months"])
+    if open_months <= 0:
+        open_months = cat_info["open_months"]
+
+    return {
+        "name": str(raw.get("name") or "").strip(),
+        "brand": str(raw.get("brand") or "").strip(),
+        "distillery": str(raw.get("distillery") or "").strip(),
+        "category": cat,
+        "substyle": str(raw.get("substyle") or "").strip(),
+        "country": str(raw.get("country") or "").strip(),
+        "region": str(raw.get("region") or "").strip(),
+        "age": str(raw.get("age") or "").strip(),
+        "vintage": str(raw.get("vintage") or "").strip(),
+        "abv": max(0.0, min(96.0, _num(raw.get("abv"), 0.0))),
+        "volume": str(raw.get("volume") or "70cl").strip() or "70cl",
+        "cask": str(raw.get("cask") or "").strip(),
+        "price": max(0.0, _num(raw.get("price"), 0.0)),
+        "estimated_value": max(0.0, _num(raw.get("estimated_value"), _num(raw.get("price"), 0.0))),
+        "rating_ref": max(0.0, min(5.0, _num(raw.get("rating_ref"), 0.0))),
+        "open_shelf_months": open_months,
+        "bottle_shape": shape,
+        "liquid_color": color,
+        "tasting_notes": str(raw.get("tasting_notes") or "").strip(),
+        "aroma_profile": str(raw.get("aroma_profile") or "").strip(),
+        "serving_advice": str(raw.get("serving_advice") or "").strip(),
+        "pairings": str(raw.get("pairings") or "").strip(),
+        "cocktails": str(raw.get("cocktails") or "").strip(),
+        "when_to_drink": str(raw.get("when_to_drink") or "").strip(),
+    }
+
+
+_SPIRIT_SCHEMA_PROMPT = f"""\
+Tu es maître de chai, expert mondial en spiritueux (whiskys, rhums, gins, cognacs, armagnacs, tequilas, vodkas, liqueurs, vermouths, eaux-de-vie).
+Retourne UNIQUEMENT du JSON valide (pas de markdown, pas de backticks).
+Champs attendus pour chaque spiritueux :
+- name (string) : nom complet de la cuvée (ex. "Lagavulin 16 ans")
+- brand (string) : maison / marque
+- distillery (string) : distillerie ou producteur
+- category (string) : exactement une valeur parmi {", ".join(CATEGORIES.keys())}
+- substyle (string) : style précis (ex. "Single Malt Islay", "Rhum Agricole Vieux", "London Dry Gin", "Hors d'Âge")
+- country (string) : pays d'origine en français
+- region (string) : région / île (ex. "Islay", "Martinique", "Speyside", "Grande Champagne")
+- age (string) : mention d'âge ou compte d'âge (ex. "16 ans", "XO", "NAS", "")
+- vintage (string) : millésime "YYYY" si applicable, sinon ""
+- abv (number) : degré d'alcool (ex. 43.0)
+- volume (string) : format standard ("70cl", "75cl", "50cl", "100cl")
+- cask (string) : type de fût / finition (ex. "Ex-Bourbon & Sherry Oloroso")
+- price (number) : prix retail moyen constaté en euros (0 si inconnu)
+- estimated_value (number) : valeur actuelle estimée en euros (0 si inconnu ; peut être supérieure au prix d'achat pour les éditions rares)
+- rating_ref (number) : note de référence sur 5 (ex. 4.3, 0 si inconnu)
+- open_shelf_months (integer) : durée recommandée une fois ouverte (ex. 24 pour whisky/rhum, 3 pour vermouth, 12 pour liqueur à la crème)
+- bottle_shape (string) : parmi {", ".join(sorted(VALID_SHAPES))}
+- liquid_color (string) : couleur hex #RRGGBB réaliste du liquide (#8cb8d6/#d8e8f0 pour transparent, ambre/acajou pour vieilli)
+- tasting_notes (string) : 2 phrases en français (nez, bouche, finale)
+- aroma_profile (string) : répartition sur ces 8 axes ({", ".join(AROMA_AXES)}), total = 100, format "Axe:NN|Axe2:NN" (ex. "Tourbé:45|Marin:20|Boisé:20|Épicé:15")
+- serving_advice (string) : comment le servir (température, verre, pur / goutte d'eau / glace)
+- pairings (string) : 2 à 3 accords (chocolat noir, fromage, dessert, cigare, plat) séparés par des virgules
+- cocktails (string) : 1 à 3 idées de cocktails adaptés (ou "À déguster pur de préférence")
+- when_to_drink (string) : meilleur moment / occasion (ex. "Digestif au coin du feu, fin de soirée")
+"""
+
+
+async def gemini_analyze_photo(
+    hass: HomeAssistant,
+    api_key: str,
+    image_base64: str,
+    mime_type: str = "image/jpeg",
+) -> tuple[dict[str, Any] | None, dict[str, int], str | None]:
+    """Identifie un spiritueux depuis une photo d'étiquette."""
+    body = {
+        "system_instruction": {"parts": [{"text": _SPIRIT_SCHEMA_PROMPT}]},
+        "contents": [{
+            "parts": [
+                {
+                    "text": (
+                        "Identifie le spiritueux sur cette photo d'étiquette ou de bouteille. "
+                        "Retourne UNIQUEMENT un objet JSON unique (pas un tableau)."
+                    )
+                },
+                {"inline_data": {"mime_type": mime_type or "image/jpeg", "data": image_base64}},
+            ]
+        }],
+    }
+    data, err = await _gemini_call(
+        hass,
+        api_key,
+        _vision_models(),
+        body,
+        {"temperature": 0.2, "maxOutputTokens": 2048, "responseMimeType": "application/json"},
+        40,
+        "Gemini photo spiritueux",
+    )
+    if data is None:
+        return None, {}, err
+    usage = extract_usage(data)
+    try:
+        parsed = _extract_json(data)
+        if isinstance(parsed, list) and parsed:
+            parsed = parsed[0]
+        if not isinstance(parsed, dict):
+            return None, usage, ERR_PARSE_ERROR
+        return _clean_spirit_dict(parsed), usage, None
+    except Exception as exc:
+        _LOGGER.warning("Gemini photo spiritueux parse erreur: %s", exc)
+        return None, usage, ERR_PARSE_ERROR
+
+
+async def gemini_search_spirit(
+    hass: HomeAssistant, api_key: str, query: str
+) -> tuple[list[dict[str, Any]], dict[str, int], str | None]:
+    """Recherche jusqu'à 5 références de spiritueux correspondant au texte."""
+    key = query.strip().lower()
+    now = time.time()
+    cached = _SEARCH_CACHE.get(key)
+    if cached and now - cached[0] < _CACHE_TTL:
+        return cached[1], {"prompt": 0, "output": 0}, None
+
+    body = {
+        "system_instruction": {"parts": [{"text": _SPIRIT_SCHEMA_PROMPT}]},
+        "contents": [{
+            "parts": [{
+                "text": (
+                    f'Recherche de spiritueux : "{query}". '
+                    "Retourne UNIQUEMENT un tableau JSON [] de 1 à 5 bouteilles exactes les plus probables."
+                )
+            }]
+        }],
+    }
+    data, err = await _gemini_call(
+        hass,
+        api_key,
+        _text_models(),
+        body,
+        {"temperature": 0.25, "maxOutputTokens": 4096, "responseMimeType": "application/json"},
+        35,
+        f"Gemini recherche '{query}'",
+    )
+    if data is None:
+        return [], {}, err
+    usage = extract_usage(data)
+    try:
+        parsed = _extract_json(data)
+        if isinstance(parsed, dict):
+            parsed = [parsed]
+        if not isinstance(parsed, list):
+            return [], usage, ERR_PARSE_ERROR
+        cleaned = [_clean_spirit_dict(x) for x in parsed if isinstance(x, dict) and x.get("name")]
+        _SEARCH_CACHE[key] = (now, cleaned)
+        return cleaned[:5], usage, None
+    except Exception as exc:
+        _LOGGER.warning("Gemini recherche parse erreur: %s", exc)
+        return [], usage, ERR_PARSE_ERROR
+
+
+async def gemini_enrich_spirit(
+    hass: HomeAssistant, api_key: str, spirit: dict[str, Any]
+) -> tuple[dict[str, Any] | None, dict[str, int], str | None]:
+    """Complète et actualise les informations, prix, profil aromatique et conseils d'un spiritueux."""
+    prompt = (
+        f"Nom : {spirit.get('name', '')}\n"
+        f"Marque/Distillerie : {spirit.get('brand', '')} / {spirit.get('distillery', '')}\n"
+        f"Catégorie : {spirit.get('category', '')} ({spirit.get('substyle', '')})\n"
+        f"Âge / Millésime : {spirit.get('age', '')} {spirit.get('vintage', '')}\n"
+        f"ABV : {spirit.get('abv', '')}% · Volume : {spirit.get('volume', '70cl')}\n"
+        "Retourne UNIQUEMENT un objet JSON unique complet avec estimation de prix actuel, valeur, "
+        "aroma_profile, tasting_notes, serving_advice, pairings, cocktails, when_to_drink."
+    )
+    body = {
+        "system_instruction": {"parts": [{"text": _SPIRIT_SCHEMA_PROMPT}]},
+        "contents": [{"parts": [{"text": prompt}]}],
+    }
+    data, err = await _gemini_call(
+        hass,
+        api_key,
+        _text_models(),
+        body,
+        {"temperature": 0.2, "maxOutputTokens": 2048, "responseMimeType": "application/json"},
+        35,
+        f"Gemini enrichissement '{spirit.get('name', '')}'",
+    )
+    if data is None:
+        return None, {}, err
+    usage = extract_usage(data)
+    try:
+        parsed = _extract_json(data)
+        if isinstance(parsed, list) and parsed:
+            parsed = parsed[0]
+        if not isinstance(parsed, dict):
+            return None, usage, ERR_PARSE_ERROR
+        return _clean_spirit_dict(parsed), usage, None
+    except Exception as exc:
+        _LOGGER.warning("Gemini enrichissement parse erreur: %s", exc)
+        return None, usage, ERR_PARSE_ERROR
+
+
+def _bar_catalog(spirits: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Résumé compact des bouteilles pour les prompts Barman IA."""
+    out = []
+    for s in spirits:
+        cons = compute_conservation_status(s)
+        out.append({
+            "id": s.get("id"),
+            "name": s.get("name", ""),
+            "category": s.get("category", ""),
+            "substyle": s.get("substyle", ""),
+            "age": s.get("age", ""),
+            "abv": s.get("abv", 0),
+            "cask": s.get("cask", ""),
+            "status": s.get("status", "sealed"),
+            "fill_level": s.get("fill_level", 100),
+            "conservation": cons["state"],
+            "months_open": cons["months_open"],
+            "aromas": s.get("aroma_profile", ""),
+            "pairings": s.get("pairings", ""),
+            "when_to_drink": s.get("when_to_drink", ""),
+            "price": s.get("price", 0),
+        })
+    return out
+
+
+async def gemini_recommend(
+    hass: HomeAssistant,
+    api_key: str,
+    spirits: list[dict[str, Any]],
+    mood: str = "",
+    notes: str = "",
+    only_opened: bool = False,
+) -> tuple[dict[str, Any] | None, dict[str, int], str | None]:
+    """Recommande jusqu'à 5 bouteilles du bar selon l'envie, l'accord ou l'urgence d'ouverture."""
+    pool = [s for s in spirits if (not only_opened or s.get("status") == "opened")]
+    if not pool:
+        return {"results": [], "summary": ""}, {"prompt": 0, "output": 0}, None
+
+    sys_prompt = (
+        "Tu es chef barman et expert en spiritueux. On te donne l'envie du moment et l'inventaire réel du bar. "
+        "Choisis UNIQUEMENT parmi les id fournis (max 5 bouteilles, classées de la meilleure à la moins pertinente). "
+        "RÈGLE IMPORTANTE : à pertinence proche, privilégie les bouteilles déjà OUVERTES (status='opened'), surtout "
+        "celles marquées conservation='urgent' ou 'soon' ou avec un niveau bas (fill_level <= 25). "
+        "Réponds STRICTEMENT en JSON : "
+        '{"summary":"une phrase de conseil barman","results":[{"id":"...","reason":"...","serving":"...","pairing":"..."}]}'
+    )
+    user_text = (
+        f"Envie / Moment : {mood or 'dégustation plaisir'}\n"
+        f"Précisions / Accompagnement : {notes or '(aucune)'}\n\n"
+        f"Inventaire du bar (JSON) :\n{json.dumps(_bar_catalog(pool), ensure_ascii=False)}"
+    )
+    body = {
+        "system_instruction": {"parts": [{"text": sys_prompt}]},
+        "contents": [{"parts": [{"text": user_text}]}],
+    }
+    data, err = await _gemini_call(
+        hass,
+        api_key,
+        _text_models(),
+        body,
+        {"temperature": 0.3, "maxOutputTokens": 2048, "responseMimeType": "application/json"},
+        40,
+        "Gemini recommandation barman",
+    )
+    if data is None:
+        return None, {}, err
+    usage = extract_usage(data)
+    try:
+        parsed = _extract_json(data)
+        if not isinstance(parsed, dict):
+            return None, usage, ERR_PARSE_ERROR
+        valid_ids = {s.get("id") for s in pool}
+        clean_res = [
+            r for r in (parsed.get("results") or [])
+            if isinstance(r, dict) and r.get("id") in valid_ids
+        ]
+        return {
+            "summary": str(parsed.get("summary") or "").strip(),
+            "results": clean_res[:5],
+        }, usage, None
+    except Exception as exc:
+        _LOGGER.warning("Gemini recommandation parse erreur: %s", exc)
+        return None, usage, ERR_PARSE_ERROR
+
+
+async def gemini_cocktails(
+    hass: HomeAssistant,
+    api_key: str,
+    spirits: list[dict[str, Any]],
+    preference: str = "",
+    only_opened: bool = False,
+) -> tuple[dict[str, Any] | None, dict[str, int], str | None]:
+    """Propose 4 à 6 cocktails réalisables avec les spiritueux du bar."""
+    pool = [s for s in spirits if (not only_opened or s.get("status") == "opened")]
+    if not pool:
+        return {"cocktails": []}, {"prompt": 0, "output": 0}, None
+
+    sys_prompt = (
+        "Tu es mixologue. Propose 4 à 6 cocktails réalisables en utilisant comme base les spiritueux de l'inventaire fourni. "
+        "Utilise STRICTEMENT les id fournis dans spirit_ids (au moins 1 id existant par cocktail). "
+        "Privilégie les bouteilles déjà ouvertes quand cela a du sens. "
+        "Réponds STRICTEMENT en JSON : "
+        '{"cocktails":[{"name":"...","spirit_ids":["..."],"bar_ingredients":"4cl de ...","extra_ingredients":"2cl jus de citron, sirop...","recipe":"étapes courtes en 1-2 phrases","glass":"Rocks / Coupe / Highball","garnish":"zeste..."}]}'
+    )
+    user_text = (
+        f"Préférence / Style souhaité : {preference or 'classiques équilibrés et signatures'}\n\n"
+        f"Spiritueux disponibles (JSON) :\n{json.dumps(_bar_catalog(pool), ensure_ascii=False)}"
+    )
+    body = {
+        "system_instruction": {"parts": [{"text": sys_prompt}]},
+        "contents": [{"parts": [{"text": user_text}]}],
+    }
+    data, err = await _gemini_call(
+        hass,
+        api_key,
+        _text_models(),
+        body,
+        {"temperature": 0.4, "maxOutputTokens": 3072, "responseMimeType": "application/json"},
+        40,
+        "Gemini cocktails",
+    )
+    if data is None:
+        return None, {}, err
+    usage = extract_usage(data)
+    try:
+        parsed = _extract_json(data)
+        if not isinstance(parsed, dict):
+            return None, usage, ERR_PARSE_ERROR
+        valid_ids = {s.get("id") for s in pool}
+        cocktails = []
+        for c in (parsed.get("cocktails") or []):
+            if not isinstance(c, dict) or not c.get("name"):
+                continue
+            ids = [sid for sid in (c.get("spirit_ids") or []) if sid in valid_ids]
+            if not ids:
+                continue
+            cocktails.append({
+                "name": str(c.get("name") or "").strip(),
+                "spirit_ids": ids,
+                "bar_ingredients": str(c.get("bar_ingredients") or "").strip(),
+                "extra_ingredients": str(c.get("extra_ingredients") or "").strip(),
+                "recipe": str(c.get("recipe") or "").strip(),
+                "glass": str(c.get("glass") or "").strip(),
+                "garnish": str(c.get("garnish") or "").strip(),
+            })
+        return {"cocktails": cocktails[:6]}, usage, None
+    except Exception as exc:
+        _LOGGER.warning("Gemini cocktails parse erreur: %s", exc)
+        return None, usage, ERR_PARSE_ERROR
+
+
+async def gemini_audit_bar(
+    hass: HomeAssistant, api_key: str, spirits: list[dict[str, Any]], budget: float = 80.0
+) -> tuple[dict[str, Any] | None, dict[str, int], str | None]:
+    """Analyse l'équilibre du bar et propose des achats dans le budget donné."""
+    sys_prompt = (
+        "Tu es consultant en collection de spiritueux. Analyse l'inventaire fourni : points forts, "
+        "styles/régions manquants (ex. tourbé, rhum agricole, bourbon, gin botanique, cognac, vermouth...), "
+        "et propose 3 à 5 idées d'achats pertinentes dans le budget par bouteille indiqué. "
+        "Réponds STRICTEMENT en JSON : "
+        '{"strengths":["..."],"gaps":["..."],"suggestions":[{"name":"...","category":"whisky","style":"...","est_price":55,"why":"..."}]}'
+    )
+    user_text = (
+        f"Budget cible par bouteille : {budget} €\n\n"
+        f"Collection actuelle ({len(spirits)} bouteilles) :\n{json.dumps(_bar_catalog(spirits), ensure_ascii=False)}"
+    )
+    body = {
+        "system_instruction": {"parts": [{"text": sys_prompt}]},
+        "contents": [{"parts": [{"text": user_text}]}],
+    }
+    data, err = await _gemini_call(
+        hass,
+        api_key,
+        _text_models(),
+        body,
+        {"temperature": 0.35, "maxOutputTokens": 2048, "responseMimeType": "application/json"},
+        40,
+        "Gemini audit bar",
+    )
+    if data is None:
+        return None, {}, err
+    usage = extract_usage(data)
+    try:
+        parsed = _extract_json(data)
+        if not isinstance(parsed, dict):
+            return None, usage, ERR_PARSE_ERROR
+        return {
+            "strengths": [str(x) for x in (parsed.get("strengths") or []) if x][:5],
+            "gaps": [str(x) for x in (parsed.get("gaps") or []) if x][:5],
+            "suggestions": [
+                s for s in (parsed.get("suggestions") or [])
+                if isinstance(s, dict) and s.get("name")
+            ][:5],
+        }, usage, None
+    except Exception as exc:
+        _LOGGER.warning("Gemini audit bar parse erreur: %s", exc)
+        return None, usage, ERR_PARSE_ERROR

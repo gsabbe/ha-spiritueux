@@ -1,0 +1,170 @@
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import assert from "node:assert";
+
+const cardPath = path.resolve("custom_components/spiritueux/spiritueux-card.js");
+const src = fs.readFileSync(cardPath, "utf8");
+
+const registry = new Map();
+const sandbox = {
+  console,
+  Math,
+  Date,
+  JSON,
+  Set,
+  Map,
+  Array,
+  Object,
+  Number,
+  String,
+  Boolean,
+  RegExp,
+  Promise,
+  setTimeout: () => 0,
+  clearTimeout: () => {},
+  localStorage: {
+    _m: {},
+    getItem(k) { return this._m[k] || null; },
+    setItem(k, v) { this._m[k] = String(v); },
+  },
+  customElements: {
+    define(name, cls) { registry.set(name, cls); },
+    get(name) { return registry.get(name); },
+  },
+  window: { customCards: [] },
+  document: {
+    createElement(tag) {
+      return {
+        tag,
+        innerHTML: "",
+        style: {},
+        classList: { add() {}, remove() {}, toggle() {} },
+        querySelectorAll() { return []; },
+        querySelector() { return null; },
+        appendChild() {},
+        remove() {},
+        addEventListener() {},
+      };
+    },
+    head: { appendChild() {} },
+    body: { appendChild() {}, removeChild() {} },
+  },
+  HTMLElement: class {
+    attachShadow() {
+      this.shadowRoot = {
+        innerHTML: "",
+        querySelector() { return null; },
+        querySelectorAll() { return []; },
+        appendChild() {},
+      };
+      return this.shadowRoot;
+    }
+  },
+};
+sandbox.globalThis = sandbox;
+sandbox.window.HTMLElement = sandbox.HTMLElement;
+sandbox.window.customElements = sandbox.customElements;
+
+vm.runInNewContext(src, sandbox);
+const Card = registry.get("spiritueux-card");
+assert.ok(Card, "spiritueux-card should register custom element");
+assert.ok(sandbox.window.customCards.some((c) => c.type === "spiritueux-card"), "window.customCards registered");
+
+const raw = {
+  bars: [
+    { id: "main", name: "Salon", shelves: [{ id: "sh1", name: "Haut", capacity: 12, style: "oak" }] },
+    { id: "b2", name: "Cuisine", shelves: [{ id: "sh2", name: "Comptoir", capacity: 8, style: "brass" }] },
+  ],
+  spirits: [
+    {
+      id: "sp_laga",
+      bar_id: "main",
+      shelf_id: "sh1",
+      position: 0,
+      name: "Lagavulin 16 ans",
+      category: "whisky",
+      substyle: "Single Malt Islay",
+      country: "Écosse",
+      region: "Islay",
+      age: "16 ans",
+      abv: 43,
+      price: 75,
+      estimated_value: 82,
+      status: "opened",
+      fill_level: 10,
+      opened_date: "2020-01-01",
+      open_shelf_months: 24,
+      bottle_shape: "whisky",
+      liquid_color: "#c97b2b",
+      aroma_profile: "Tourbé:45|Marin:25|Boisé:20|Épicé:10",
+      serving_advice: "Pur dans un Glencairn",
+      when_to_drink: "Digestif",
+    },
+    {
+      id: "sp_gin",
+      bar_id: "b2",
+      shelf_id: "sh2",
+      position: 0,
+      name: "Monkey 47",
+      category: "gin",
+      substyle: "Dry Gin",
+      abv: 47,
+      price: 45,
+      estimated_value: 45,
+      status: "sealed",
+      fill_level: 100,
+      bottle_shape: "gin",
+      liquid_color: "#5ea8a7",
+    },
+  ],
+  tasting_log: [
+    {
+      id: "t1",
+      spirit_id: "sp_laga",
+      name: "Lagavulin 16 ans",
+      date: "2026-12-10",
+      my_rating: 0,
+      serve_mode: "Pur",
+      pending_review: true,
+    },
+  ],
+  exit_log: [],
+};
+
+const card = new Card();
+card.setConfig({ title: "Mon Bar Spiritueux" });
+card._data = card._projectData(raw);
+card._render();
+
+const shadowHtml = card.shadowRoot.innerHTML;
+assert.ok(shadowHtml.includes("Lagavulin 16 ans"), "Shelf view renders Salon spirit");
+assert.ok(!shadowHtml.includes("Monkey 47"), "Salon bar filters out Cuisine spirit");
+assert.ok(shadowHtml.includes("🔴 10%"), "Low fill spirit shows urgent badge");
+assert.ok(shadowHtml.includes("⏳ 1"), "Journal button shows pending badge");
+
+// Switch to list view & filter
+card._view = "list";
+card._quickFilter = "urgent";
+card._render();
+assert.ok(card.shadowRoot.innerHTML.includes("Lagavulin 16 ans"));
+
+// Detail modal on opened vs sealed bottle
+const detOpened = card._detailHTML(raw.spirits[0]);
+assert.ok(detOpened.includes('data-set-fill="25"'), "Opened bottle shows fill level controls");
+assert.ok(detOpened.includes("spm-aroma-bar"), "Aroma bars rendered");
+const detSealed = card._detailHTML(raw.spirits[1]);
+assert.ok(detSealed.includes('id="det-open"'), "Sealed bottle shows Ouvrir button");
+
+// Barman IA multi-bar scope defaults to all bars
+assert.strictEqual(card._barmanIsAllBars(), true);
+assert.strictEqual(card._barmanPool().length, 2);
+const bmHtml = card._barmanHTML();
+assert.ok(bmHtml.includes('id="bm-scope"'), "Multi-bar scope toggle rendered");
+assert.ok(bmHtml.includes("Lagavulin 16 ans") && bmHtml.includes("Monkey 47"), "Finish tab sees all bars");
+
+// Journal modal
+const jHtml = card._journalHTML();
+assert.ok(jHtml.includes("⏳ À noter (1)"), "Journal shows pending filter");
+
+console.log("ALL SPIRITUEUX JS CARD TESTS PASSED");

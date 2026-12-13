@@ -1,0 +1,251 @@
+add_spirit:
+  name: Ajouter un spiritueux
+  description: Ajoute une ou plusieurs bouteilles de spiritueux dans un bar et sur une étagère.
+  fields:
+    name:
+      description: Nom complet de la cuvée
+      required: true
+    brand:
+      description: Marque ou maison
+    distillery:
+      description: Distillerie ou producteur
+    category:
+      description: "Catégorie (whisky, rum, gin, vodka, cognac, tequila, liqueur, vermouth, brandy, other)"
+    substyle:
+      description: Style précis (ex. Single Malt Islay, Rhum Agricole Vieux)
+    country:
+      description: Pays d'origine
+    region:
+      description: Région ou île
+    age:
+      description: Mention d'âge (ex. 16 ans, XO)
+    vintage:
+      description: Millésime (YYYY)
+    abv:
+      description: Degré d'alcool (%)
+    volume:
+      description: Contenance (ex. 70cl)
+    cask:
+      description: Type de fût / finition
+    price:
+      description: Prix d'achat en euros
+    estimated_value:
+      description: Valeur estimée actuelle en euros
+    rating_ref:
+      description: Note de référence /5
+    bar_id:
+      description: ID du bar (défaut main)
+    shelf_id:
+      description: ID de l'étagère
+    status:
+      description: "Statut initial : sealed (fermée) ou opened (ouverte)"
+    fill_level:
+      description: "Niveau de remplissage en % (100, 75, 50, 25, 10)"
+    opened_date:
+      description: Date d'ouverture (YYYY-MM-DD)
+    open_shelf_months:
+      description: Durée conseillée après ouverture (en mois)
+    best_before:
+      description: Date limite optimale éventuelle (YYYY-MM-DD)
+    bottle_shape:
+      description: "Forme visuelle du flacon (whisky, rum, gin, tall, decanter, tequila, liqueur, wine)"
+    liquid_color:
+      description: Couleur hexadécimale du liquide (#RRGGBB)
+    tasting_notes:
+      description: Notes de dégustation
+    aroma_profile:
+      description: Profil aromatique 8 axes (Axe:NN|...)
+    serving_advice:
+      description: Conseils de service
+    pairings:
+      description: Accords recommandés
+    cocktails:
+      description: Idées de cocktails
+    when_to_drink:
+      description: Moment idéal de dégustation
+    occasion:
+      description: "Occasion / étiquette spéciale (keep, special, everyday)"
+    notes:
+      description: Notes personnelles
+    quantity:
+      description: Nombre d'exemplaires identiques à ajouter (1 à 12)
+
+update_spirit:
+  name: Modifier un spiritueux
+  description: Met à jour les métadonnées d'une bouteille existante.
+  fields:
+    spirit_id:
+      description: ID du spiritueux
+      required: true
+
+set_bottle_status:
+  name: Modifier l'ouverture et le niveau
+  description: Bascule une bouteille entre Fermée et Ouverte et ajuste son niveau de remplissage.
+  fields:
+    spirit_id:
+      description: ID du spiritueux
+      required: true
+    status:
+      description: "sealed (fermée) ou opened (ouverte)"
+      required: true
+    fill_level:
+      description: "Niveau restant en % (100, 75, 50, 25, 10)"
+    opened_date:
+      description: Date d'ouverture (YYYY-MM-DD)
+
+log_tasting:
+  name: Enregistrer une dégustation
+  description: Enregistre une dégustation au journal, ajuste éventuellement le niveau restant ou termine la bouteille.
+  fields:
+    spirit_id:
+      description: ID du spiritueux
+      required: true
+    rating:
+      description: Note personnelle /5
+    comment:
+      description: Commentaire de dégustation
+    serve_mode:
+      description: "Mode de service (Pur, 2 gouttes d'eau, Sur glace, Cocktail)"
+    date:
+      description: Date de dégustation (YYYY-MM-DD)
+    pending_review:
+      description: "true pour noter plus tard dans le journal"
+    new_fill_level:
+      description: "Nouveau niveau restant après dégustation (100, 75, 50, 25, 10)"
+    finish_bottle:
+      description: "true si la bouteille est désormais terminée (retirée du bar)"
+
+update_tasting:
+  name: Modifier une dégustation
+  description: Met à jour la note, le commentaire, le service ou la date d'une dégustation du journal.
+  fields:
+    tasting_id:
+      description: ID de l'entrée du journal
+      required: true
+    rating:
+      description: Note personnelle /5
+    comment:
+      description: Commentaire
+    serve_mode:
+      description: Mode de service
+    date:
+      description: Date (YYYY-MM-DD)
+    pending_review:
+      description: Statut à noter plus tard
+
+delete_tasting:
+  name: Supprimer une dégustation
+  description: Supprime une entrée du journal de dégustation.
+  fields:
+    tasting_id:
+      description: ID de l'entrée
+      required: true
+
+remove_spirit:
+  name: Retirer / Vendre / Offrir un spiritueux
+  description: Retire une bouteille du bar avec motif simple, vente ou cadeau.
+  fields:
+    spirit_id:
+      description: ID du spiritueux
+      required: true
+    reason:
+      description: "Motif : remove, sell ou gift"
+    recipient:
+      description: Destinataire / acheteur
+    sale_price:
+      description: Prix de vente en euros
+    comment:
+      description: Commentaire
+    date:
+      description: Date (YYYY-MM-DD)
+
+delete_exit:
+  name: Supprimer une sortie
+  description: Supprime une entrée du journal Ventes & Cadeaux.
+  fields:
+    exit_id:
+      description: ID de la sortie
+      required: true
+
+add_bar:
+  name: Ajouter un bar
+  description: Crée un nouvel espace bar avec son étagère initiale.
+  fields:
+    name:
+      description: Nom du bar
+      required: true
+
+rename_bar:
+  name: Renommer un bar
+  description: Renomme un bar existant.
+  fields:
+    bar_id:
+      description: ID du bar
+      required: true
+    name:
+      description: Nouveau nom
+      required: true
+
+remove_bar:
+  name: Supprimer un bar
+  description: Supprime un bar vide.
+  fields:
+    bar_id:
+      description: ID du bar
+      required: true
+
+add_shelf:
+  name: Ajouter une étagère
+  description: Ajoute une étagère dans un bar.
+  fields:
+    bar_id:
+      description: ID du bar
+    name:
+      description: Nom de l'étagère
+      required: true
+    capacity:
+      description: Capacité indicative en bouteilles
+    style:
+      description: "Style visuel (oak, walnut, brass, slate)"
+
+update_shelf:
+  name: Modifier une étagère
+  description: Modifie le nom, la capacité ou le style d'une étagère.
+  fields:
+    bar_id:
+      description: ID du bar
+    shelf_id:
+      description: ID de l'étagère
+      required: true
+    name:
+      description: Nouveau nom
+    capacity:
+      description: Capacité indicative
+    style:
+      description: Style visuel
+
+remove_shelf:
+  name: Supprimer une étagère
+  description: Supprime une étagère vide (ou déplace ses bouteilles vers target_shelf_id).
+  fields:
+    bar_id:
+      description: ID du bar
+    shelf_id:
+      description: ID de l'étagère
+      required: true
+    target_shelf_id:
+      description: Étagère de destination si l'étagère n'est pas vide
+
+move_spirit:
+  name: Déplacer une bouteille
+  description: Déplace une bouteille vers un autre bar / étagère / position.
+  fields:
+    spirit_id:
+      description: ID du spiritueux
+      required: true
+    bar_id:
+      description: ID du bar cible
+    shelf_id:
+      description: ID de l'étagère cible
+    position:
+      description: Position sur l'étagère (index 0+)

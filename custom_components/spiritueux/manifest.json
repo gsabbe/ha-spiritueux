@@ -1,0 +1,20 @@
+{
+  "domain": "spiritueux",
+  "name": "Spiritueux",
+  "after_dependencies": [
+    "recorder"
+  ],
+  "codeowners": [
+    "@gsabbe"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "http",
+    "websocket_api"
+  ],
+  "documentation": "https://github.com/gsabbe/ha-spiritueux",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/gsabbe/ha-spiritueux/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}

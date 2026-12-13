@@ -1,0 +1,253 @@
+"""Constantes et moteur de conservation pour Spiritueux."""
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Any
+
+DOMAIN = "spiritueux"
+VERSION = "1.0.0"
+DATA_FILE = "spiritueux_data.json"
+EVENT_UPDATED = "spiritueux_updated"
+
+# Codes d'erreur retournés au frontend
+ERR_NO_KEY = "no_key"
+ERR_INVALID_KEY = "invalid_key"
+ERR_QUOTA_EXCEEDED = "quota_exceeded"
+ERR_UNAVAILABLE = "service_unavailable"
+ERR_TIMEOUT = "timeout"
+ERR_PARSE_ERROR = "parse_error"
+ERR_TRUNCATED = "truncated"
+ERR_NO_MODEL = "no_model"
+
+AROMA_AXES = [
+    "Tourbé",
+    "Boisé",
+    "Fruité",
+    "Épicé",
+    "Floral",
+    "Gourmand",
+    "Marin",
+    "Agrumes",
+]
+
+CATEGORIES: dict[str, dict[str, Any]] = {
+    "whisky": {
+        "label": "Whisky",
+        "emoji": "🥃",
+        "shape": "whisky",
+        "color": "#c97b2b",
+        "open_months": 24,
+        "low_fill_months": 6,
+    },
+    "rum": {
+        "label": "Rhum",
+        "emoji": "🏴‍☠️",
+        "shape": "rum",
+        "color": "#9e4f1e",
+        "open_months": 24,
+        "low_fill_months": 6,
+    },
+    "gin": {
+        "label": "Gin",
+        "emoji": "🌿",
+        "shape": "gin",
+        "color": "#5ea8a7",
+        "open_months": 24,
+        "low_fill_months": 8,
+    },
+    "vodka": {
+        "label": "Vodka",
+        "emoji": "❄️",
+        "shape": "tall",
+        "color": "#8cb8d6",
+        "open_months": 36,
+        "low_fill_months": 12,
+    },
+    "cognac": {
+        "label": "Cognac & Armagnac",
+        "emoji": "🪵",
+        "shape": "decanter",
+        "color": "#a84a18",
+        "open_months": 24,
+        "low_fill_months": 6,
+    },
+    "tequila": {
+        "label": "Tequila & Mezcal",
+        "emoji": "🌵",
+        "shape": "tequila",
+        "color": "#c4a35a",
+        "open_months": 24,
+        "low_fill_months": 6,
+    },
+    "liqueur": {
+        "label": "Liqueur & Crème",
+        "emoji": "🍯",
+        "shape": "liqueur",
+        "color": "#b85c8a",
+        "open_months": 12,
+        "low_fill_months": 4,
+    },
+    "vermouth": {
+        "label": "Vermouth & Apéritif",
+        "emoji": "🫒",
+        "shape": "wine",
+        "color": "#9b2335",
+        "open_months": 3,
+        "low_fill_months": 1,
+    },
+    "brandy": {
+        "label": "Calvados & Eau-de-vie",
+        "emoji": "🍏",
+        "shape": "tall",
+        "color": "#c4842b",
+        "open_months": 24,
+        "low_fill_months": 6,
+    },
+    "other": {
+        "label": "Autre spiritueux",
+        "emoji": "🍾",
+        "shape": "whisky",
+        "color": "#8c7b6b",
+        "open_months": 18,
+        "low_fill_months": 6,
+    },
+}
+
+VALID_SHAPES = {"whisky", "rum", "gin", "tall", "decanter", "tequila", "liqueur", "wine"}
+VALID_FILL_LEVELS = (100, 75, 50, 25, 10)
+SHELF_STYLES = ("oak", "walnut", "brass", "slate")
+
+
+def _parse_date(raw: str | None) -> date | None:
+    """Parse une date YYYY-MM-DD sans lever d'exception."""
+    if not raw or not isinstance(raw, str):
+        return None
+    txt = raw.strip()[:10]
+    try:
+        return datetime.strptime(txt, "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def compute_conservation_status(
+    spirit: dict[str, Any], today: date | None = None
+) -> dict[str, Any]:
+    """Calcule l'état de conservation / oxydation d'une bouteille.
+
+    Retourne :
+      {
+        "state": "sealed" | "ok" | "soon" | "urgent",
+        "months_open": float,
+        "effective_months": int,
+        "remaining_months": float,
+        "reason": str,
+      }
+    """
+    ref_today = today or date.today()
+    cat_key = spirit.get("category") or "other"
+    cat = CATEGORIES.get(cat_key, CATEGORIES["other"])
+    status = spirit.get("status") or "sealed"
+
+    if status != "opened":
+        best_before = _parse_date(spirit.get("best_before"))
+        if best_before is not None:
+            days_left = (best_before - ref_today).days
+            months_left = round(days_left / 30.4375, 1)
+            if days_left <= 0:
+                return {
+                    "state": "urgent",
+                    "months_open": 0.0,
+                    "effective_months": 0,
+                    "remaining_months": months_left,
+                    "reason": f"Fermée — DLUO dépassée ({best_before.isoformat()})",
+                }
+            if days_left <= 60:
+                return {
+                    "state": "soon",
+                    "months_open": 0.0,
+                    "effective_months": 0,
+                    "remaining_months": months_left,
+                    "reason": f"Fermée — à consommer avant {best_before.isoformat()}",
+                }
+        return {
+            "state": "sealed",
+            "months_open": 0.0,
+            "effective_months": int(spirit.get("open_shelf_months") or cat["open_months"]),
+            "remaining_months": float(spirit.get("open_shelf_months") or cat["open_months"]),
+            "reason": "Fermée — conservation optimale",
+        }
+
+    try:
+        base = max(1, int(spirit.get("open_shelf_months") or cat["open_months"]))
+    except (TypeError, ValueError):
+        base = int(cat["open_months"])
+    low = int(cat["low_fill_months"])
+    try:
+        fill = int(spirit.get("fill_level", 100))
+    except (TypeError, ValueError):
+        fill = 100
+    fill = max(0, min(100, fill))
+
+    if fill <= 15:
+        effective = min(base, max(1, low // 2))
+    elif fill <= 25:
+        effective = min(base, low)
+    else:
+        effective = base
+
+    opened_dt = _parse_date(spirit.get("opened_date"))
+    if opened_dt is None:
+        months_open = 0.0
+    else:
+        months_open = max(0.0, round((ref_today - opened_dt).days / 30.4375, 1))
+
+    remaining = round(effective - months_open, 1)
+    months_lbl = int(round(months_open)) if months_open >= 1 else round(months_open, 1)
+
+    if remaining <= 0 or (fill <= 15 and months_open >= 2):
+        state = "urgent"
+        if fill <= 15:
+            reason = f"Ouverte depuis {months_lbl} mois · fond de bouteille ({fill}%) — oxydation rapide"
+        else:
+            reason = f"Ouverte depuis {months_lbl} mois (seuil conseillé : {effective} mois)"
+    elif remaining <= max(1.0, 0.25 * effective) or fill <= 25:
+        state = "soon"
+        if fill <= 25:
+            reason = f"Niveau bas ({fill}%) · ouverte depuis {months_lbl} mois — à finir sous {max(0, int(round(remaining)))} mois"
+        else:
+            reason = f"Ouverte depuis {months_lbl} mois · reste ~{max(1, int(round(remaining)))} mois conseillés"
+    else:
+        state = "ok"
+        reason = f"Ouverte depuis {months_lbl} mois · niveau {fill}% (bonne tenue)"
+
+    return {
+        "state": state,
+        "months_open": months_open,
+        "effective_months": effective,
+        "remaining_months": remaining,
+        "reason": reason,
+    }
+
+
+def DEFAULT_DATA() -> dict[str, Any]:
+    """Structure initiale de stockage JSON."""
+    return {
+        "bars": [
+            {
+                "id": "main",
+                "name": "Mon Bar",
+                "shelves": [
+                    {
+                        "id": "sh_main",
+                        "name": "Étagère principale",
+                        "capacity": 12,
+                        "style": "oak",
+                    }
+                ],
+            }
+        ],
+        "spirits": [],
+        "tasting_log": [],
+        "exit_log": [],
+        "ai_usage": {},
+    }
