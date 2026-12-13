@@ -41,6 +41,7 @@ def compute_stats(data: dict[str, Any], bar_id: str | None = None) -> dict[str, 
     total_value = 0.0
     full_value = 0.0
     urgent_names: list[str] = []
+    soon_names: list[str] = []
     by_category: dict[str, int] = {}
 
     for s in spirits:
@@ -59,6 +60,7 @@ def compute_stats(data: dict[str, Any], bar_id: str | None = None) -> dict[str, 
             urgent_names.append(s.get("name") or "Bouteille")
         elif cons["state"] == "soon":
             soon += 1
+            soon_names.append(s.get("name") or "Bouteille")
 
     last_inv = str(data.get("last_inventory_date") or "").strip()
     inv_dt = _parse_date(last_inv)
@@ -70,9 +72,12 @@ def compute_stats(data: dict[str, Any], bar_id: str | None = None) -> dict[str, 
         "sealed": sealed,
         "urgent": urgent,
         "soon": soon,
+        "to_finish": urgent + soon,
         "value": round(total_value, 2),
         "full_value": round(full_value, 2),
         "urgent_names": urgent_names[:20],
+        "soon_names": soon_names[:20],
+        "to_finish_names": (urgent_names + soon_names)[:20],
         "last_inventory_date": last_inv,
         "days_since_inventory": days_since_inv,
         "by_category": {
@@ -147,6 +152,7 @@ class SpiritueuxBottlesSensor(_BaseSpiritueuxSensor):
             "sealed": st["sealed"],
             "urgent": st["urgent"],
             "soon": st["soon"],
+            "to_finish": st["to_finish"],
             "by_category": st["by_category"],
             "last_inventory_date": st["last_inventory_date"],
             "days_since_inventory": st["days_since_inventory"],
@@ -194,14 +200,17 @@ class SpiritueuxToFinishSensor(_BaseSpiritueuxSensor):
 
     @property
     def native_value(self) -> int:
-        return compute_stats(self._get_data())["urgent"]
+        return compute_stats(self._get_data())["to_finish"]
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         st = compute_stats(self._get_data())
         return {
+            "urgent": st["urgent"],
             "soon": st["soon"],
-            "bottles": st["urgent_names"],
+            "bottles": st["to_finish_names"],
+            "urgent_bottles": st["urgent_names"],
+            "soon_bottles": st["soon_names"],
         }
 
 

@@ -98,7 +98,10 @@ from custom_components.spiritueux.gemini import (  # noqa: E402
     _pick_models,
     _vision_multi_models,
 )
-from custom_components.spiritueux.sensor import compute_stats  # noqa: E402
+from custom_components.spiritueux.sensor import (  # noqa: E402
+    SpiritueuxToFinishSensor,
+    compute_stats,
+)
 
 
 class TestConservation(unittest.TestCase):
@@ -479,6 +482,38 @@ class TestDataAndSensors(unittest.TestCase):
         self.assertEqual(d["favorite_cocktails"][0]["missing_ingredients"], [])
         self.assertTrue(remove_favorite_cocktail_from_data(d, fav["id"]))
         self.assertEqual(len(d["favorite_cocktails"]), 0)
+
+    def test_to_finish_counts_urgent_and_soon(self) -> None:
+        d = _normalize_data({
+            "bars": [{"id": "main", "name": "Salon", "shelves": [{"id": "s1", "name": "Haut"}]}],
+            "spirits": [
+                _build_spirit_record(
+                    {"name": "Lagavulin 16", "category": "whisky", "status": "opened", "fill_level": 10, "opened_date": "2020-01-01"},
+                    "main",
+                    "s1",
+                    0,
+                ),
+                _build_spirit_record(
+                    {"name": "Gouden Carolus", "category": "whisky", "status": "opened", "fill_level": 25, "opened_date": date.today().isoformat()},
+                    "main",
+                    "s1",
+                    1,
+                ),
+            ],
+        })
+        st = compute_stats(d)
+        self.assertEqual(st["urgent"], 1)
+        self.assertEqual(st["soon"], 1)
+        self.assertEqual(st["to_finish"], 2)
+        self.assertEqual(len(st["to_finish_names"]), 2)
+
+        fake_hass = types.SimpleNamespace(data={"spiritueux": {"data": d}})
+        sensor = SpiritueuxToFinishSensor(fake_hass)
+        self.assertEqual(sensor.native_value, 2)
+        attrs = sensor.extra_state_attributes
+        self.assertEqual(attrs["urgent"], 1)
+        self.assertEqual(attrs["soon"], 1)
+        self.assertEqual(len(attrs["bottles"]), 2)
 
 
 if __name__ == "__main__":

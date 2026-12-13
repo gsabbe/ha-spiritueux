@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.4.0
+ * Spiritueux Card v1.5.0
  * Gestion de collection de spiritueux pour Home Assistant
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.4.0";
+const CARD_VERSION = "1.5.0";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -92,6 +92,11 @@ function fmtEur(v) {
   const n = Math.round((parseFloat(v) || 0) * 100) / 100;
   if (!n) return "";
   return Number.isInteger(n) ? `${n} €` : `${n.toFixed(2).replace(".", ",")} €`;
+}
+
+function fmtEurInt(v) {
+  const n = Math.round(parseFloat(v) || 0);
+  return `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0")} €`;
 }
 
 function remainingValue(s) {
@@ -227,33 +232,127 @@ function bottleSVG(spirit, { large = false, compact = false } = {}) {
 const CARD_CSS = `
 :host {
   display:block;
-  --sp-bg:#14110f;
-  --sp-surface:#1d1815;
-  --sp-surface2:#26201b;
-  --sp-border:#382e26;
+  --sp-bg:#17120e;
+  --sp-panel:#130e0b;
+  --sp-surface:#1f1915;
+  --sp-surface2:#28211b;
+  --sp-border:rgba(212,155,75,0.16);
+  --sp-border-soft:rgba(212,155,75,0.10);
   --sp-text:#f3ebe1;
-  --sp-muted:#b5a594;
-  --sp-gold:#d49b4b;
+  --sp-muted:#a99886;
+  --sp-gold:#d9a152;
   --sp-red:#e05656;
-  --sp-orange:#e59a3c;
+  --sp-orange:#e89b3c;
   --sp-green:#4eb57c;
   font-family:'Inter',system-ui,-apple-system,sans-serif;
   color:var(--sp-text);
 }
 * { box-sizing:border-box; }
 .sp-card {
-  background:radial-gradient(circle at top right, rgba(212,155,75,0.08), transparent 45%), var(--sp-bg);
+  background:radial-gradient(circle at top right, rgba(217,161,82,0.06), transparent 52%), var(--sp-bg);
   border:1px solid var(--sp-border);
-  border-radius:16px;
-  padding:12px;
-  box-shadow:0 10px 28px rgba(0,0,0,0.35);
+  border-radius:18px;
+  padding:14px;
+  box-shadow:0 12px 30px rgba(0,0,0,0.34);
 }
-.sp-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
-.sp-brand { display:flex; align-items:center; gap:10px; }
-.sp-title { font-family:'Playfair Display',Georgia,serif; font-size:1.25rem; font-weight:700; color:var(--sp-gold); letter-spacing:0.3px; }
+.sp-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; flex-wrap:nowrap; }
+.sp-head--guest { flex-wrap:wrap; }
+.sp-brand { display:flex; align-items:center; gap:10px; min-width:0; }
+.sp-brand-icon { font-size:1.6rem; line-height:1; flex-shrink:0; }
+.sp-brand-text { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.sp-title { font-family:'Playfair Display',Georgia,serif; font-size:1.3rem; font-weight:700; color:var(--sp-gold); letter-spacing:0.2px; line-height:1.1; }
+.sp-subtitle { font-size:0.8rem; color:var(--sp-muted); line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .sp-barsel {
   background:var(--sp-surface2); color:var(--sp-text); border:1px solid var(--sp-border);
-  border-radius:8px; padding:4px 8px; font-size:0.84rem; font-family:inherit; cursor:pointer;
+  border-radius:8px; padding:3px 8px; font-size:0.78rem; font-family:inherit; cursor:pointer; max-width:100%;
+}
+.sp-head-utils { display:flex; align-items:center; gap:8px; flex-shrink:0; }
+.sp-icon-btn {
+  width:36px; height:36px; border-radius:50%; border:1px solid var(--sp-border);
+  background:rgba(255,255,255,0.03); color:var(--sp-muted);
+  display:inline-flex; align-items:center; justify-content:center; cursor:pointer; padding:0;
+  transition:border-color .15s, color .15s, background .15s;
+}
+.sp-icon-btn:hover { border-color:var(--sp-gold); color:var(--sp-gold); background:rgba(217,161,82,0.08); }
+.sp-stat-strip {
+  display:grid; grid-template-columns:repeat(4, 1fr);
+  background:var(--sp-panel); border:1px solid var(--sp-border); border-radius:14px;
+  padding:10px 4px; margin-bottom:12px;
+}
+.sp-stat-cell {
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+  padding:2px 4px; border:none; background:transparent; font-family:inherit; color:inherit;
+  cursor:pointer; min-width:0; border-radius:8px; transition:background .15s;
+}
+.sp-stat-cell + .sp-stat-cell { border-left:1px solid var(--sp-border-soft); border-radius:0; }
+.sp-stat-cell--static { cursor:default; }
+.sp-stat-cell:not(.sp-stat-cell--static):hover { background:rgba(217,161,82,0.06); }
+.sp-stat-val {
+  display:inline-flex; align-items:center; gap:5px; font-size:1.05rem; line-height:1.15;
+  color:var(--sp-text); white-space:nowrap;
+}
+.sp-stat-val b { font-weight:700; }
+.sp-stat-val--gold b { color:var(--sp-gold); }
+.sp-stat-val--soon b { color:var(--sp-orange); }
+.sp-stat-val--urgent b { color:var(--sp-red); }
+.sp-stat-lbl { font-size:0.7rem; color:var(--sp-muted); line-height:1.1; white-space:nowrap; }
+.sp-dot { width:7px; height:7px; border-radius:50%; display:inline-block; flex-shrink:0; }
+.sp-dot--soon { background:var(--sp-orange); }
+.sp-dot--urgent { background:var(--sp-red); }
+.sp-action-dock { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-bottom:14px; }
+.sp-dock-btn {
+  position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px;
+  padding:10px 4px; min-height:58px; border-radius:12px; border:1px solid var(--sp-border);
+  background:rgba(255,255,255,0.03); color:var(--sp-text); cursor:pointer; font-family:inherit;
+  transition:transform .12s, border-color .15s, background .15s;
+}
+.sp-dock-btn:hover { border-color:rgba(217,161,82,0.45); background:rgba(217,161,82,0.07); }
+.sp-dock-btn:active { transform:scale(0.98); }
+.sp-dock-ico { display:inline-flex; align-items:center; justify-content:center; color:var(--sp-gold); }
+.sp-dock-lbl { font-size:0.74rem; font-weight:600; line-height:1.1; white-space:nowrap; }
+.sp-dock-btn--gold { background:linear-gradient(180deg,#e0a856,#c98f3c); color:#19120b; border-color:#ecc078; }
+.sp-dock-btn--gold:hover { background:linear-gradient(180deg,#e7b262,#d19743); border-color:#f3cb88; }
+.sp-dock-btn--gold .sp-dock-ico { color:#19120b; }
+.sp-dock-badge {
+  position:absolute; top:4px; right:4px; background:#e59a3c; color:#1a1206;
+  border-radius:999px; padding:1px 5px; font-size:0.62rem; font-weight:700; line-height:1.2;
+}
+@media (min-width:640px) {
+  .sp-dock-btn { flex-direction:row; min-height:42px; padding:9px 10px; gap:7px; }
+  .sp-dock-lbl { font-size:0.82rem; }
+}
+.sp-divider { height:1px; background:var(--sp-border); margin:0 0 12px; }
+.sp-collection-nav { display:flex; flex-direction:column; gap:10px; margin-bottom:12px; }
+.sp-seg {
+  display:inline-flex; align-self:flex-start; background:var(--sp-panel);
+  border:1px solid var(--sp-border); border-radius:999px; padding:3px; gap:2px;
+}
+.sp-seg-btn {
+  border:1px solid transparent; background:transparent; color:var(--sp-muted);
+  padding:5px 14px; border-radius:999px; font-size:0.82rem; font-weight:600;
+  cursor:pointer; font-family:inherit; transition:color .15s, background .15s;
+}
+.sp-seg-btn.active { background:rgba(217,161,82,0.22); color:#f7e6ce; border-color:rgba(217,161,82,0.32); }
+.sp-filter-tabs {
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px 16px;
+  border-bottom:1px solid var(--sp-border-soft);
+}
+.sp-ftab {
+  border:none; background:transparent; color:var(--sp-muted); padding:5px 2px 9px;
+  font-size:0.84rem; font-weight:500; cursor:pointer; font-family:inherit;
+  position:relative; white-space:nowrap; display:inline-flex; align-items:center; gap:5px;
+  transition:color .15s;
+}
+.sp-ftab:hover { color:var(--sp-text); }
+.sp-ftab.active { color:var(--sp-text); font-weight:600; }
+.sp-ftab.active::after {
+  content:''; position:absolute; left:0; right:0; bottom:0; height:2px;
+  border-radius:2px; background:var(--sp-gold);
+}
+@media (min-width:640px) {
+  .sp-collection-nav { flex-direction:row; align-items:flex-end; justify-content:space-between; border-bottom:1px solid var(--sp-border-soft); padding-bottom:0; }
+  .sp-seg { margin-bottom:6px; }
+  .sp-filter-tabs { border-bottom:none; }
 }
 .sp-kpis { display:flex; gap:6px; flex-wrap:wrap; }
 .sp-kpi {
@@ -261,9 +360,6 @@ const CARD_CSS = `
   padding:5px 10px; font-size:0.78rem; color:var(--sp-muted); display:flex; align-items:center; gap:5px;
 }
 .sp-kpi b { color:var(--sp-text); font-size:0.88rem; }
-.sp-kpi--alert { border-color:rgba(224,86,86,0.55); background:rgba(224,86,86,0.12); color:#f5a3a3; }
-.sp-kpi--alert b { color:#ff7b7b; }
-.sp-actions { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
 .sp-btn {
   display:inline-flex; align-items:center; justify-content:center; gap:5px;
   border-radius:10px; border:1px solid var(--sp-border); background:var(--sp-surface2);
@@ -272,27 +368,17 @@ const CARD_CSS = `
 }
 .sp-btn:hover { border-color:var(--sp-gold); }
 .sp-btn:active { transform:scale(0.98); }
-.sp-btn--gold { background:linear-gradient(135deg,#d49b4b,#b67d2e); color:#19120b; border-color:#e0ac61; }
 .sp-btn--ghost { background:transparent; }
-.sp-pill-badge {
-  background:#e59a3c; color:#1a1206; border-radius:999px; padding:1px 6px; font-size:0.72rem; font-weight:700;
-}
-.sp-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
-.sp-seg { display:inline-flex; background:var(--sp-surface); border:1px solid var(--sp-border); border-radius:10px; padding:2px; }
-.sp-seg-btn {
-  border:none; background:transparent; color:var(--sp-muted); padding:5px 10px; border-radius:8px;
-  font-size:0.8rem; font-weight:600; cursor:pointer; font-family:inherit;
-}
-.sp-seg-btn.active { background:var(--sp-surface2); color:var(--sp-gold); }
 .sp-chips { display:flex; gap:6px; flex-wrap:wrap; }
 .sp-chip {
   border:1px solid var(--sp-border); background:var(--sp-surface); color:var(--sp-muted);
   border-radius:999px; padding:4px 10px; font-size:0.76rem; font-weight:600; cursor:pointer; font-family:inherit;
 }
-.sp-chip.active { border-color:var(--sp-gold); background:rgba(212,155,75,0.16); color:var(--sp-gold); }
+.sp-chip.active { border-color:var(--sp-gold); background:rgba(217,161,82,0.16); color:var(--sp-gold); }
 .sp-shelves { display:flex; flex-direction:column; gap:12px; }
 .sp-shelf {
-  background:var(--sp-surface); border:1px solid var(--sp-border); border-radius:14px; padding:10px 8px 6px; overflow:hidden;
+  background:linear-gradient(180deg, #211a14 0%, #1a1410 100%);
+  border:1px solid var(--sp-border); border-radius:14px; padding:10px 8px 8px; overflow:hidden;
 }
 .sp-shelf-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; padding:0 4px; font-size:0.82rem; color:var(--sp-muted); }
 .sp-shelf-head b { color:var(--sp-text); font-size:0.88rem; }
@@ -688,6 +774,8 @@ class SpiritueuxCard extends HTMLElement {
     const bar = data.bar || data.bars[0];
     const openedCount = spirits.filter((s) => s.status === "opened").length;
     const urgentCount = spirits.filter((s) => computeConservation(s).state === "urgent").length;
+    const soonCount = spirits.filter((s) => computeConservation(s).state === "soon").length;
+    const toFinishCount = urgentCount + soonCount;
     const totalVal = spirits.reduce((sum, s) => sum + remainingValue(s), 0);
     const fullVal = spirits.reduce((sum, s) => sum + (parseFloat(s.estimated_value || s.price || 0) || 0), 0);
     const pendingReviews = (data.tasting_log || []).filter((t) => t.pending_review === true).length;
@@ -758,9 +846,11 @@ class SpiritueuxCard extends HTMLElement {
         </div>`;
     }
 
+    const rawTitle = String(this._config?.title || "Spiritueux").trim();
+    const titleText = rawTitle.replace(/^🥃\s*/, "") || "Spiritueux";
     const barSel = (!this._config?.bar_id && data.bars.length > 1)
       ? `<select class="sp-barsel" id="sp-barsel">${data.bars.map((b) => `<option value="${esc(b.id)}" ${b.id === bar.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select>`
-      : `<span class="sp-bmeta" style="font-size:0.84rem">${esc(bar.name)}</span>`;
+      : `<span class="sp-subtitle">${esc(bar.name)}</span>`;
 
     if (this._guestMode) {
       const guestCats = Object.entries(CATEGORIES).filter(([k]) => spirits.some((s) => (s.category || "other") === k));
@@ -776,7 +866,7 @@ class SpiritueuxCard extends HTMLElement {
       this.shadowRoot.innerHTML = `
         <style>${CARD_CSS}</style>
         <div class="sp-card">
-          <div class="sp-head">
+          <div class="sp-head sp-head--guest">
             <div class="sp-brand">
               <span class="sp-title">📖 Carte du Bar — ${esc(bar.name)}</span>
             </div>
@@ -827,39 +917,79 @@ class SpiritueuxCard extends HTMLElement {
       return;
     }
 
+    const icoBook = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v14a1.5 1.5 0 0 0-1.5-1.5H4a2 2 0 0 1-2-2V6z"/><path d="M22 6a2 2 0 0 0-2-2h-6a2 2 0 0 0-2 2v14a1.5 1.5 0 0 1 1.5-1.5H20a2 2 0 0 0 2-2V6z"/></svg>`;
+    const icoGear = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
+    const icoPlus = `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
+    const icoCam = `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>`;
+    const icoGlass = `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 22h8"/><path d="M12 11v11"/><path d="M4 3h16l-8 8z"/></svg>`;
+    const icoJournal = `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><line x1="8" y1="3" x2="8" y2="21"/><line x1="12" y1="8" x2="17" y2="8"/><line x1="12" y1="12" x2="17" y2="12"/></svg>`;
+    const finishStateCls = urgentCount > 0 ? "sp-stat-val--urgent" : toFinishCount > 0 ? "sp-stat-val--soon" : "";
+    const finishDotCls = urgentCount > 0 ? "sp-dot--urgent" : "sp-dot--soon";
+
     this.shadowRoot.innerHTML = `
       <style>${CARD_CSS}</style>
       <div class="sp-card">
         <div class="sp-head">
           <div class="sp-brand">
-            <span class="sp-title">${esc(this._config?.title || "🥃 Spiritueux")}</span>
-            ${barSel}
+            <span class="sp-brand-icon" aria-hidden="true">🥃</span>
+            <div class="sp-brand-text">
+              <span class="sp-title">${esc(titleText)}</span>
+              ${barSel}
+            </div>
           </div>
-          <div class="sp-kpis">
-            <span class="sp-kpi"><b>${spirits.length}</b> bout.</span>
-            <span class="sp-kpi">🔓 <b>${openedCount}</b> ouv.</span>
-            ${urgentCount > 0 ? `<span class="sp-kpi sp-kpi--alert">🔴 <b>${urgentCount}</b> à finir</span>` : ""}
-            ${fullVal > 0 ? `<span class="sp-kpi" title="Valeur pleine : ${Math.round(fullVal)} €"><b>${Math.round(totalVal)} €</b></span>` : ""}
+          <div class="sp-head-utils">
+            ${!this._config?.guest_mode ? `<button class="sp-icon-btn" id="btn-guest" title="Mode Carte Invités" aria-label="Carte des invités">${icoBook}</button>` : ""}
+            <button class="sp-icon-btn" id="btn-settings" title="Paramètres du bar" aria-label="Paramètres du bar">${icoGear}</button>
           </div>
         </div>
-        <div class="sp-actions">
-          <button class="sp-btn sp-btn--gold" id="btn-add">+ Ajouter</button>
-          <button class="sp-btn" id="btn-inventory">📸 Inventaire</button>
-          <button class="sp-btn" id="btn-barman">🍸 Barman IA</button>
-          <button class="sp-btn" id="btn-journal">📓 Journal${pendingReviews > 0 ? ` <span class="sp-pill-badge">⏳ ${pendingReviews}</span>` : ""}</button>
-          ${!this._config?.guest_mode ? `<button class="sp-btn sp-btn--ghost" id="btn-guest" title="Mode Carte Invités">📖 Carte</button>` : ""}
-          <button class="sp-btn sp-btn--ghost" id="btn-settings">⚙️ Bar</button>
+        <div class="sp-stat-strip">
+          <button class="sp-stat-cell" data-qf="all" title="Afficher toutes les bouteilles">
+            <span class="sp-stat-val"><b>${spirits.length}</b></span>
+            <span class="sp-stat-lbl">Bouteilles</span>
+          </button>
+          <button class="sp-stat-cell" data-qf="opened" title="Filtrer les bouteilles ouvertes">
+            <span class="sp-stat-val"><b>${openedCount}</b></span>
+            <span class="sp-stat-lbl">Ouvertes</span>
+          </button>
+          <button class="sp-stat-cell" data-qf="urgent" title="${urgentCount} urgente(s) · ${soonCount} bientôt">
+            <span class="sp-stat-val ${finishStateCls}"><b>${toFinishCount}</b>${toFinishCount > 0 ? `<span class="sp-dot ${finishDotCls}"></span>` : ""}</span>
+            <span class="sp-stat-lbl">À finir</span>
+          </button>
+          <div class="sp-stat-cell sp-stat-cell--static" title="Valeur pleine : ${Math.round(fullVal)} €">
+            <span class="sp-stat-val sp-stat-val--gold"><b>${fmtEurInt(totalVal)}</b></span>
+            <span class="sp-stat-lbl">Valeur</span>
+          </div>
         </div>
-        <div class="sp-toolbar">
+        <div class="sp-action-dock">
+          <button class="sp-dock-btn sp-dock-btn--gold" id="btn-add">
+            <span class="sp-dock-ico">${icoPlus}</span>
+            <span class="sp-dock-lbl">Ajouter</span>
+          </button>
+          <button class="sp-dock-btn" id="btn-inventory">
+            <span class="sp-dock-ico">${icoCam}</span>
+            <span class="sp-dock-lbl">Inventaire</span>
+          </button>
+          <button class="sp-dock-btn" id="btn-barman">
+            <span class="sp-dock-ico">${icoGlass}</span>
+            <span class="sp-dock-lbl">Barman IA</span>
+          </button>
+          <button class="sp-dock-btn" id="btn-journal">
+            ${pendingReviews > 0 ? `<span class="sp-dock-badge">⏳ ${pendingReviews}</span>` : ""}
+            <span class="sp-dock-ico">${icoJournal}</span>
+            <span class="sp-dock-lbl">Journal</span>
+          </button>
+        </div>
+        <div class="sp-divider"></div>
+        <div class="sp-collection-nav">
           <div class="sp-seg">
-            <button class="sp-seg-btn ${this._view === "shelves" ? "active" : ""}" data-view="shelves">🥃 Étagères</button>
-            <button class="sp-seg-btn ${this._view === "list" ? "active" : ""}" data-view="list">📋 Liste</button>
+            <button class="sp-seg-btn ${this._view === "shelves" ? "active" : ""}" data-view="shelves">Étagères</button>
+            <button class="sp-seg-btn ${this._view === "list" ? "active" : ""}" data-view="list">Liste</button>
           </div>
-          <div class="sp-chips">
-            <button class="sp-chip ${this._quickFilter === "all" ? "active" : ""}" data-qf="all">Toutes</button>
-            <button class="sp-chip ${this._quickFilter === "opened" ? "active" : ""}" data-qf="opened">🔓 Ouvertes</button>
-            <button class="sp-chip ${this._quickFilter === "sealed" ? "active" : ""}" data-qf="sealed">🔒 Fermées</button>
-            <button class="sp-chip ${this._quickFilter === "urgent" ? "active" : ""}" data-qf="urgent">🔴 À finir</button>
+          <div class="sp-filter-tabs">
+            <button class="sp-ftab ${this._quickFilter === "all" ? "active" : ""}" data-qf="all">Toutes</button>
+            <button class="sp-ftab ${this._quickFilter === "opened" ? "active" : ""}" data-qf="opened">Ouvertes</button>
+            <button class="sp-ftab ${this._quickFilter === "sealed" ? "active" : ""}" data-qf="sealed">Fermées</button>
+            <button class="sp-ftab ${this._quickFilter === "urgent" ? "active" : ""}" data-qf="urgent">${toFinishCount > 0 ? `<span class="sp-dot ${finishDotCls}"></span>` : ""}À finir${toFinishCount > 0 ? ` (${toFinishCount})` : ""}</button>
           </div>
         </div>
         ${bodyHTML}

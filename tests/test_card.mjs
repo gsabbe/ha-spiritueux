@@ -295,4 +295,21 @@ guestCard._data.favorite_cocktails = card._data.favorite_cocktails;
 guestCard._render();
 assert.ok(guestCard.shadowRoot.innerHTML.includes("Cocktails de la maison (1)"), "Guest mode displays house favorite cocktails");
 
+// v1.5.0 4-zone header layout & À finir = urgent + soon
+assert.ok(shadowHtml.includes("sp-head-utils") && shadowHtml.includes("sp-stat-strip") && shadowHtml.includes("sp-action-dock") && shadowHtml.includes("sp-divider") && shadowHtml.includes("sp-filter-tabs"), "v1.5.0 4-zone header structure rendered");
+const soonCard = new Card();
+soonCard.setConfig({ title: "Mon Bar" });
+soonCard._data = soonCard._projectData({
+  bars: [{ id: "main", name: "Mon Bar", shelves: [{ id: "sh1", name: "Haut", capacity: 12, style: "oak" }] }],
+  spirits: [
+    { id: "s1", bar_id: "main", shelf_id: "sh1", position: 0, name: "Gouden Carolus", category: "whisky", status: "opened", fill_level: 25, opened_date: new Date().toISOString().slice(0, 10), price: 45 },
+    { id: "s2", bar_id: "main", shelf_id: "sh1", position: 1, name: "Bowmore 12", category: "whisky", status: "opened", fill_level: 75, opened_date: new Date().toISOString().slice(0, 10), price: 45 },
+  ],
+  tasting_log: [],
+  exit_log: [],
+});
+soonCard._render();
+const soonHtml = soonCard.shadowRoot.innerHTML;
+assert.ok(soonHtml.includes("sp-stat-val--soon") && soonHtml.includes("À finir (1)"), "Soon (25%) bottle increments À finir KPI and filter tab");
+
 console.log("ALL SPIRITUEUX JS CARD TESTS PASSED");
