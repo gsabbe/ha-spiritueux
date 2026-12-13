@@ -31,6 +31,7 @@ def _install_ha_stubs() -> None:
         "homeassistant.helpers.aiohttp_client",
         "homeassistant.helpers.entity_platform",
         "homeassistant.helpers.entity_registry",
+        "homeassistant.helpers.event",
         "homeassistant.helpers.typing",
     ):
         sys.modules[mod_name] = types.ModuleType(mod_name)
@@ -53,6 +54,7 @@ def _install_ha_stubs() -> None:
     sys.modules["homeassistant.components.websocket_api"].async_response = lambda f: f
     sys.modules["homeassistant.helpers.aiohttp_client"].async_get_clientsession = lambda _h: None
     sys.modules["homeassistant.helpers.entity_platform"].AddEntitiesCallback = object
+    sys.modules["homeassistant.helpers.event"].async_track_time_change = lambda *a, **kw: (lambda: None)
     sys.modules["homeassistant.helpers.typing"].ConfigType = dict
 
     if "voluptuous" not in sys.modules:
@@ -71,6 +73,8 @@ from custom_components.spiritueux import (  # noqa: E402
     _normalize_data,
     _spirits_for_scope,
     add_spirits_batch_to_data,
+    apply_inventory_to_data,
+    merge_inventory_observations,
     reorder_bar_shelves,
 )
 from custom_components.spiritueux.const import (  # noqa: E402
@@ -312,6 +316,79 @@ class TestDataAndSensors(unittest.TestCase):
         self.assertEqual(len(d["spirits"]), 3)
         self.assertEqual([s["position"] for s in d["spirits"]], [0, 1, 2])
         self.assertEqual(d["bars"][0]["shelves"][0]["capacity"], 3)
+
+    def test_merge_inventory_observations(self) -> None:
+        d = {
+            "bars": [{"id": "main", "name": "Bar", "shelves": [{"id": "sh1", "name": "Haut", "capacity": 12}]}],
+            "spirits": [
+                {"id": "sp1", "bar_id": "main", "shelf_id": "sh1", "name": "Bowmore 12", "status": "opened", "fill_level": 75},
+                {"id": "sp2", "bar_id": "main", "shelf_id": "sh1", "name": "Lagavulin 16", "status": "sealed", "fill_level": 100},
+                {"id": "sp3", "bar_id": "main", "shelf_id": "sh1", "name": "Bunnahabhain 12", "status": "sealed", "fill_level": 100},
+                {"id": "sp4", "bar_id": "main", "shelf_id": "sh1", "name": "Cardhu 12", "status": "opened", "fill_level": 25},
+            ],
+        }
+        photo_results = [
+            {
+                "matched": [
+                    {"spirit_id": "sp1", "visible_status": "opened", "visible_fill_level": 50, "liquid_visible": True, "confidence": "low", "note": "Flou"},
+                    {"spirit_id": "sp3", "visible_status": "unknown", "visible_fill_level": 0, "liquid_visible": False, "confidence": "high", "note": "Tube opaque"},
+                ],
+                "new_bottles": [{"name": "Ardbeg 10", "category": "whisky", "price": 55, "status": "sealed", "fill_level": 100}],
+            },
+            {
+                "matched": [
+                    {"spirit_id": "sp1", "visible_status": "opened", "visible_fill_level": 25, "liquid_visible": True, "confidence": "high", "note": "Net"},
+                    {"spirit_id": "sp2", "visible_status": "opened", "visible_fill_level": 75, "liquid_visible": True, "confidence": "high", "note": "Entamée"},
+                ],
+                "new_bottles": [
+                    {"name": "ardbeg 10", "category": "whisky"},
+                    {"name": "Boîte vide", "is_empty_box": True},
+                    {"name": "Bowmore 12", "category": "whisky"},
+                ],
+            },
+        ]
+        diff = merge_inventory_observations(d, "main", photo_results)
+        self.assertEqual(diff["matched_count"], 3)
+        self.assertEqual(diff["unchanged_count"], 1)  # sp3 opaque counted unchanged
+        self.assertEqual(len(diff["changes"]), 2)
+        self.assertEqual(diff["changes"][0]["spirit_id"], "sp1")
+        self.assertEqual(diff["changes"][0]["new_fill"], 25)  # high confidence wins over low
+        self.assertTrue(diff["changes"][0]["suggested_checked"])
+        self.assertEqual(diff["changes"][1]["spirit_id"], "sp2")
+        self.assertEqual(diff["changes"][1]["new_status"], "opened")
+        self.assertEqual(len(diff["new_bottles"]), 1)
+        self.assertEqual(diff["new_bottles"][0]["name"], "Ardbeg 10")
+        self.assertEqual(len(diff["missing"]), 1)
+        self.assertEqual(diff["missing"][0]["spirit_id"], "sp4")
+
+    def test_apply_inventory_to_data(self) -> None:
+        d = {
+            "bars": [{"id": "main", "name": "Bar", "shelves": [{"id": "sh1", "name": "Haut", "capacity": 12}]}],
+            "spirits": [
+                {"id": "sp1", "bar_id": "main", "shelf_id": "sh1", "name": "Bowmore 12", "status": "sealed", "fill_level": 100, "opened_date": "", "price": 45},
+                {"id": "sp2", "bar_id": "main", "shelf_id": "sh1", "name": "Cardhu 12", "status": "opened", "fill_level": 10, "opened_date": "2026-01-01", "price": 38},
+            ],
+            "exit_log": [],
+        }
+        res = apply_inventory_to_data(
+            d,
+            "main",
+            "sh1",
+            updates=[{"spirit_id": "sp1", "status": "opened", "fill_level": 50}],
+            new_bottles=[{"name": "Ardbeg 10", "category": "whisky", "price": 55}],
+            finished_ids=["sp2"],
+            today=date.today().strftime("%Y-%m-%d"),
+        )
+        self.assertEqual(res, {"updated": 1, "added": 1, "finished": 1})
+        self.assertEqual(len(d["spirits"]), 2)
+        sp1 = next(s for s in d["spirits"] if s["id"] == "sp1")
+        self.assertEqual(sp1["status"], "opened")
+        self.assertEqual(sp1["fill_level"], 50)
+        self.assertEqual(d["exit_log"][0]["reason"], "finished")
+        self.assertEqual(d["exit_log"][0]["spirit_id"], "sp2")
+        st = compute_stats(d)
+        self.assertEqual(st["last_inventory_date"], date.today().strftime("%Y-%m-%d"))
+        self.assertEqual(st["days_since_inventory"], 0)
 
 
 if __name__ == "__main__":

@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.1.1
+ * Spiritueux Card v1.2.0
  * Gestion de collection de spiritueux pour Home Assistant
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.1.1";
+const CARD_VERSION = "1.2.0";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -52,6 +52,7 @@ const DEFAULT_DATA = () => ({
   tasting_log: [],
   exit_log: [],
   ai_usage: {},
+  last_inventory_date: "",
 });
 
 function esc(s) {
@@ -545,6 +546,7 @@ class SpiritueuxCard extends HTMLElement {
       tasting_log: raw?.tasting_log || [],
       exit_log: raw?.exit_log || [],
       ai_usage: raw?.ai_usage || {},
+      last_inventory_date: raw?.last_inventory_date || "",
     };
   }
 
@@ -721,6 +723,7 @@ class SpiritueuxCard extends HTMLElement {
         </div>
         <div class="sp-actions">
           <button class="sp-btn sp-btn--gold" id="btn-add">+ Ajouter</button>
+          <button class="sp-btn" id="btn-inventory">📸 Inventaire</button>
           <button class="sp-btn" id="btn-barman">🍸 Barman IA</button>
           <button class="sp-btn" id="btn-journal">📓 Journal${pendingReviews > 0 ? ` <span class="sp-pill-badge">⏳ ${pendingReviews}</span>` : ""}</button>
           <button class="sp-btn sp-btn--ghost" id="btn-settings">⚙️ Bar</button>
@@ -752,6 +755,7 @@ class SpiritueuxCard extends HTMLElement {
       this._render();
     });
     r.querySelector("#btn-add")?.addEventListener("click", () => this._openModal("add", {}));
+    r.querySelector("#btn-inventory")?.addEventListener("click", () => this._openModal("inventory", {}));
     r.querySelector("#btn-barman")?.addEventListener("click", () => this._openModal("barman", {}));
     r.querySelector("#btn-journal")?.addEventListener("click", () => this._openModal("journal", {}));
     r.querySelector("#btn-settings")?.addEventListener("click", () => this._openModal("settings", {}));
@@ -795,9 +799,10 @@ class SpiritueuxCard extends HTMLElement {
     overlay.className = "spm-overlay";
     const box = document.createElement("div");
     const wideAdd = type === "add" && !opts.edit && (this._addTab || "photo") === "photo" && this._photoMode === "shelf";
-    box.className = `spm-box${(type === "barman" || type === "journal" || wideAdd) ? " spm-box--wide" : ""}`;
+    box.className = `spm-box${(type === "barman" || type === "journal" || type === "inventory" || wideAdd) ? " spm-box--wide" : ""}`;
 
     if (type === "add") box.innerHTML = this._addModalHTML(opts);
+    else if (type === "inventory") box.innerHTML = this._inventoryModalHTML();
     else if (type === "detail") box.innerHTML = this._detailHTML(opts.spirit);
     else if (type === "tasting") box.innerHTML = this._tastingFormHTML(opts.spirit);
     else if (type === "tastingedit") box.innerHTML = this._tastingEditHTML(opts.entry);
@@ -814,6 +819,7 @@ class SpiritueuxCard extends HTMLElement {
     box.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => this._closeModal()));
 
     if (type === "add") this._bindAddModal(box, opts);
+    else if (type === "inventory") this._bindInventoryModal(box);
     else if (type === "detail") this._bindDetailModal(box, opts.spirit);
     else if (type === "tasting") this._bindTastingForm(box, opts.spirit);
     else if (type === "tastingedit") this._bindTastingEdit(box, opts.entry);
@@ -2117,6 +2123,310 @@ class SpiritueuxCard extends HTMLElement {
     );
   }
 
+  // ── Inventaire visuel multi-photos ────────────────────────────────────────
+
+  _inventoryModalHTML() {
+    const bars = this._data?.bars || [];
+    const curBar = bars.find((b) => b.id === this._barId) || bars[0];
+    const lastInv = this._data?.last_inventory_date || "";
+    const count = (this._data?.all_spirits || []).filter((s) => (s.bar_id || "main") === curBar.id).length;
+    return `
+      <div class="spm-header">
+        <span class="spm-title">📸 Inventaire visuel du bar</span>
+        <button class="spm-close" data-close>✕</button>
+      </div>
+      <div class="spm-body">
+        <div class="spm-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+            <b>Contrôle multi-photos</b>
+            <span class="spm-badge">Dernier inventaire : ${esc(lastInv || "jamais effectué")}</span>
+          </div>
+          <div class="spm-muted">Sélectionnez <b>1 à 6 photos</b> de votre bar (ex. 1–2 photos par étagère). Gemini compare avec vos <b id="inv-bar-count">${count}</b> bouteilles enregistrées pour repérer ouvertures, baisses de niveau, nouvelles bouteilles et absentes.</div>
+        </div>
+        ${bars.length > 1 ? `
+        <div class="spm-field">
+          <label class="spm-label">Bar contrôlé</label>
+          <select class="spm-select" id="inv-bar">
+            ${bars.map((b) => `<option value="${esc(b.id)}" ${b.id === curBar.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}
+          </select>
+        </div>` : ""}
+        <div class="spm-field">
+          <label class="spm-label">Photos du bar (jusqu'à 6 images)</label>
+          <input class="spm-input" type="file" id="inv-files" accept="image/*" multiple>
+        </div>
+        <div id="inv-status" class="spm-muted"></div>
+        <div id="inv-log" class="spm-chips" style="margin-top:8px"></div>
+        <div id="inv-diff"></div>
+      </div>
+      <div class="spm-footer">
+        <button type="button" class="spm-btn spm-btn--ghost" data-close>Fermer</button>
+        <button type="button" class="spm-btn spm-btn--gold" id="inv-apply" style="display:none">💾 Appliquer l'inventaire</button>
+      </div>`;
+  }
+
+  _inventoryDiffHTML(diff, shelves = []) {
+    const changes = diff?.changes || [];
+    const newBottles = diff?.new_bottles || [];
+    const missing = diff?.missing || [];
+    const unchanged = diff?.unchanged_count || 0;
+    const confMeta = {
+      high: { cls: "high", label: "🟢 Haute" },
+      medium: { cls: "medium", label: "🟠 À vérifier" },
+      low: { cls: "low", label: "🔴 Incertaine" },
+    };
+    const emptyDiff = !changes.length && !newBottles.length && !missing.length;
+
+    return `
+      <div class="spm-kpis" style="grid-template-columns:repeat(4,1fr);margin-top:8px">
+        <div class="spm-kpi"><b>${changes.length}</b><span>📉 Niveau(x)</span></div>
+        <div class="spm-kpi"><b>${newBottles.length}</b><span>🆕 Nouvelle(s)</span></div>
+        <div class="spm-kpi"><b>${missing.length}</b><span>❓ Non repérée(s)</span></div>
+        <div class="spm-kpi"><b>${unchanged}</b><span>✅ Inchangée(s)</span></div>
+      </div>
+
+      ${emptyDiff ? `<div class="spm-banner spm-banner--ok">✅ Aucun écart détecté — votre inventaire est parfaitement à jour !</div>` : ""}
+
+      ${changes.length ? `
+      <div class="spm-label" style="margin:10px 0 6px">📉 Ouvertures &amp; niveaux modifiés (${changes.length})</div>
+      ${changes.map((c, idx) => {
+        const checked = !!c.suggested_checked;
+        const conf = confMeta[c.confidence] || confMeta.medium;
+        const oldLbl = c.old_status === "opened" ? `🔓 ${c.old_fill}%` : "🔒 Fermée";
+        const newSt = c.new_status === "opened" ? "opened" : "sealed";
+        const newFl = parseInt(c.new_fill ?? 100, 10);
+        return `
+          <div class="spm-scan-row ${conf.cls === "low" ? "spm-scan-row--low" : conf.cls === "medium" ? "spm-scan-row--medium" : ""} ${checked ? "" : "spm-scan-row--off"}" data-ichg="${idx}">
+            <div class="spm-scan-top">
+              <input type="checkbox" class="inv-chk" ${checked ? "checked" : ""}>
+              <b>${esc(c.name)}</b>
+              <span class="spm-badge">${esc(c.shelf_name || "")}</span>
+              <span class="spm-conf spm-conf--${conf.cls}">${conf.label}</span>
+            </div>
+            ${c.note ? `<div class="spm-scan-warn">ℹ️ ${esc(c.note)}</div>` : ""}
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="spm-muted">Avant : <b>${oldLbl}</b> →</span>
+              <select class="spm-select" data-if="status" style="width:auto;padding:4px 8px;font-size:0.78rem">
+                <option value="sealed" ${newSt === "sealed" ? "selected" : ""}>🔒 Fermée</option>
+                <option value="opened" ${newSt === "opened" ? "selected" : ""}>🔓 Ouverte</option>
+              </select>
+              <select class="spm-select" data-if="fill_level" ${newSt !== "opened" ? "disabled" : ""} style="width:auto;padding:4px 8px;font-size:0.78rem">
+                ${FILL_LEVELS.map((lv) => `<option value="${lv.v}" ${newFl === lv.v ? "selected" : ""}>${lv.label}</option>`).join("")}
+              </select>
+            </div>
+          </div>`;
+      }).join("")}` : ""}
+
+      ${newBottles.length ? `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 6px">
+        <span class="spm-label">🆕 Nouvelles bouteilles détectées (${newBottles.length})</span>
+        <select class="spm-select" id="inv-new-shelf" style="width:auto;padding:4px 8px;font-size:0.78rem">
+          ${(shelves || []).map((sh) => `<option value="${esc(sh.id)}">→ ${esc(sh.name)}</option>`).join("")}
+        </select>
+      </div>
+      ${newBottles.map((b, idx) => {
+        const conf = confMeta[b.confidence] || confMeta.medium;
+        const st = b.status === "opened" ? "opened" : "sealed";
+        const fl = parseInt(b.fill_level ?? 100, 10);
+        return `
+          <div class="spm-scan-row ${conf.cls === "low" ? "spm-scan-row--low" : conf.cls === "medium" ? "spm-scan-row--medium" : ""}" data-inew="${idx}">
+            <div class="spm-scan-top">
+              <input type="checkbox" class="inv-chk" checked>
+              <span class="spm-conf spm-conf--${conf.cls}">${conf.label}</span>
+              ${b.position_hint ? `<span class="spm-muted">${esc(b.position_hint)}</span>` : ""}
+            </div>
+            ${b.warning ? `<div class="spm-scan-warn">⚠️ ${esc(b.warning)}</div>` : ""}
+            <div class="spm-scan-grid">
+              <input class="spm-input spm-scan-name" data-sf="name" value="${esc(b.name || "")}" placeholder="Nom de la bouteille">
+              <select class="spm-select" data-sf="category">
+                ${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${(b.category || "other") === k ? "selected" : ""}>${v.emoji} ${v.label}</option>`).join("")}
+              </select>
+              <input class="spm-input" data-sf="abv" type="number" step="0.1" value="${esc(b.abv || "")}" placeholder="% ABV">
+              <input class="spm-input" data-sf="price" type="number" step="0.5" value="${esc(b.price || "")}" placeholder="Prix €">
+              <select class="spm-select" data-sf="status">
+                <option value="sealed" ${st === "sealed" ? "selected" : ""}>🔒 Fermée</option>
+                <option value="opened" ${st === "opened" ? "selected" : ""}>🔓 Ouverte</option>
+              </select>
+              <select class="spm-select" data-sf="fill_level" ${st !== "opened" ? "disabled" : ""}>
+                ${FILL_LEVELS.map((lv) => `<option value="${lv.v}" ${fl === lv.v ? "selected" : ""}>${lv.label}</option>`).join("")}
+              </select>
+            </div>
+          </div>`;
+      }).join("")}` : ""}
+
+      ${missing.length ? `
+      <div class="spm-label" style="margin:12px 0 4px">❓ Non repérées sur les photos (${missing.length})</div>
+      <div class="spm-muted" style="margin-bottom:6px">Peuvent simplement être cachées au 2e rang — cochez uniquement les bouteilles terminées.</div>
+      ${missing.map((m) => `
+        <div class="spm-scan-row spm-scan-row--off" data-imiss="${esc(m.spirit_id)}">
+          <div class="spm-scan-top" style="margin-bottom:0;justify-content:space-between">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <input type="checkbox" class="inv-chk">
+              <b>${esc(m.name)}</b>
+              <span class="spm-badge">${esc(m.shelf_name || "")}</span>
+              <span class="spm-muted">${m.status === "opened" ? `🔓 ${m.fill_level}%` : "🔒 Fermée"}</span>
+            </div>
+            <span class="spm-conf spm-conf--low">Marquer terminée</span>
+          </div>
+        </div>`).join("")}` : ""}`;
+  }
+
+  _bindInventoryModal(box) {
+    let lastDiff = null;
+    let activeBarId = box.querySelector("#inv-bar")?.value || this._barId || "main";
+
+    const syncApplyBtn = () => {
+      const btn = box.querySelector("#inv-apply");
+      if (!btn || !lastDiff) return;
+      btn.style.display = "inline-flex";
+      btn.disabled = false;
+      const cnt = box.querySelectorAll("#inv-diff .inv-chk:checked").length;
+      btn.textContent = cnt > 0
+        ? `💾 Appliquer (${cnt} changement${cnt > 1 ? "s" : ""})`
+        : "✅ Valider l'inventaire (aucun changement)";
+    };
+
+    box.querySelector("#inv-bar")?.addEventListener("change", (e) => {
+      activeBarId = e.target.value;
+      const count = (this._data?.all_spirits || []).filter((s) => (s.bar_id || "main") === activeBarId).length;
+      const cntEl = box.querySelector("#inv-bar-count");
+      if (cntEl) cntEl.textContent = String(count);
+    });
+
+    box.querySelector("#inv-files")?.addEventListener("change", async (e) => {
+      const files = [...(e.target.files || [])].slice(0, 6);
+      if (!files.length) return;
+      const st = box.querySelector("#inv-status");
+      const logEl = box.querySelector("#inv-log");
+      const diffEl = box.querySelector("#inv-diff");
+      const applyBtn = box.querySelector("#inv-apply");
+      lastDiff = null;
+      if (applyBtn) applyBtn.style.display = "none";
+      if (logEl) logEl.innerHTML = "";
+      if (diffEl) diffEl.innerHTML = "";
+
+      const okResults = [];
+      try {
+        for (let i = 0; i < files.length; i++) {
+          if (st) st.textContent = `⏳ Analyse photo ${i + 1} / ${files.length} en cours...`;
+          try {
+            const b64 = await this._resizeImageBase64(files[i], 2048, 0.85);
+            const res = await this._hass.connection.sendMessagePromise({
+              type: `${DOMAIN}/inventory_scan_photo`,
+              image_base64: b64,
+              mime_type: "image/jpeg",
+              bar_id: activeBarId,
+            });
+            if (res?.error) {
+              if (logEl) logEl.innerHTML += `<span class="spm-conf spm-conf--low">⚠️ Photo ${i + 1} : ${esc(res.error)}</span>`;
+            } else {
+              okResults.push(res);
+              const nMatched = (res.matched || []).length;
+              const nNew = (res.new_bottles || []).length;
+              if (logEl) logEl.innerHTML += `<span class="spm-conf spm-conf--high">✅ Photo ${i + 1} : ${nMatched} reconnue(s)${nNew ? ` + ${nNew} nouv.` : ""}</span>`;
+            }
+          } catch (err) {
+            if (logEl) logEl.innerHTML += `<span class="spm-conf spm-conf--low">⚠️ Photo ${i + 1} : erreur</span>`;
+          }
+        }
+
+        if (!okResults.length) {
+          if (st) st.textContent = "❌ Aucune photo n'a pu être analysée.";
+          return;
+        }
+        if (st) st.textContent = "🔄 Fusion des observations avec votre bar...";
+        const diff = await this._hass.connection.sendMessagePromise({
+          type: `${DOMAIN}/inventory_merge`,
+          bar_id: activeBarId,
+          results: okResults,
+        });
+        lastDiff = diff;
+        const bar = (this._data?.bars || []).find((b) => b.id === activeBarId) || this._data?.bar;
+        if (st) st.textContent = `✅ Analyse terminée (${diff.matched_count} / ${diff.total_existing} bouteilles identifiées sur ${okResults.length} photo(s)).`;
+        if (diffEl) {
+          diffEl.innerHTML = this._inventoryDiffHTML(diff, bar?.shelves || []);
+          diffEl.querySelectorAll(".inv-chk").forEach((chk) => chk.addEventListener("change", (ev) => {
+            ev.target.closest(".spm-scan-row")?.classList.toggle("spm-scan-row--off", !ev.target.checked);
+            syncApplyBtn();
+          }));
+          diffEl.querySelectorAll('[data-if="status"], [data-sf="status"]').forEach((sel) => sel.addEventListener("change", (ev) => {
+            const row = ev.target.closest(".spm-scan-row");
+            const fl = row?.querySelector('[data-if="fill_level"], [data-sf="fill_level"]');
+            if (fl) fl.disabled = ev.target.value !== "opened";
+          }));
+        }
+        syncApplyBtn();
+      } finally {
+        e.target.value = "";
+      }
+    });
+
+    box.querySelector("#inv-apply")?.addEventListener("click", async () => {
+      if (!lastDiff) return;
+      const btn = box.querySelector("#inv-apply");
+      const today = new Date().toISOString().slice(0, 10);
+      const updates = [];
+      box.querySelectorAll("#inv-diff [data-ichg]").forEach((row) => {
+        if (!row.querySelector(".inv-chk")?.checked) return;
+        const item = lastDiff.changes[parseInt(row.dataset.ichg, 10)];
+        if (!item) return;
+        const status = row.querySelector('[data-if="status"]')?.value === "opened" ? "opened" : "sealed";
+        const fill_level = status === "opened" ? (parseInt(row.querySelector('[data-if="fill_level"]')?.value, 10) || 100) : 100;
+        updates.push({ spirit_id: item.spirit_id, status, fill_level });
+      });
+
+      const new_bottles = [];
+      box.querySelectorAll("#inv-diff [data-inew]").forEach((row) => {
+        if (!row.querySelector(".inv-chk")?.checked) return;
+        const base = { ...(lastDiff.new_bottles[parseInt(row.dataset.inew, 10)] || {}) };
+        delete base.confidence;
+        delete base.position_hint;
+        delete base.warning;
+        delete base.is_empty_box;
+        const getVal = (f) => (row.querySelector(`[data-sf="${f}"]`)?.value || "").trim();
+        const name = getVal("name");
+        if (!name) return;
+        const status = getVal("status") === "opened" ? "opened" : "sealed";
+        const newPrice = parseFloat(getVal("price")) || 0;
+        const estVal = newPrice !== (parseFloat(base.price) || 0) ? newPrice : (parseFloat(base.estimated_value) || newPrice);
+        new_bottles.push({
+          ...base,
+          name,
+          category: getVal("category") || base.category || "other",
+          abv: parseFloat(getVal("abv")) || 0,
+          price: newPrice,
+          estimated_value: estVal,
+          status,
+          fill_level: status === "opened" ? (parseInt(getVal("fill_level"), 10) || 100) : 100,
+          opened_date: status === "opened" ? today : "",
+        });
+      });
+
+      const finished_ids = [];
+      box.querySelectorAll("#inv-diff [data-imiss]").forEach((row) => {
+        if (row.querySelector(".inv-chk")?.checked) finished_ids.push(row.dataset.imiss);
+      });
+
+      const shelf_id = box.querySelector("#inv-new-shelf")?.value || "";
+      if (btn) btn.disabled = true;
+      const ok = await this._callService("apply_inventory", {
+        bar_id: activeBarId,
+        shelf_id,
+        updates,
+        new_bottles,
+        finished_ids,
+      });
+      if (ok) {
+        this._closeModal();
+        this._showToast(
+          "success",
+          `✅ Inventaire mis à jour (${updates.length} modifiée(s), ${new_bottles.length} ajoutée(s), ${finished_ids.length} terminée(s))`
+        );
+      } else if (btn) {
+        btn.disabled = false;
+      }
+    });
+  }
+
   // ── Paramètres Bar & Étagères ──────────────────────────────────────────────
 
   _settingsHTML() {
@@ -2160,8 +2470,11 @@ class SpiritueuxCard extends HTMLElement {
           </div>
         </div>
 
-        <div class="spm-card" style="display:flex;justify-content:space-between;align-items:center">
-          <span class="spm-muted">IA aujourd'hui : ${au.calls || 0} appel(s) · ${(au.prompt || 0) + (au.output || 0)} tokens</span>
+        <div class="spm-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <div class="spm-muted">
+            <div>IA aujourd'hui : ${au.calls || 0} appel(s) · ${(au.prompt || 0) + (au.output || 0)} tokens</div>
+            <div>Dernier inventaire photo : <b>${esc(this._data?.last_inventory_date || "jamais")}</b></div>
+          </div>
           <button type="button" class="spm-btn" id="st-csv">📥 Export CSV</button>
         </div>
       </div>`;

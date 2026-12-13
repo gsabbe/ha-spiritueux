@@ -144,6 +144,7 @@ assert.ok(shadowHtml.includes("🔴10%"), "Low fill spirit shows compact urgent 
 assert.ok(shadowHtml.includes("sp-shelf-grid") && shadowHtml.includes("sp-shelf--oak"), "Condensed multi-row tiered shelf grid rendered");
 assert.ok(!shadowHtml.includes("overflow-x:auto"), "Shelf must not use horizontal scrolling");
 assert.ok(shadowHtml.includes("⏳ 1"), "Journal button shows pending badge");
+assert.ok(shadowHtml.includes('id="btn-inventory"'), "Action bar shows Inventaire button");
 assert.ok(shadowHtml.includes("<b>8 €</b>") && shadowHtml.includes('title="Valeur pleine : 82 €"'), "Header KPI shows prorated value with full value tooltip");
 
 // Switch to list view & filter
@@ -227,5 +228,19 @@ const reviewHtml = modalCard._shelfReviewHTML([
 assert.ok(reviewHtml.includes("🟢 Haute") && reviewHtml.includes("🔴 Incertaine") && reviewHtml.includes("📦 Boîte vide ?"), "Confidence and empty-box badges rendered");
 assert.ok(reviewHtml.includes("Préciser distillerie et âge"), "Warning rendered in shelf review");
 assert.ok(reviewHtml.includes('<b>2</b> sélectionnée(s)'), "Empty box unchecked by default so 2 of 3 selected");
+
+// Multi-photo visual inventory modal + diff UI
+const invHtml = modalCard._inventoryModalHTML();
+assert.ok(invHtml.includes('id="inv-files"') && invHtml.includes("multiple"), "Inventory modal renders multi-file picker");
+assert.ok(invHtml.includes('id="inv-apply"'), "Inventory modal renders apply button");
+const diffHtml = modalCard._inventoryDiffHTML({
+  matched_count: 3,
+  unchanged_count: 2,
+  changes: [{ spirit_id: "sp1", name: "Bowmore 12 Ans", shelf_name: "Principale", old_status: "opened", old_fill: 50, new_status: "opened", new_fill: 25, confidence: "high", note: "Baissé", suggested_checked: true }],
+  new_bottles: [{ name: "Ardbeg 10", category: "whisky", abv: 46, price: 55, status: "sealed", fill_level: 100, confidence: "high", position_hint: "droite", warning: "" }],
+  missing: [{ spirit_id: "sp2", name: "Cardhu 12 Ans", shelf_name: "Principale", status: "opened", fill_level: 25 }],
+}, modalCard._data.bar.shelves);
+assert.ok(diffHtml.includes('data-ichg="0"') && diffHtml.includes('data-inew="0"') && diffHtml.includes('data-imiss="sp2"'), "Inventory diff renders changes, new bottles, and missing bottles");
+assert.ok(!diffHtml.match(/data-imiss="sp2"[\s\S]*?inv-chk" checked/), "Missing bottle must remain unchecked by default");
 
 console.log("ALL SPIRITUEUX JS CARD TESTS PASSED");

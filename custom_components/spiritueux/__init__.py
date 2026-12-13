@@ -30,6 +30,7 @@ from .gemini import (
     gemini_analyze_photo,
     gemini_analyze_shelf_photo,
     gemini_audit_bar,
+    gemini_audit_inventory_photo,
     gemini_cocktails,
     gemini_enrich_spirit,
     gemini_recommend,
@@ -76,6 +77,7 @@ def _normalize_data(data: dict[str, Any] | None) -> dict[str, Any]:
     d.setdefault("tasting_log", [])
     d.setdefault("exit_log", [])
     d.setdefault("ai_usage", {})
+    d.setdefault("last_inventory_date", "")
     return d
 
 
@@ -269,6 +271,171 @@ def add_spirits_batch_to_data(
         if next_pos + added > cur_cap:
             shelf["capacity"] = min(40, max(cur_cap, next_pos + added))
     return added
+
+
+def merge_inventory_observations(
+    d: dict[str, Any],
+    bar_id: str | None,
+    photo_results: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Fusionne les observations de plusieurs photos et calcule le diff avec l'inventaire."""
+    bar = _find_bar(d, bar_id)
+    shelf_names = {sh.get("id"): sh.get("name", "Étagère") for sh in bar.get("shelves", [])}
+    existing = [s for s in d.get("spirits", []) if (s.get("bar_id") or "main") == bar["id"]]
+    by_id = {s["id"]: s for s in existing if s.get("id")}
+    conf_rank = {"high": 3, "medium": 2, "low": 1}
+
+    best_matched: dict[str, dict[str, Any]] = {}
+    for res in (photo_results or []):
+        if not isinstance(res, dict):
+            continue
+        for m in (res.get("matched") or []):
+            if not isinstance(m, dict):
+                continue
+            sid = str(m.get("spirit_id") or "").strip()
+            if sid not in by_id:
+                continue
+            score = (
+                1 if m.get("liquid_visible") else 0,
+                conf_rank.get(str(m.get("confidence") or "medium"), 1),
+                1 if m.get("visible_status") != "unknown" else 0,
+            )
+            if sid not in best_matched or score > best_matched[sid]["_score"]:
+                best_matched[sid] = {**m, "_score": score}
+
+    changes: list[dict[str, Any]] = []
+    missing: list[dict[str, Any]] = []
+    for sp in existing:
+        sid = sp.get("id")
+        if not sid:
+            continue
+        sh_name = shelf_names.get(sp.get("shelf_id"), "Étagère")
+        obs = best_matched.get(sid)
+        if not obs:
+            missing.append({
+                "spirit_id": sid,
+                "name": sp.get("name") or "Sans nom",
+                "shelf_name": sh_name,
+                "status": sp.get("status") or "sealed",
+                "fill_level": int(sp.get("fill_level", 100)),
+            })
+            continue
+        if not obs.get("liquid_visible"):
+            continue
+        old_st = sp.get("status") or "sealed"
+        old_fl = int(sp.get("fill_level", 100)) if old_st == "opened" else 100
+        new_st = str(obs.get("visible_status") or "unknown")
+        if new_st == "unknown":
+            continue
+        new_fl = int(obs.get("visible_fill_level", 100)) if new_st == "opened" else 100
+        if (old_st == "sealed" and new_st == "opened") or (new_st == "opened" and new_fl != old_fl):
+            suggested = (obs.get("confidence") != "low") and (
+                (old_st == "sealed" and new_st == "opened") or (new_fl < old_fl)
+            )
+            changes.append({
+                "spirit_id": sid,
+                "name": sp.get("name") or "Sans nom",
+                "shelf_name": sh_name,
+                "old_status": old_st,
+                "old_fill": old_fl,
+                "new_status": new_st,
+                "new_fill": new_fl,
+                "confidence": obs.get("confidence") or "medium",
+                "note": str(obs.get("note") or ""),
+                "suggested_checked": suggested,
+            })
+
+    existing_names = {(s.get("name") or "").strip().lower() for s in existing}
+    seen_new: set[str] = set()
+    new_bottles: list[dict[str, Any]] = []
+    for res in (photo_results or []):
+        if not isinstance(res, dict):
+            continue
+        for nb in (res.get("new_bottles") or []):
+            if not isinstance(nb, dict) or nb.get("is_empty_box"):
+                continue
+            nm = str(nb.get("name") or "").strip()
+            key = nm.lower()
+            if not key or key in existing_names or key in seen_new:
+                continue
+            seen_new.add(key)
+            new_bottles.append(nb)
+            if len(new_bottles) >= 25:
+                break
+        if len(new_bottles) >= 25:
+            break
+
+    return {
+        "bar_id": bar["id"],
+        "bar_name": bar.get("name", "Mon Bar"),
+        "total_existing": len(existing),
+        "matched_count": len(best_matched),
+        "unchanged_count": len(best_matched) - len(changes),
+        "changes": changes,
+        "new_bottles": new_bottles,
+        "missing": missing,
+    }
+
+
+def apply_inventory_to_data(
+    d: dict[str, Any],
+    bar_id: str | None,
+    shelf_id: str | None,
+    updates: list[dict[str, Any]] | None,
+    new_bottles: list[dict[str, Any]] | None,
+    finished_ids: list[str] | None,
+    today: str | None = None,
+) -> dict[str, int]:
+    """Applique les écarts validés d'un inventaire photo et met à jour la date d'inventaire."""
+    today_str = today or datetime.now().strftime("%Y-%m-%d")
+    by_id = {s.get("id"): s for s in d.get("spirits", []) if s.get("id")}
+    updated_cnt = 0
+    for upd in (updates or []):
+        if not isinstance(upd, dict):
+            continue
+        target = by_id.get(upd.get("spirit_id"))
+        if not target:
+            continue
+        st = "opened" if upd.get("status") == "opened" else "sealed"
+        target["status"] = st
+        if st == "opened":
+            target["fill_level"] = max(0, min(100, _clean_int(upd.get("fill_level"), 100)))
+            if not target.get("opened_date"):
+                target["opened_date"] = today_str
+        else:
+            target["fill_level"] = 100
+            target["opened_date"] = ""
+        updated_cnt += 1
+
+    added_cnt = 0
+    if new_bottles:
+        added_cnt = add_spirits_batch_to_data(d, bar_id, shelf_id, list(new_bottles))
+
+    fin_set = {str(sid) for sid in (finished_ids or []) if sid}
+    finished_cnt = 0
+    if fin_set:
+        remaining: list[dict[str, Any]] = []
+        exits = d.setdefault("exit_log", [])
+        for sp in d.get("spirits", []):
+            sid = sp.get("id")
+            if sid in fin_set:
+                exits.insert(0, {
+                    "id": _uid(),
+                    "spirit_id": sid,
+                    "name": sp.get("name") or "",
+                    "reason": "finished",
+                    "date": today_str,
+                    "recipient": "",
+                    "sale_price": None,
+                    "comment": "Inventaire photo",
+                })
+                finished_cnt += 1
+            else:
+                remaining.append(sp)
+        d["spirits"] = remaining
+
+    d["last_inventory_date"] = today_str
+    return {"updated": updated_cnt, "added": added_cnt, "finished": finished_cnt}
 
 
 async def _async_register_card(hass: HomeAssistant) -> None:
@@ -555,6 +722,51 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await _record_usage(usage)
             connection.send_result(msg["id"], {"error": err} if err else {"result": res, "usage": usage})
 
+        @websocket_api.websocket_command({
+            vol.Required("type"): "spiritueux/inventory_scan_photo",
+            vol.Required("image_base64"): str,
+            vol.Optional("mime_type", default="image/jpeg"): str,
+            vol.Optional("bar_id", default="main"): str,
+        })
+        @websocket_api.async_response
+        async def ws_inventory_scan_photo(hass: HomeAssistant, connection, msg: dict) -> None:
+            key = _gkey()
+            if not key:
+                connection.send_result(msg["id"], {"matched": [], "new_bottles": [], "error": ERR_NO_KEY})
+                return
+            d = _get()
+            bar = _find_bar(d, msg.get("bar_id"))
+            shelf_names = {sh.get("id"): sh.get("name", "Étagère") for sh in bar.get("shelves", [])}
+            existing = [
+                {**s, "shelf_name": shelf_names.get(s.get("shelf_id"), "Étagère")}
+                for s in d.get("spirits", [])
+                if (s.get("bar_id") or "main") == bar["id"]
+            ]
+            res, usage, err = await gemini_audit_inventory_photo(
+                hass, key, msg["image_base64"], existing, msg.get("mime_type", "image/jpeg")
+            )
+            await _record_usage(usage)
+            connection.send_result(
+                msg["id"],
+                {
+                    "matched": res.get("matched", []),
+                    "new_bottles": res.get("new_bottles", []),
+                    "summary": res.get("summary", ""),
+                    "usage": usage,
+                    "error": err,
+                },
+            )
+
+        @websocket_api.websocket_command({
+            vol.Required("type"): "spiritueux/inventory_merge",
+            vol.Optional("bar_id", default="main"): str,
+            vol.Required("results"): list,
+        })
+        @websocket_api.async_response
+        async def ws_inventory_merge(hass: HomeAssistant, connection, msg: dict) -> None:
+            diff = merge_inventory_observations(_get(), msg.get("bar_id"), msg["results"])
+            connection.send_result(msg["id"], diff)
+
         @websocket_api.websocket_command({vol.Required("type"): "spiritueux/ai_usage"})
         @websocket_api.async_response
         async def ws_ai_usage(hass: HomeAssistant, connection, msg: dict) -> None:
@@ -574,6 +786,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ws_recommend,
             ws_cocktail_ideas,
             ws_audit_bar,
+            ws_inventory_scan_photo,
+            ws_inventory_merge,
             ws_ai_usage,
         ):
             websocket_api.async_register_command(hass, cmd)
@@ -606,6 +820,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         if added > 0:
             await _persist(d)
+
+    async def svc_apply_inventory(call: ServiceCall) -> None:
+        d = _get()
+        apply_inventory_to_data(
+            d,
+            call.data.get("bar_id"),
+            call.data.get("shelf_id"),
+            call.data.get("updates"),
+            call.data.get("new_bottles"),
+            call.data.get("finished_ids"),
+        )
+        await _persist(d)
 
     async def svc_update_spirit(call: ServiceCall) -> None:
         d = _get()
@@ -885,6 +1111,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     services = {
         "add_spirit": svc_add_spirit,
         "add_spirits_batch": svc_add_spirits_batch,
+        "apply_inventory": svc_apply_inventory,
         "update_spirit": svc_update_spirit,
         "set_bottle_status": svc_set_bottle_status,
         "log_tasting": svc_log_tasting,
@@ -912,7 +1139,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         for sname in (
-            "add_spirit", "add_spirits_batch", "update_spirit", "set_bottle_status", "log_tasting",
+            "add_spirit", "add_spirits_batch", "apply_inventory", "update_spirit", "set_bottle_status", "log_tasting",
             "update_tasting", "delete_tasting", "remove_spirit", "delete_exit",
             "add_bar", "rename_bar", "remove_bar", "add_shelf", "update_shelf",
             "remove_shelf", "reorder_shelves", "move_spirit",

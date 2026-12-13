@@ -562,6 +562,162 @@ async def gemini_analyze_shelf_photo(
     return [], "", last_usage, last_err
 
 
+_INVENTORY_PHOTO_SCHEMA = {
+    "type": "OBJECT",
+    "required": ["matched", "new_bottles", "summary"],
+    "properties": {
+        "summary": {"type": "STRING"},
+        "matched": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "required": [
+                    "spirit_id",
+                    "visible_status",
+                    "visible_fill_level",
+                    "liquid_visible",
+                    "confidence",
+                    "note",
+                ],
+                "properties": {
+                    "spirit_id": {"type": "STRING"},
+                    "visible_status": {"type": "STRING", "enum": ["sealed", "opened", "unknown"]},
+                    "visible_fill_level": {"type": "INTEGER"},
+                    "liquid_visible": {"type": "BOOLEAN"},
+                    "confidence": {"type": "STRING", "enum": ["high", "medium", "low"]},
+                    "note": {"type": "STRING"},
+                },
+            },
+        },
+        "new_bottles": _SHELF_RESPONSE_SCHEMA["properties"]["bottles"],
+    },
+}
+
+_INVENTORY_PHOTO_PROMPT = f"""\
+Tu es maître de chai et auditeur d'inventaire de bar. Tu reçois UNE photo d'étagère/bar et la liste exacte des spiritueux actuellement enregistrés (avec leur spirit_id).
+Règles strictes :
+- Scanne uniquement l'étagère principale cadrée au centre (1er et 2e rang). Ignore les bouteilles coupées appartenant aux étagères au-dessus ou en-dessous.
+- Pour CHAQUE bouteille ou coffret visible qui correspond à un spiritueux de la liste fournie : ajoute une entrée dans `matched` avec son `spirit_id` exact.
+- Mets `liquid_visible=true` UNIQUEMENT si le niveau de liquide est réellement visible à travers du verre transparent ou translucide.
+- Pour un tube, un coffret fermé, une bouteille opaque (céramique, verre très foncé où le niveau ne se voit pas), mets OBLIGATOIREMENT `liquid_visible=false`, `visible_status="unknown"`, `visible_fill_level=0`, et `note="Coffret/verre opaque — niveau non visible"`.
+- Si `liquid_visible=true` : indique `visible_status="sealed"` (100%, capsule intacte) ou `"opened"`, et estime `visible_fill_level` au palier le plus proche parmi 100, 75, 50, 25, 10.
+- Pour toute bouteille visible sur l'étagère qui ne figure PAS dans la liste fournie (et qui n'est pas la boîte vide d'une bouteille de la liste), ajoute-la dans `new_bottles` (catégories : {", ".join(CATEGORIES.keys())}, formes : {", ".join(sorted(VALID_SHAPES))}).
+- N'invente rien d'illisible ; utilise `confidence="low"` et explique brièvement dans `note` / `warning` si besoin.
+"""
+
+
+async def gemini_audit_inventory_photo(
+    hass: HomeAssistant,
+    api_key: str,
+    image_base64: str,
+    existing_spirits: list[dict[str, Any]],
+    mime_type: str = "image/jpeg",
+) -> tuple[dict[str, Any], dict[str, int], str | None]:
+    """Compare une photo du bar avec l'inventaire existant pour détecter écarts et ajouts."""
+    valid_ids = {str(s.get("id") or "") for s in existing_spirits if s.get("id")}
+    inv_lines = "\n".join(
+        f"- id={s.get('id')} | {s.get('name')} | {s.get('shelf_name') or 'Étagère'} | "
+        f"{'ouverte ' + str(s.get('fill_level', 100)) + '%' if s.get('status') == 'opened' else 'fermée'}"
+        for s in existing_spirits[:120]
+    )
+    body = {
+        "system_instruction": {"parts": [{"text": _INVENTORY_PHOTO_PROMPT}]},
+        "contents": [{
+            "parts": [
+                {
+                    "text": (
+                        "Inventaire actuel du bar :\n"
+                        f"{inv_lines or '(aucune bouteille enregistrée)'}\n\n"
+                        "Analyse cette photo, identifie les spirit_id présents (avec état/niveau si liquide visible) "
+                        "et les éventuelles nouvelles bouteilles absentes de la liste."
+                    )
+                },
+                {"inline_data": {"mime_type": mime_type or "image/jpeg", "data": image_base64}},
+            ]
+        }],
+    }
+    base_cfg = {
+        "temperature": 0.2,
+        "maxOutputTokens": 8192,
+        "responseMimeType": "application/json",
+        "responseSchema": _INVENTORY_PHOTO_SCHEMA,
+    }
+    last_err: str | None = ERR_UNAVAILABLE
+    last_usage: dict[str, int] = {}
+
+    for model in _vision_multi_models():
+        data, err = await _gemini_call(
+            hass,
+            api_key,
+            [model],
+            body,
+            base_cfg,
+            30,
+            "Gemini inventaire photo",
+        )
+        if err == ERR_INVALID_KEY:
+            return {"matched": [], "new_bottles": [], "summary": ""}, {}, err
+        if data is None:
+            last_err = err or ERR_UNAVAILABLE
+            continue
+        usage = extract_usage(data)
+        last_usage = usage
+        try:
+            parsed = _extract_json(data)
+            if not isinstance(parsed, dict):
+                last_err = ERR_PARSE_ERROR
+                continue
+            matched: list[dict[str, Any]] = []
+            for m in (parsed.get("matched") or []):
+                if not isinstance(m, dict):
+                    continue
+                sid = str(m.get("spirit_id") or "").strip()
+                if sid not in valid_ids:
+                    continue
+                liq_vis = bool(m.get("liquid_visible", False))
+                vst = str(m.get("visible_status") or "unknown").strip().lower()
+                if vst not in ("sealed", "opened", "unknown"):
+                    vst = "unknown"
+                if not liq_vis:
+                    vst = "unknown"
+                    vfill = 0
+                elif vst == "opened":
+                    vfill = _snap_fill_level(m.get("visible_fill_level"))
+                elif vst == "sealed":
+                    vfill = 100
+                else:
+                    vfill = 0
+                conf = str(m.get("confidence") or "medium").strip().lower()
+                if conf not in ("high", "medium", "low"):
+                    conf = "medium"
+                matched.append({
+                    "spirit_id": sid,
+                    "visible_status": vst,
+                    "visible_fill_level": vfill,
+                    "liquid_visible": liq_vis,
+                    "confidence": conf,
+                    "note": str(m.get("note") or "").strip()[:160],
+                })
+            raw_new = parsed.get("new_bottles") or []
+            new_bottles = [
+                _clean_shelf_bottle(it)
+                for it in raw_new
+                if isinstance(it, dict)
+            ]
+            new_bottles = [
+                b for b in new_bottles
+                if b.get("name") and not b.get("is_empty_box")
+            ][:20]
+            summary = str(parsed.get("summary") or "").strip()
+            return {"matched": matched, "new_bottles": new_bottles, "summary": summary}, usage, None
+        except Exception as exc:
+            _LOGGER.warning("Gemini inventaire photo (%s) parse erreur: %s", model, exc)
+            last_err = ERR_PARSE_ERROR
+            continue
+
+    return {"matched": [], "new_bottles": [], "summary": ""}, last_usage, last_err
+
+
 async def gemini_search_spirit(
     hass: HomeAssistant, api_key: str, query: str
 ) -> tuple[list[dict[str, Any]], dict[str, int], str | None]:

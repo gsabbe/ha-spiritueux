@@ -5,7 +5,7 @@ from datetime import date, datetime
 from typing import Any
 
 DOMAIN = "spiritueux"
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 DATA_FILE = "spiritueux_data.json"
 EVENT_UPDATED = "spiritueux_updated"
 
@@ -262,4 +262,5 @@ def DEFAULT_DATA() -> dict[str, Any]:
         "tasting_log": [],
         "exit_log": [],
         "ai_usage": {},
+        "last_inventory_date": "",
     }

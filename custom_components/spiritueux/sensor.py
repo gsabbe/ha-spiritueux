@@ -1,6 +1,7 @@
 """Capteurs Home Assistant pour Spiritueux (globaux + par bar)."""
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from homeassistant.components.sensor import SensorEntity
@@ -8,11 +9,13 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_time_change
 
 from .const import (
     CATEGORIES,
     DOMAIN,
     EVENT_UPDATED,
+    _parse_date,
     compute_conservation_status,
     remaining_bottle_value,
 )
@@ -57,6 +60,10 @@ def compute_stats(data: dict[str, Any], bar_id: str | None = None) -> dict[str, 
         elif cons["state"] == "soon":
             soon += 1
 
+    last_inv = str(data.get("last_inventory_date") or "").strip()
+    inv_dt = _parse_date(last_inv)
+    days_since_inv = max(0, (date.today() - inv_dt).days) if inv_dt is not None else None
+
     return {
         "total": len(spirits),
         "opened": opened,
@@ -66,6 +73,8 @@ def compute_stats(data: dict[str, Any], bar_id: str | None = None) -> dict[str, 
         "value": round(total_value, 2),
         "full_value": round(full_value, 2),
         "urgent_names": urgent_names[:20],
+        "last_inventory_date": last_inv,
+        "days_since_inventory": days_since_inv,
         "by_category": {
             CATEGORIES.get(k, {}).get("label", k): v
             for k, v in sorted(by_category.items(), key=lambda x: -x[1])
@@ -108,7 +117,14 @@ class _BaseSpiritueuxSensor(SensorEntity):
         def _on_update(_event) -> None:
             self.async_write_ha_state()
 
+        @callback
+        def _on_midnight(_now) -> None:
+            self.async_write_ha_state()
+
         self.async_on_remove(self._hass.bus.async_listen(EVENT_UPDATED, _on_update))
+        self.async_on_remove(
+            async_track_time_change(self._hass, _on_midnight, hour=0, minute=5, second=0)
+        )
 
 
 class SpiritueuxBottlesSensor(_BaseSpiritueuxSensor):
@@ -132,6 +148,8 @@ class SpiritueuxBottlesSensor(_BaseSpiritueuxSensor):
             "urgent": st["urgent"],
             "soon": st["soon"],
             "by_category": st["by_category"],
+            "last_inventory_date": st["last_inventory_date"],
+            "days_since_inventory": st["days_since_inventory"],
         }
 
 

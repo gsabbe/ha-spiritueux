@@ -274,3 +274,18 @@ add_spirits_batch:
     spirits:
       description: Liste d'objets spiritueux à ajouter (max 30)
       required: true
+
+apply_inventory:
+  name: Appliquer l'inventaire photo
+  description: Met à jour les niveaux des bouteilles existantes, ajoute les nouvelles et enregistre la date du dernier inventaire.
+  fields:
+    bar_id:
+      description: ID du bar (défaut main)
+    shelf_id:
+      description: ID de l'étagère cible pour les éventuelles nouvelles bouteilles
+    updates:
+      description: Liste d'objets {spirit_id, status, fill_level}
+    new_bottles:
+      description: Liste de nouvelles bouteilles à ajouter
+    finished_ids:
+      description: Liste des spirit_id à marquer terminés et retirer du bar
