@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.5.0
+ * Spiritueux Card v1.5.1
  * Gestion de collection de spiritueux pour Home Assistant
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.5.0";
+const CARD_VERSION = "1.5.1";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -185,17 +185,73 @@ function parseAromaProfile(str) {
 }
 
 const SHAPE_PATHS = {
-  whisky:   "M24,14 L36,14 L36,34 L48,46 L48,128 Q48,134 42,134 L18,134 Q12,134 12,128 L12,46 L24,34 Z",
-  rum:      "M25,14 L35,14 L35,30 Q47,36 47,54 L45,126 Q45,134 39,134 L21,134 Q15,134 15,126 L13,54 Q13,36 25,30 Z",
-  gin:      "M24,14 L36,14 L36,32 L46,42 L46,128 Q46,134 40,134 L20,134 Q14,134 14,128 L14,42 L24,32 Z",
-  tall:     "M25,10 L35,10 L35,34 L43,46 L43,128 Q43,134 38,134 L22,134 Q17,134 17,128 L17,46 L25,34 Z",
-  decanter: "M24,16 L36,16 L36,36 Q52,44 52,78 Q52,126 42,134 L18,134 Q8,126 8,78 Q8,44 24,36 Z",
-  tequila:  "M25,12 L35,12 L35,30 L47,42 L47,126 Q47,134 40,134 L20,134 Q13,134 13,126 L13,42 L25,30 Z",
-  liqueur:  "M24,16 L36,16 L36,36 L49,54 L49,124 Q49,134 40,134 L20,134 Q11,134 11,124 L11,54 L24,36 Z",
-  wine:     "M25,10 L35,10 L35,44 Q43,54 43,66 L43,129 Q43,134 38,134 L22,134 Q17,134 17,129 L17,66 Q17,54 25,44 Z",
+  whisky:   "M25,18 L39,18 L39,35 Q51,42 51,54 L51,118 Q51,124 44,124 L20,124 Q13,124 13,118 L13,54 Q13,42 25,35 Z",
+  rum:      "M26,18 L38,18 L38,32 Q52,38 52,58 L49,117 Q49,124 42,124 L22,124 Q15,124 15,117 L12,58 Q12,38 26,32 Z",
+  gin:      "M25,16 L39,16 L39,34 L50,45 L50,118 Q50,124 43,124 L21,124 Q14,124 14,118 L14,45 L25,34 Z",
+  tall:     "M26,12 L38,12 L38,35 Q48,43 48,54 L48,118 Q48,124 42,124 L22,124 Q16,124 16,118 L16,54 Q16,43 26,35 Z",
+  decanter: "M25,20 L39,20 L39,36 Q55,46 55,80 Q55,118 44,124 L20,124 Q9,118 9,80 Q9,46 25,36 Z",
+  tequila:  "M26,16 L38,16 L38,33 L52,44 L52,118 Q52,124 44,124 L20,124 Q12,124 12,118 L12,44 L26,33 Z",
+  liqueur:  "M25,20 L39,20 L39,36 Q53,48 53,74 L52,116 Q52,124 43,124 L21,124 Q12,124 12,116 L11,74 Q11,48 25,36 Z",
+  wine:     "M26,12 L38,12 L38,44 Q48,54 48,68 L48,119 Q48,124 42,124 L22,124 Q16,124 16,119 L16,68 Q16,54 26,44 Z",
 };
 
 let _svgUid = 0;
+
+function _bottleLabelVariant(spirit, shape) {
+  const key = String(spirit?.name || spirit?.id || "").toLowerCase();
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  if (/jack|bourbon|bulleit|carolus|canadian|black|ardbeg|lagavulin|smoke|peat|bowmore/.test(key)) return "dark";
+  if (shape === "decanter" || spirit?.category === "cognac" || spirit?.category === "liqueur" || spirit?.category === "tequila") return "crest";
+  if (spirit?.category === "gin" || spirit?.category === "rum") return h % 2 === 0 ? "coastal" : "parchment";
+  const mod = h % 4;
+  return mod === 1 ? "dark" : mod === 2 ? "crest" : mod === 3 ? "coastal" : "parchment";
+}
+
+function _bottleLabelArt(variant, clipId) {
+  if (variant === "dark") {
+    return `
+      <g clip-path="url(#${clipId})">
+        <rect x="17" y="62" width="30" height="38" rx="3" fill="#221b17" stroke="#1e130c" stroke-width="1.35"/>
+        <rect x="19.5" y="64.5" width="25" height="33" rx="2" fill="none" stroke="#d9a152" stroke-width="1"/>
+        <line x1="23" y1="73" x2="41" y2="73" stroke="#f3e6cc" stroke-width="1.8" stroke-linecap="round"/>
+        <line x1="25" y1="80" x2="39" y2="80" stroke="#d9a152" stroke-width="1.3" stroke-linecap="round"/>
+        <line x1="24" y1="87" x2="40" y2="87" stroke="rgba(243,230,204,0.65)" stroke-width="1.1" stroke-linecap="round"/>
+        <circle cx="32" cy="92.5" r="1.6" fill="#d9a152"/>
+      </g>`;
+  }
+  if (variant === "crest") {
+    return `
+      <g clip-path="url(#${clipId})">
+        <path d="M17,67 Q32,59 47,67 L47,96 Q32,102 17,96 Z" fill="#f5ead4" stroke="#22150c" stroke-width="1.35"/>
+        <path d="M19,68 Q32,62 45,68 L45,76 L19,76 Z" fill="#963c27"/>
+        <circle cx="32" cy="71.5" r="2.1" fill="#e5b35d"/>
+        <line x1="23" y1="83" x2="41" y2="83" stroke="#22150c" stroke-width="1.6" stroke-linecap="round"/>
+        <line x1="25" y1="89" x2="39" y2="89" stroke="#7d5333" stroke-width="1.2" stroke-linecap="round"/>
+      </g>`;
+  }
+  if (variant === "coastal") {
+    return `
+      <g clip-path="url(#${clipId})">
+        <rect x="17" y="62" width="30" height="38" rx="3" fill="#f2e5cb" stroke="#22150c" stroke-width="1.35"/>
+        <rect x="17.8" y="75" width="28.4" height="12" fill="#2f7d82"/>
+        <line x1="18" y1="74.5" x2="46" y2="74.5" stroke="#d9a152" stroke-width="1.2"/>
+        <line x1="18" y1="87.5" x2="46" y2="87.5" stroke="#d9a152" stroke-width="1.2"/>
+        <line x1="23" y1="69" x2="41" y2="69" stroke="#22150c" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="23" y1="81" x2="41" y2="81" stroke="#f5ead4" stroke-width="1.6" stroke-linecap="round"/>
+        <line x1="26" y1="93" x2="38" y2="93" stroke="#6f4d34" stroke-width="1.1" stroke-linecap="round"/>
+      </g>`;
+  }
+  return `
+    <g clip-path="url(#${clipId})">
+      <rect x="17" y="62" width="30" height="38" rx="3" fill="#f3e6cc" stroke="#22150c" stroke-width="1.35"/>
+      <rect x="18" y="63" width="28" height="6.5" rx="1.2" fill="#d9a152"/>
+      <line x1="22" y1="76" x2="42" y2="76" stroke="#22150c" stroke-width="1.8" stroke-linecap="round"/>
+      <line x1="24" y1="82.5" x2="40" y2="82.5" stroke="#7a5131" stroke-width="1.3" stroke-linecap="round"/>
+      <line x1="25" y1="89" x2="39" y2="89" stroke="rgba(34,21,12,0.45)" stroke-width="1.1" stroke-linecap="round"/>
+      <rect x="28" y="93" width="8" height="2.4" rx="1" fill="#963c27"/>
+    </g>`;
+}
 
 function bottleSVG(spirit, { large = false, compact = false } = {}) {
   const cat = CATEGORIES[spirit?.category] || CATEGORIES.other;
@@ -204,28 +260,41 @@ function bottleSVG(spirit, { large = false, compact = false } = {}) {
   const liqColor = /^#[0-9a-fA-F]{6}$/.test(spirit?.liquid_color || "") ? spirit.liquid_color : cat.color;
   const isOpen = spirit?.status === "opened";
   const fill = isOpen ? Math.max(0, Math.min(100, parseInt(spirit?.fill_level ?? 100, 10) || 0)) : 100;
-  // La zone utile du liquide va de y=42 (épaule) à y=134 (base), hauteur 92px
-  const liqH = Math.round((92 * fill) / 100);
-  const liqY = 134 - liqH;
+  // Zone utile du liquide de y=44 (épaule) à y=124 (base), hauteur 80px
+  const liqH = Math.round((80 * fill) / 100);
+  const liqY = 124 - liqH;
   const clipId = `spclip_${++_svgUid}`;
-  const w = large ? 76 : (compact ? 30 : 38);
-  const h = large ? 176 : (compact ? 68 : 86);
-  const capColor = isOpen ? "#a87744" : "#d49b4b";
+  const variant = _bottleLabelVariant(spirit, shape);
+  const glassFill = variant === "dark" ? "rgba(42,30,20,0.28)" : "rgba(255,232,198,0.16)";
+  const w = large ? 86 : (compact ? 42 : 42);
+  const h = large ? 176 : (compact ? 84 : 84);
+  const capFill = isOpen ? "#9c6638" : (variant === "dark" ? "#2b1f18" : "#c88f3d");
+  const foilFill = isOpen ? "#7a4d28" : "#e0ad58";
   return `
-    <svg class="sp-svg${large ? " sp-svg--lg" : ""}" viewBox="0 0 60 140" width="${w}" height="${h}" aria-hidden="true">
+    <svg class="sp-svg${large ? " sp-svg--lg" : ""}" viewBox="0 0 64 134" width="${w}" height="${h}" aria-hidden="true">
       <defs>
         <clipPath id="${clipId}"><path d="${pathD}"/></clipPath>
       </defs>
-      <path d="${pathD}" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.22)" stroke-width="1.6"/>
-      ${liqH > 0 ? `<rect x="6" y="${liqY}" width="48" height="${liqH + 2}" fill="${esc(liqColor)}" fill-opacity="0.88" clip-path="url(#${clipId})"/>` : ""}
-      ${liqH > 2 ? `<rect x="8" y="${liqY}" width="44" height="2" fill="rgba(255,255,255,0.28)" clip-path="url(#${clipId})"/>` : ""}
-      <rect x="18" y="66" width="24" height="32" rx="2.5" fill="rgba(20,16,13,0.78)" stroke="rgba(212,155,75,0.45)" stroke-width="0.9" clip-path="url(#${clipId})"/>
-      <line x1="22" y1="76" x2="38" y2="76" stroke="#d49b4b" stroke-width="1.3" stroke-linecap="round"/>
-      <line x1="22" y1="82" x2="38" y2="82" stroke="rgba(255,255,255,0.4)" stroke-width="1"/>
-      <line x1="24" y1="88" x2="36" y2="88" stroke="rgba(255,255,255,0.25)" stroke-width="1"/>
-      <path d="M21,46 L21,126" stroke="rgba(255,255,255,0.16)" stroke-width="2" stroke-linecap="round"/>
-      <rect x="24" y="6" width="12" height="8" rx="1.5" fill="${capColor}"/>
-      ${!isOpen ? `<rect x="23" y="13" width="14" height="4" rx="1" fill="#e6be7a"/>` : ""}
+      <ellipse cx="32" cy="127" rx="19" ry="3.8" fill="rgba(18,10,4,0.48)"/>
+      <path d="${pathD}" fill="${glassFill}"/>
+      ${liqH > 0 ? `
+        <g clip-path="url(#${clipId})">
+          <rect x="8" y="${liqY}" width="48" height="${liqH + 3}" fill="${esc(liqColor)}" fill-opacity="0.96"/>
+          <rect x="8" y="${liqY}" width="15" height="${liqH + 3}" fill="rgba(36,14,4,0.28)"/>
+          <rect x="40" y="${liqY}" width="6" height="${liqH + 3}" fill="rgba(255,238,188,0.28)"/>
+          ${liqH > 3 && fill < 98 ? `<ellipse cx="32" cy="${liqY}" rx="20" ry="2.6" fill="rgba(255,244,212,0.52)" stroke="rgba(42,20,8,0.32)" stroke-width="0.9"/>` : ""}
+        </g>` : ""}
+      <g clip-path="url(#${clipId})">
+        <rect x="8" y="117" width="48" height="9" fill="rgba(26,12,4,0.34)"/>
+        <line x1="14" y1="118.5" x2="50" y2="118.5" stroke="rgba(255,220,164,0.26)" stroke-width="1"/>
+      </g>
+      ${_bottleLabelArt(variant, clipId)}
+      <path d="M20,46 Q18,52 18,112" fill="none" stroke="rgba(255,250,240,0.42)" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="20" cy="40" r="1.6" fill="rgba(255,250,240,0.52)"/>
+      <path d="${pathD}" fill="none" stroke="#1e130c" stroke-width="2.3" stroke-linejoin="round"/>
+      <rect x="25" y="6" width="14" height="10" rx="2.5" fill="${capFill}" stroke="#1e130c" stroke-width="1.8"/>
+      <line x1="27.5" y1="8.8" x2="36.5" y2="8.8" stroke="rgba(255,240,210,0.42)" stroke-width="1.4" stroke-linecap="round"/>
+      <rect x="24" y="15" width="16" height="5" rx="1.5" fill="${foilFill}" stroke="#1e130c" stroke-width="1.7"/>
     </svg>`;
 }
 
@@ -375,46 +444,98 @@ const CARD_CSS = `
   border-radius:999px; padding:4px 10px; font-size:0.76rem; font-weight:600; cursor:pointer; font-family:inherit;
 }
 .sp-chip.active { border-color:var(--sp-gold); background:rgba(217,161,82,0.16); color:var(--sp-gold); }
-.sp-shelves { display:flex; flex-direction:column; gap:12px; }
+.sp-shelves { display:flex; flex-direction:column; gap:14px; }
 .sp-shelf {
-  background:linear-gradient(180deg, #211a14 0%, #1a1410 100%);
-  border:1px solid var(--sp-border); border-radius:14px; padding:10px 8px 8px; overflow:hidden;
+  background:#1f1712; border:1px solid var(--sp-border); border-radius:15px; padding:0; overflow:hidden;
 }
-.sp-shelf-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; padding:0 4px; font-size:0.82rem; color:var(--sp-muted); }
-.sp-shelf-head b { color:var(--sp-text); font-size:0.88rem; }
+.sp-shelf--oak {
+  --cab-wall1:#4e311a; --cab-wall2:#422814; --cab-seam:rgba(24,12,4,0.42);
+  --cab-frame:#6a4223; --cab-frame-in:#341d0d;
+  --plank-top:#9d6a3a; --plank-bot:#7d5028; --plank-hi:#be8650;
+  --apron-top:#59371c; --apron-bot:#3d2411;
+}
+.sp-shelf--walnut {
+  --cab-wall1:#372317; --cab-wall2:#2d1c12; --cab-seam:rgba(16,8,4,0.46);
+  --cab-frame:#4c3120; --cab-frame-in:#24140a;
+  --plank-top:#6d482d; --plank-bot:#533520; --plank-hi:#8b5f3d;
+  --apron-top:#3b2416; --apron-bot:#27170d;
+}
+.sp-shelf--brass {
+  --cab-wall1:#432519; --cab-wall2:#371d13; --cab-seam:rgba(20,8,4,0.44);
+  --cab-frame:#7a5b29; --cab-frame-in:#2d190f;
+  --plank-top:#8d6334; --plank-bot:#6d4a23; --plank-hi:#d8a754;
+  --apron-top:#4e2f1d; --apron-bot:#341e12;
+}
+.sp-shelf--slate {
+  --cab-wall1:#2d3035; --cab-wall2:#25282c; --cab-seam:rgba(12,14,18,0.48);
+  --cab-frame:#414850; --cab-frame-in:#1b1e22;
+  --plank-top:#59616b; --plank-bot:#424952; --plank-hi:#7a8490;
+  --apron-top:#31373e; --apron-bot:#22262b;
+}
+.sp-shelf-head {
+  display:flex; justify-content:space-between; align-items:center;
+  padding:9px 12px 8px; background:linear-gradient(180deg, rgba(255,255,255,0.03), transparent);
+  border-bottom:1px solid var(--sp-border-soft); font-size:0.82rem; color:var(--sp-muted);
+}
+.sp-shelf-head b { color:var(--sp-text); font-size:0.9rem; }
+.sp-cabinet {
+  border-left:7px solid var(--cab-frame);
+  border-right:7px solid var(--cab-frame);
+  border-top:3px solid var(--cab-frame-in);
+  border-bottom:6px solid var(--cab-frame);
+  background:repeating-linear-gradient(90deg, var(--cab-wall1) 0px, var(--cab-wall1) 26px, var(--cab-seam) 26px, var(--cab-seam) 28px, var(--cab-wall2) 28px, var(--cab-wall2) 54px, var(--cab-seam) 54px, var(--cab-seam) 56px);
+  box-shadow:inset 0 10px 16px rgba(0,0,0,0.45), inset 8px 0 12px rgba(0,0,0,0.28), inset -8px 0 12px rgba(0,0,0,0.28);
+}
 .sp-shelf-grid {
-  display:grid; grid-template-columns:repeat(auto-fill, minmax(54px, 1fr));
-  column-gap:0; row-gap:8px; align-items:end;
+  display:grid; grid-template-columns:repeat(auto-fill, minmax(50px, 1fr));
+  gap:0; align-items:stretch;
 }
-@media (min-width:640px) { .sp-shelf-grid { grid-template-columns:repeat(auto-fill, minmax(66px, 1fr)); } }
-.sp-bottle-slot {
-  display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:2px;
-  cursor:pointer; padding:4px 2px 5px; border-radius:8px 8px 0 0; min-width:0;
-  transition:background .15s, transform .15s;
+@media (min-width:640px) { .sp-shelf-grid { grid-template-columns:repeat(auto-fill, minmax(70px, 1fr)); } }
+.sp-bottle-slot, .sp-add-ghost {
+  display:flex; flex-direction:column; justify-content:flex-end;
+  padding:0; cursor:pointer; min-width:0; border-radius:0; position:relative; transition:filter .15s;
 }
-.sp-bottle-slot:hover { background:rgba(212,155,75,0.12); transform:translateY(-2px); }
-.sp-shelf--oak .sp-bottle-slot, .sp-shelf--oak .sp-add-ghost { border-bottom:5px solid #4c331e; }
-.sp-shelf--walnut .sp-bottle-slot, .sp-shelf--walnut .sp-add-ghost { border-bottom:5px solid #322015; }
-.sp-shelf--brass .sp-bottle-slot, .sp-shelf--brass .sp-add-ghost { border-bottom:5px solid #725627; }
-.sp-shelf--slate .sp-bottle-slot, .sp-shelf--slate .sp-add-ghost { border-bottom:5px solid #2f363d; }
+.sp-slot-stage {
+  position:relative; flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end;
+  padding:14px 2px 5px;
+  background:linear-gradient(180deg, rgba(0,0,0,0.22) 0%, transparent 18%, transparent calc(100% - 14px), rgba(20,10,4,0.32) calc(100% - 14px), var(--plank-top) calc(100% - 13px), var(--plank-bot) 100%);
+}
+.sp-bottle-slot .sp-svg { transition:transform .16s ease; }
+.sp-bottle-slot:hover .sp-svg { transform:translateY(-3px); }
+.sp-slot-apron {
+  background:linear-gradient(180deg, var(--apron-top) 0%, var(--apron-bot) 100%);
+  border-top:2px solid var(--plank-hi);
+  border-bottom:2px solid rgba(16,8,3,0.75);
+  box-shadow:inset 0 -5px 8px rgba(0,0,0,0.35);
+  padding:4px 3px 5px; min-height:40px;
+  display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:1px;
+}
 .sp-bstat {
-  font-size:0.58rem; font-weight:700; padding:1px 4px; border-radius:999px;
+  font-size:0.58rem; font-weight:700; padding:1px 5px; border-radius:999px;
   background:var(--sp-surface2); border:1px solid var(--sp-border); color:var(--sp-muted); white-space:nowrap;
 }
-.sp-bstat--ok     { border-color:rgba(78,181,124,0.45); color:#72d49b; background:rgba(78,181,124,0.12); }
-.sp-bstat--soon   { border-color:rgba(229,154,60,0.55); color:#f5b762; background:rgba(229,154,60,0.14); }
-.sp-bstat--urgent { border-color:rgba(224,86,86,0.65); color:#ff8888; background:rgba(224,86,86,0.16); }
+.sp-slot-stage .sp-bstat {
+  position:absolute; top:4px; right:3px; z-index:2;
+  box-shadow:0 2px 5px rgba(0,0,0,0.45);
+}
+.sp-bstat--ok     { background:rgba(45,108,66,0.92); border-color:rgba(114,212,155,0.48); color:#e2faeb; }
+.sp-bstat--soon   { background:rgba(154,86,24,0.94); border-color:rgba(245,183,98,0.52); color:#ffedd4; }
+.sp-bstat--urgent { background:rgba(152,42,42,0.95); border-color:rgba(255,136,136,0.55); color:#ffe3e3; }
+.sp-bstat--sealed { background:rgba(88,60,28,0.92); border-color:rgba(217,161,82,0.55); color:#f7d99e; }
 .sp-bname {
-  font-size:0.62rem; text-align:center; line-height:1.12; color:var(--sp-text);
+  font-size:0.62rem; text-align:center; line-height:1.12; color:#f7eee3;
+  text-shadow:0 1px 2px rgba(0,0,0,0.65);
   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; width:100%;
 }
-.sp-bmeta { font-size:0.56rem; color:var(--sp-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
-.sp-add-ghost {
-  height:94px; align-self:end; border:1px dashed var(--sp-border); border-bottom-style:solid; border-radius:8px 8px 0 0;
-  display:flex; align-items:center; justify-content:center; color:var(--sp-muted); font-size:1.2rem;
-  cursor:pointer; transition:border-color .15s, color .15s;
+.sp-bmeta { font-size:0.56rem; color:rgba(240,218,192,0.72); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+.sp-add-card {
+  width:36px; height:74px; border:1.5px dashed rgba(243,218,186,0.32); border-radius:9px;
+  background:rgba(20,11,5,0.22);
+  display:flex; align-items:center; justify-content:center;
+  color:rgba(243,218,186,0.68); font-size:1.25rem; font-weight:600; margin-bottom:4px;
+  transition:border-color .15s, color .15s, background .15s;
 }
-.sp-add-ghost:hover { border-color:var(--sp-gold); color:var(--sp-gold); }
+.sp-add-ghost:hover .sp-add-card { border-color:var(--sp-gold); color:var(--sp-gold); background:rgba(217,161,82,0.12); }
 .sp-filters { display:grid; grid-template-columns:1fr auto auto; gap:8px; margin-bottom:10px; }
 @media (max-width:600px) { .sp-filters { grid-template-columns:1fr; } }
 .sp-input, .sp-select {
@@ -758,7 +879,7 @@ class SpiritueuxCard extends HTMLElement {
 
   _statusBadgeHTML(s, compact = false) {
     if (s.status !== "opened") {
-      return `<span class="sp-bstat">${compact ? "🔒" : "🔒 Fermée"}</span>`;
+      return `<span class="sp-bstat sp-bstat--sealed">${compact ? "🔒" : "🔒 Fermée"}</span>`;
     }
     const cons = computeConservation(s);
     const fill = parseInt(s.fill_level ?? 100, 10);
@@ -797,15 +918,24 @@ class SpiritueuxCard extends HTMLElement {
               <b>${esc(sh.name)}</b>
               <span>${onShelf.length} / ${sh.capacity || 12} bout.</span>
             </div>
-            <div class="sp-shelf-grid">
-              ${onShelf.map((s) => `
-                <div class="sp-bottle-slot" data-open-id="${esc(s.id)}" title="${esc(s.name)}">
-                  ${this._statusBadgeHTML(s, true)}
-                  ${bottleSVG(s, { compact: true })}
-                  <div class="sp-bname">${esc(s.name)}</div>
-                  <div class="sp-bmeta">${[s.age, s.abv ? `${s.abv}%` : ""].filter(Boolean).map(esc).join(" · ") || esc((CATEGORIES[s.category] || CATEGORIES.other).label)}</div>
-                </div>`).join("")}
-              <div class="sp-add-ghost" data-add-shelf="${esc(sh.id)}" title="Ajouter sur ${esc(sh.name)}">+</div>
+            <div class="sp-cabinet">
+              <div class="sp-shelf-grid">
+                ${onShelf.map((s) => `
+                  <div class="sp-bottle-slot" data-open-id="${esc(s.id)}" title="${esc(s.name)}">
+                    <div class="sp-slot-stage">
+                      ${this._statusBadgeHTML(s, true)}
+                      ${bottleSVG(s, { compact: true })}
+                    </div>
+                    <div class="sp-slot-apron">
+                      <div class="sp-bname">${esc(s.name)}</div>
+                      <div class="sp-bmeta">${[s.age, s.abv ? `${s.abv}%` : ""].filter(Boolean).map(esc).join(" · ") || esc((CATEGORIES[s.category] || CATEGORIES.other).label)}</div>
+                    </div>
+                  </div>`).join("")}
+                <div class="sp-add-ghost" data-add-shelf="${esc(sh.id)}" title="Ajouter sur ${esc(sh.name)}">
+                  <div class="sp-slot-stage"><div class="sp-add-card">+</div></div>
+                  <div class="sp-slot-apron"></div>
+                </div>
+              </div>
             </div>
           </div>`;
       }).join("") || `<div class="sp-empty">Aucune bouteille ne correspond au filtre actif.</div>`}</div>`;

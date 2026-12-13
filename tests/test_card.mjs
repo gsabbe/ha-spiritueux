@@ -312,4 +312,14 @@ soonCard._render();
 const soonHtml = soonCard.shadowRoot.innerHTML;
 assert.ok(soonHtml.includes("sp-stat-val--soon") && soonHtml.includes("À finir (1)"), "Soon (25%) bottle increments À finir KPI and filter tab");
 
+// v1.5.1 Japanese cartoon cel-shaded bottles & 3D wooden cabinet shelves
+assert.ok(
+  shadowHtml.includes("sp-cabinet")
+    && shadowHtml.includes("sp-slot-stage")
+    && shadowHtml.includes("sp-slot-apron")
+    && shadowHtml.includes('stroke="#1e130c"')
+    && shadowHtml.includes("<ellipse"),
+  "v1.5.1 renders cel-shaded cartoon bottles and 3D wooden cabinet shelves"
+);
+
 console.log("ALL SPIRITUEUX JS CARD TESTS PASSED");
