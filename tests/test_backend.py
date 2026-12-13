@@ -31,6 +31,7 @@ def _install_ha_stubs() -> None:
         "homeassistant.components.websocket_api",
         "homeassistant.helpers",
         "homeassistant.helpers.aiohttp_client",
+        "homeassistant.helpers.config_validation",
         "homeassistant.helpers.entity_platform",
         "homeassistant.helpers.entity_registry",
         "homeassistant.helpers.event",
@@ -55,6 +56,7 @@ def _install_ha_stubs() -> None:
     sys.modules["homeassistant.components.websocket_api"].websocket_command = lambda _s: (lambda f: f)
     sys.modules["homeassistant.components.websocket_api"].async_response = lambda f: f
     sys.modules["homeassistant.helpers.aiohttp_client"].async_get_clientsession = lambda _h: None
+    sys.modules["homeassistant.helpers.config_validation"].config_entry_only_config_schema = lambda d: d
     sys.modules["homeassistant.helpers.entity_platform"].AddEntitiesCallback = object
     sys.modules["homeassistant.helpers.event"].async_track_time_change = lambda *a, **kw: (lambda: None)
     sys.modules["homeassistant.helpers.typing"].ConfigType = dict
