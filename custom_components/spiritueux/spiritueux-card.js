@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.5.1
+ * Spiritueux Card v1.5.2
  * Gestion de collection de spiritueux pour Home Assistant
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.5.1";
+const CARD_VERSION = "1.5.2";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -483,7 +483,15 @@ const CARD_CSS = `
   border-right:7px solid var(--cab-frame);
   border-top:3px solid var(--cab-frame-in);
   border-bottom:6px solid var(--cab-frame);
-  background:repeating-linear-gradient(90deg, var(--cab-wall1) 0px, var(--cab-wall1) 26px, var(--cab-seam) 26px, var(--cab-seam) 28px, var(--cab-wall2) 28px, var(--cab-wall2) 54px, var(--cab-seam) 54px, var(--cab-seam) 56px);
+  background:
+    linear-gradient(to top,
+      rgba(16,8,3,0.75) 0px, rgba(16,8,3,0.75) 2px,
+      var(--apron-bot) 2px, var(--apron-top) 46px,
+      var(--plank-hi) 46px, var(--plank-hi) 48px,
+      var(--plank-bot) 48px, var(--plank-top) 61px,
+      rgba(20,10,4,0.32) 61px, rgba(20,10,4,0.32) 62px,
+      transparent 62px),
+    repeating-linear-gradient(90deg, var(--cab-wall1) 0px, var(--cab-wall1) 26px, var(--cab-seam) 26px, var(--cab-seam) 28px, var(--cab-wall2) 28px, var(--cab-wall2) 54px, var(--cab-seam) 54px, var(--cab-seam) 56px);
   box-shadow:inset 0 10px 16px rgba(0,0,0,0.45), inset 8px 0 12px rgba(0,0,0,0.28), inset -8px 0 12px rgba(0,0,0,0.28);
 }
 .sp-shelf-grid {
@@ -507,7 +515,7 @@ const CARD_CSS = `
   border-top:2px solid var(--plank-hi);
   border-bottom:2px solid rgba(16,8,3,0.75);
   box-shadow:inset 0 -5px 8px rgba(0,0,0,0.35);
-  padding:4px 3px 5px; min-height:40px;
+  padding:4px 3px 4px; height:48px; flex-shrink:0; overflow:hidden;
   display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:1px;
 }
 .sp-bstat {
@@ -933,7 +941,7 @@ class SpiritueuxCard extends HTMLElement {
                   </div>`).join("")}
                 <div class="sp-add-ghost" data-add-shelf="${esc(sh.id)}" title="Ajouter sur ${esc(sh.name)}">
                   <div class="sp-slot-stage"><div class="sp-add-card">+</div></div>
-                  <div class="sp-slot-apron"></div>
+                  <div class="sp-slot-apron"><div class="sp-bmeta" style="margin-top:6px">Ajouter</div></div>
                 </div>
               </div>
             </div>
