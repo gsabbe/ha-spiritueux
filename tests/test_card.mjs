@@ -404,4 +404,8 @@ navCard.disconnectedCallback();
 assert.strictEqual(navCard._modal, null, "disconnectedCallback cleans up modal DOM");
 assert.strictEqual(backCalls, backBeforeDisconnect, "disconnectedCallback never calls history.back()");
 
+// v1.6.0 Styled touch-friendly camera/file upload dropzones & 2x2 add tabs
+assert.ok(addHtml.includes('class="spm-tabs spm-tabs--grid"') && addHtml.includes('class="spm-upload"') && addHtml.includes("Appuyer pour"), "Add modal uses 2x2 grid tabs and custom French upload dropzones");
+assert.ok(bmV13Html.includes('class="spm-upload spm-upload--compact"') && invHtml.includes('class="spm-upload"'), "Caviste and Inventory modals use styled upload dropzones instead of bare inputs");
+
 console.log("ALL SPIRITUEUX JS CARD TESTS PASSED");

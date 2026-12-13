@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.5.3
+ * Spiritueux Card v1.6.0
  * Gestion de collection de spiritueux pour Home Assistant
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.5.3";
+const CARD_VERSION = "1.6.0";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -606,11 +606,31 @@ const MODAL_CSS = `
 .spm-btn--danger { background:#592222; border-color:#c94d4d; color:#ffdcdc; }
 .spm-btn--ghost { background:transparent; }
 .spm-tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+.spm-tabs--grid { display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; margin-bottom:12px; }
+@media (min-width:520px) { .spm-tabs--grid { grid-template-columns:repeat(4, 1fr); } }
 .spm-tab {
   flex:1; min-width:90px; text-align:center; border:1px solid #3a2f26; background:#231c17;
   color:#b5a594; border-radius:9px; padding:7px 8px; font-size:0.8rem; font-weight:600; cursor:pointer; font-family:inherit;
 }
 .spm-tab.active { border-color:#d49b4b; background:rgba(212,155,75,0.16); color:#d49b4b; }
+.spm-upload {
+  position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px;
+  width:100%; padding:16px 12px; border-radius:12px; text-align:center; cursor:pointer;
+  border:1.5px dashed rgba(217,161,82,0.45); background:rgba(217,161,82,0.06);
+  color:#f3ebe1; transition:border-color .15s, background .15s, transform .12s;
+}
+.spm-upload:hover { border-color:#d9a152; background:rgba(217,161,82,0.12); }
+.spm-upload:active { transform:scale(0.99); }
+.spm-upload input[type="file"] {
+  position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; pointer-events:none;
+}
+.spm-upload-ico { font-size:1.5rem; line-height:1; }
+.spm-upload-title { font-size:0.86rem; font-weight:600; color:#f5e7d3; }
+.spm-upload-sub { font-size:0.74rem; color:#b5a594; }
+.spm-upload--compact {
+  flex-direction:row; padding:9px 12px; gap:8px; width:auto; flex:1; min-width:165px;
+}
+.spm-upload--compact .spm-upload-ico { font-size:1.1rem; }
 .spm-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 @media (max-width:540px) { .spm-grid { grid-template-columns:1fr; } }
 .spm-field { display:flex; flex-direction:column; gap:4px; margin-bottom:10px; }
@@ -1359,7 +1379,7 @@ class SpiritueuxCard extends HTMLElement {
       </div>
       <div class="spm-body">
         ${!isEdit ? `
-        <div class="spm-tabs" id="add-tabs">
+        <div class="spm-tabs spm-tabs--grid" id="add-tabs">
           <button type="button" class="spm-tab ${tab === "photo" ? "active" : ""}" data-atab="photo">📷 Photo IA</button>
           <button type="button" class="spm-tab ${tab === "barcode" ? "active" : ""}" data-atab="barcode">🏷️ Code-barres</button>
           <button type="button" class="spm-tab ${tab === "search" ? "active" : ""}" data-atab="search">🔍 Recherche IA</button>
@@ -1387,23 +1407,33 @@ class SpiritueuxCard extends HTMLElement {
           </div>
           <div class="spm-field">
             <label class="spm-label">Photo de la bouteille / étagère</label>
-            <input class="spm-input" type="file" id="sp-photo-inp" accept="image/*">
+            <label class="spm-upload" for="sp-photo-inp">
+              <input type="file" id="sp-photo-inp" accept="image/*">
+              <span class="spm-upload-ico">📷</span>
+              <span class="spm-upload-title">Appuyer pour prendre une photo ou choisir un fichier</span>
+              <span class="spm-upload-sub">Appareil photo · Galerie · JPG / PNG</span>
+            </label>
           </div>
           <div id="sp-photo-status" class="spm-muted"></div>
           <div id="sp-shelf-review"></div>
         </div>
         <div id="add-pane-barcode" style="display:${tab === "barcode" ? "block" : "none"}">
-          <div class="spm-card">Saisissez le code-barres EAN (8 à 14 chiffres) ou prenez-le en photo : recherche combinée Open Food Facts + Gemini.</div>
+          <div class="spm-card">Saisissez le code EAN (8 à 14 chiffres) ou photographiez-le : recherche vérifiée (Open Food Facts, UPCitemdb &amp; Web — sans invention).</div>
           <div class="spm-field">
             <label class="spm-label">Code EAN / UPC</label>
             <div style="display:flex;gap:8px">
-              <input class="spm-input" type="text" inputmode="numeric" id="sp-ean-inp" value="${esc(seed.ean || "")}" placeholder="ex. 5010019639118">
+              <input class="spm-input" type="text" inputmode="numeric" id="sp-ean-inp" value="${esc(seed.ean || "")}" placeholder="ex. 5000281005409">
               <button type="button" class="spm-btn spm-btn--gold" id="sp-ean-go">Chercher</button>
             </div>
           </div>
           <div class="spm-field">
-            <label class="spm-label">Ou photo du code-barres (détection navigateur)</label>
-            <input class="spm-input" type="file" id="sp-ean-file" accept="image/*">
+            <label class="spm-label">Ou photo du code-barres</label>
+            <label class="spm-upload" for="sp-ean-file">
+              <input type="file" id="sp-ean-file" accept="image/*">
+              <span class="spm-upload-ico">🏷️</span>
+              <span class="spm-upload-title">Appuyer pour photographier le code-barres</span>
+              <span class="spm-upload-sub">Détection navigateur + lecture IA des chiffres (iOS / Android)</span>
+            </label>
           </div>
           <div id="sp-ean-status" class="spm-muted"></div>
         </div>
@@ -1739,20 +1769,49 @@ class SpiritueuxCard extends HTMLElement {
       switchTab("form");
     };
 
-    const doLookupBarcode = async (rawCode, statusEl) => {
+    const doLookupBarcode = async (rawCode, statusEl, extraPayload = null) => {
       const code = String(rawCode || "").replace(/\D/g, "");
-      if (code.length < 8 || code.length > 14) {
+      if (!extraPayload && (code.length < 8 || code.length > 14)) {
         if (statusEl) statusEl.textContent = "❌ Code EAN invalide (8 à 14 chiffres requis).";
         return;
       }
-      if (statusEl) statusEl.textContent = `⏳ Recherche EAN ${code}...`;
+      if (statusEl) {
+        statusEl.textContent = extraPayload
+          ? "⏳ Lecture du code-barres et recherche vérifiée..."
+          : `⏳ Recherche vérifiée EAN ${code}...`;
+      }
       try {
-        const res = await this._hass.connection.sendMessagePromise({ type: `${DOMAIN}/lookup_barcode`, ean: code });
+        const msg = extraPayload
+          ? { type: `${DOMAIN}/lookup_barcode`, ...extraPayload }
+          : { type: `${DOMAIN}/lookup_barcode`, ean: code };
+        const res = await this._hass.connection.sendMessagePromise(msg);
+        if (res?.ean) {
+          const inp = box.querySelector("#sp-ean-inp");
+          if (inp) inp.value = res.ean;
+        }
+        if (res?.error === "no_barcode") {
+          if (statusEl) statusEl.textContent = "❌ Aucun code-barres lisible sur cette photo — saisissez les chiffres ou utilisez 📷 Photo IA.";
+          return;
+        }
+        if (res?.error === "not_found" || (!res?.error && !res?.spirit)) {
+          const shownCode = res?.ean || code;
+          if (statusEl) {
+            statusEl.innerHTML = `
+              <div class="spm-card" style="margin-top:8px;border-color:rgba(229,154,60,0.45)">
+                <div>ℹ️ Code-barres <b>${esc(shownCode)}</b> introuvable dans les bases produits (fréquent pour les distilleries artisanales ou embouteilleurs indépendants).</div>
+                <button type="button" class="spm-btn spm-btn--gold" id="sp-ean-fallback-photo" style="margin-top:8px">📷 Identifier par photo de l'étiquette</button>
+              </div>`;
+            statusEl.querySelector("#sp-ean-fallback-photo")?.addEventListener("click", () => switchTab("photo"));
+          }
+          return;
+        }
         if (res?.error || !res?.spirit) {
           if (statusEl) statusEl.textContent = `❌ Code-barres non reconnu (${res?.error || "inconnu"}).`;
           return;
         }
-        if (statusEl) statusEl.textContent = "✅ Bouteille identifiée par code-barres !";
+        const srcBadge = res.source ? ` (${res.source})` : "";
+        if (statusEl) statusEl.textContent = `✅ Identifié${srcBadge} : ${res.spirit.name}`;
+        this._showToast("success", `✅ Trouvé${srcBadge} : ${res.spirit.name}`);
         fillFormFromAI(res.spirit);
       } catch (err) {
         if (statusEl) statusEl.textContent = "❌ Erreur lors de la recherche code-barres.";
@@ -1769,20 +1828,26 @@ class SpiritueuxCard extends HTMLElement {
       const st = box.querySelector("#sp-ean-status");
       if (!file) return;
       try {
-        if (typeof window === "undefined" || !("BarcodeDetector" in window)) {
-          if (st) st.textContent = "ℹ️ Détection auto non supportée sur ce navigateur — saisissez le code EAN ou utilisez 📷 Photo IA.";
+        let detected = "";
+        if (typeof window !== "undefined" && "BarcodeDetector" in window) {
+          try {
+            const detector = new window.BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] });
+            const bmp = await createImageBitmap(file);
+            const found = await detector.detect(bmp);
+            detected = String(found?.[0]?.rawValue || "").replace(/\D/g, "");
+          } catch (detErr) {
+            detected = "";
+          }
+        }
+        if (detected.length >= 8 && detected.length <= 14) {
+          const inp = box.querySelector("#sp-ean-inp");
+          if (inp) inp.value = detected;
+          await doLookupBarcode(detected, st);
           return;
         }
-        const detector = new window.BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] });
-        const bmp = await createImageBitmap(file);
-        const found = await detector.detect(bmp);
-        if (!found?.length || !found[0]?.rawValue) {
-          if (st) st.textContent = "❌ Aucun code-barres lisible sur cette photo.";
-          return;
-        }
-        const inp = box.querySelector("#sp-ean-inp");
-        if (inp) inp.value = found[0].rawValue;
-        await doLookupBarcode(found[0].rawValue, st);
+        if (st) st.textContent = "⏳ Lecture des chiffres du code-barres par IA...";
+        const b64 = await this._resizeImageBase64(file, 1600, 0.85);
+        await doLookupBarcode("", st, { image_base64: b64, mime_type: "image/jpeg" });
       } catch (err) {
         if (st) st.textContent = "❌ Impossible de lire le code-barres sur l'image.";
       } finally {
@@ -2533,7 +2598,11 @@ class SpiritueuxCard extends HTMLElement {
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-              <input class="spm-input" type="file" id="bm-shop-photo" accept="image/*" style="flex:1">
+              <label class="spm-upload spm-upload--compact" for="bm-shop-photo">
+                <input type="file" id="bm-shop-photo" accept="image/*">
+                <span class="spm-upload-ico">📷</span>
+                <span class="spm-upload-title">Appuyer pour photo / fichier</span>
+              </label>
               <button type="button" class="spm-btn spm-btn--gold" id="bm-shop-go">🔍 Vérifier</button>
             </div>
           </div>
@@ -3325,7 +3394,12 @@ class SpiritueuxCard extends HTMLElement {
         </div>` : ""}
         <div class="spm-field">
           <label class="spm-label">Photos du bar (jusqu'à 6 images)</label>
-          <input class="spm-input" type="file" id="inv-files" accept="image/*" multiple>
+          <label class="spm-upload" for="inv-files">
+            <input type="file" id="inv-files" accept="image/*" multiple>
+            <span class="spm-upload-ico">📸</span>
+            <span class="spm-upload-title">Appuyer pour choisir 1 à 6 photos du bar</span>
+            <span class="spm-upload-sub">Appareil photo ou galerie · sélection multiple</span>
+          </label>
         </div>
         <div id="inv-status" class="spm-muted"></div>
         <div id="inv-log" class="spm-chips" style="margin-top:8px"></div>

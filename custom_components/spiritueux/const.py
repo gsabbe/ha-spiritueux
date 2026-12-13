@@ -5,7 +5,7 @@ from datetime import date, datetime
 from typing import Any
 
 DOMAIN = "spiritueux"
-VERSION = "1.5.3"
+VERSION = "1.6.0"
 DATA_FILE = "spiritueux_data.json"
 EVENT_UPDATED = "spiritueux_updated"
 
@@ -18,6 +18,7 @@ ERR_TIMEOUT = "timeout"
 ERR_PARSE_ERROR = "parse_error"
 ERR_TRUNCATED = "truncated"
 ERR_NO_MODEL = "no_model"
+ERR_NOT_FOUND = "not_found"
 
 AROMA_AXES = [
     "Tourbé",

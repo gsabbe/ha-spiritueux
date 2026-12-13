@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import uuid
 from datetime import datetime
 from typing import Any
@@ -35,6 +36,7 @@ from .gemini import (
     gemini_cocktails,
     gemini_enrich_spirit,
     gemini_flight,
+    gemini_read_barcode_from_photo,
     gemini_recommend,
     gemini_search_spirit,
     gemini_shop_check,
@@ -1081,7 +1083,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         @websocket_api.websocket_command({
             vol.Required("type"): "spiritueux/lookup_barcode",
-            vol.Required("ean"): str,
+            vol.Optional("ean", default=""): str,
+            vol.Optional("image_base64", default=""): str,
+            vol.Optional("mime_type", default="image/jpeg"): str,
         })
         @websocket_api.async_response
         async def ws_lookup_barcode(hass: HomeAssistant, connection, msg: dict) -> None:
@@ -1089,9 +1093,36 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if not key:
                 connection.send_result(msg["id"], {"error": ERR_NO_KEY})
                 return
-            res, usage, err = await lookup_barcode_spirit(hass, key, msg["ean"])
+            ean_val = re.sub(r"\D", "", str(msg.get("ean") or ""))
+            if not ean_val and msg.get("image_base64"):
+                ean_val, u_ocr, err_ocr = await gemini_read_barcode_from_photo(
+                    hass, key, msg["image_base64"], msg.get("mime_type", "image/jpeg")
+                )
+                await _record_usage(u_ocr)
+                if err_ocr or not ean_val:
+                    connection.send_result(
+                        msg["id"],
+                        {"spirit": None, "ean": "", "error": err_ocr or "no_barcode", "usage": u_ocr},
+                    )
+                    return
+            res, usage, err = await lookup_barcode_spirit(hass, key, ean_val)
             await _record_usage(usage)
-            connection.send_result(msg["id"], {"spirit": res, "usage": usage, "error": err})
+            source = ""
+            matched_label = ""
+            if isinstance(res, dict):
+                source = str(res.pop("_barcode_source", "") or "")
+                matched_label = str(res.pop("_barcode_match", "") or "")
+            connection.send_result(
+                msg["id"],
+                {
+                    "spirit": res,
+                    "ean": ean_val,
+                    "source": source,
+                    "matched_label": matched_label,
+                    "usage": usage,
+                    "error": err,
+                },
+            )
 
         @websocket_api.websocket_command({
             vol.Required("type"): "spiritueux/enrich_incomplete",

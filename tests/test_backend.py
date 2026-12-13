@@ -1,11 +1,13 @@
 """Tests unitaires du backend Spiritueux (sans dépendance à une instance HA live)."""
 from __future__ import annotations
 
+import asyncio
 import sys
 import types
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -86,6 +88,7 @@ from custom_components.spiritueux import (  # noqa: E402
     reorder_bar_shelves,
 )
 from custom_components.spiritueux.const import (  # noqa: E402
+    ERR_NOT_FOUND,
     compute_conservation_status,
     remaining_bottle_value,
 )
@@ -95,8 +98,10 @@ from custom_components.spiritueux.gemini import (  # noqa: E402
     _clean_spirit_dict,
     _extract_json,
     _gen_cfg,
+    _lookup_barcode_web,
     _pick_models,
     _vision_multi_models,
+    lookup_barcode_spirit,
 )
 from custom_components.spiritueux.sensor import (  # noqa: E402
     SpiritueuxToFinishSensor,
@@ -514,6 +519,63 @@ class TestDataAndSensors(unittest.TestCase):
         self.assertEqual(attrs["urgent"], 1)
         self.assertEqual(attrs["soon"], 1)
         self.assertEqual(len(attrs["bottles"]), 2)
+
+    def test_barcode_lookup_anti_hallucination_and_verified_sources(self) -> None:
+        fake_hass = object()
+
+        async def _run_cases() -> None:
+            # 1. Ungrounded _lookup_barcode_web response (empty groundingChunks) must be rejected
+            with patch(
+                "custom_components.spiritueux.gemini._gemini_call",
+                new=AsyncMock(return_value=({
+                    "candidates": [{
+                        "content": {"parts": [{"text": '{"found": true, "product_name": "Lagavulin 16", "brand": "Lagavulin", "details": ""}'}]},
+                        "groundingMetadata": {"groundingChunks": []},
+                    }],
+                    "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5},
+                }, None)),
+            ):
+                hit, _usage = await _lookup_barcode_web(fake_hass, "k", "5410000000000")
+                self.assertIsNone(hit)
+
+            # 2. When OFF, UPCitemdb and Web Search find nothing -> returns ERR_NOT_FOUND (no Gemini enrich hallucination)
+            with (
+                patch("custom_components.spiritueux.gemini.async_get_clientsession", return_value=object()),
+                patch("custom_components.spiritueux.gemini._lookup_openfoodfacts", new=AsyncMock(return_value=None)),
+                patch("custom_components.spiritueux.gemini._lookup_upcitemdb", new=AsyncMock(return_value=None)),
+                patch("custom_components.spiritueux.gemini._lookup_barcode_web", new=AsyncMock(return_value=(None, {"prompt": 12, "output": 4}))),
+                patch("custom_components.spiritueux.gemini._gemini_call", new=AsyncMock()) as enrich_mock,
+            ):
+                sp, usage, err = await lookup_barcode_spirit(fake_hass, "k", "5410000000000")
+                self.assertIsNone(sp)
+                self.assertEqual(err, ERR_NOT_FOUND)
+                self.assertEqual(usage["prompt"], 12)
+                enrich_mock.assert_not_awaited()
+
+            # 3. Verified UPCitemdb hit enriches and carries _barcode_source / _barcode_match
+            with (
+                patch("custom_components.spiritueux.gemini.async_get_clientsession", return_value=object()),
+                patch("custom_components.spiritueux.gemini._lookup_openfoodfacts", new=AsyncMock(return_value=None)),
+                patch("custom_components.spiritueux.gemini._lookup_upcitemdb", new=AsyncMock(return_value={
+                    "title": "Lagavulin 16 Year Old Whisky 70cl",
+                    "brand": "Lagavulin",
+                    "category": "Alcoholic Beverages",
+                    "description": "Single Malt Islay",
+                })),
+                patch("custom_components.spiritueux.gemini._gemini_call", new=AsyncMock(return_value=({
+                    "candidates": [{"content": {"parts": [{"text": '{"name": "Lagavulin 16 ans", "category": "whisky", "abv": 43}'}]}}],
+                    "usageMetadata": {"promptTokenCount": 40, "candidatesTokenCount": 20},
+                }, None))),
+            ):
+                sp, usage, err = await lookup_barcode_spirit(fake_hass, "k", "5000281005409")
+                self.assertIsNone(err)
+                self.assertEqual(sp["name"], "Lagavulin 16 ans")
+                self.assertEqual(sp["ean"], "5000281005409")
+                self.assertEqual(sp["_barcode_source"], "UPCitemdb")
+                self.assertIn("Lagavulin 16", sp["_barcode_match"])
+                self.assertEqual(usage["prompt"], 40)
+
+        asyncio.run(_run_cases())
 
 
 if __name__ == "__main__":

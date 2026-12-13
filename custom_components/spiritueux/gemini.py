@@ -16,6 +16,7 @@ from .const import (
     CATEGORIES,
     ERR_INVALID_KEY,
     ERR_NO_MODEL,
+    ERR_NOT_FOUND,
     ERR_PARSE_ERROR,
     ERR_QUOTA_EXCEEDED,
     ERR_TIMEOUT,
@@ -1235,42 +1236,223 @@ Utilise UNIQUEMENT des id présents dans le catalogue fourni pour similar_ids.
         return None, usage, ERR_PARSE_ERROR
 
 
+async def _lookup_openfoodfacts(session: Any, code: str) -> dict[str, str] | None:
+    """Interroge Open Food Facts v2 pour un EAN/UPC donné."""
+    try:
+        async with session.get(
+            f"https://world.openfoodfacts.org/api/v2/product/{code}.json",
+            headers={"User-Agent": "Spiritueux-HA/1.6"},
+            timeout=6,
+        ) as resp:
+            if resp.status != 200:
+                return None
+            pdata = await resp.json(content_type=None)
+            if pdata.get("status") != 1:
+                return None
+            prod = pdata.get("product") or {}
+            pname = str(prod.get("product_name_fr") or prod.get("product_name") or "").strip()
+            pbrand = str(prod.get("brands") or "").strip()
+            if not (pname or pbrand):
+                return None
+            return {
+                "name": pname,
+                "brand": pbrand,
+                "quantity": str(prod.get("quantity") or "").strip(),
+                "alcohol": str((prod.get("nutriments") or {}).get("alcohol_value") or "").strip(),
+                "categories": str(prod.get("categories") or "").strip(),
+            }
+    except Exception:
+        return None
+
+
+async def _lookup_upcitemdb(session: Any, code: str) -> dict[str, str] | None:
+    """Interroge UPCitemdb pour un EAN/UPC donné."""
+    try:
+        async with session.get(
+            f"https://api.upcitemdb.com/prod/trial/lookup?upc={code}",
+            headers={"User-Agent": "Spiritueux-HA/1.6"},
+            timeout=6,
+        ) as resp:
+            if resp.status != 200:
+                return None
+            pdata = await resp.json(content_type=None)
+            if pdata.get("code") != "OK":
+                return None
+            items = pdata.get("items") or []
+            if not items or not isinstance(items[0], dict):
+                return None
+            it = items[0]
+            title = str(it.get("title") or "").strip()
+            brand = str(it.get("brand") or "").strip()
+            if not (title or brand):
+                return None
+            return {
+                "title": title,
+                "brand": brand,
+                "category": str(it.get("category") or "").strip(),
+                "description": str(it.get("description") or "").strip(),
+            }
+    except Exception:
+        return None
+
+
+async def _lookup_barcode_web(
+    hass: HomeAssistant, api_key: str, code: str
+) -> tuple[dict[str, str] | None, dict[str, int]]:
+    """Recherche Google Search groundée via Gemini (refuse toute réponse sans groundingChunks)."""
+    prompt = (
+        f"Recherche sur le web le code-barres EAN / UPC exact : {code}\n"
+        "Si ce code exact apparaît dans les résultats pour un spiritueux / whisky / rhum / gin / alcool, "
+        'retourne UNIQUEMENT un JSON : {"found": true, "product_name": "...", "brand": "...", "details": "..."}.\n'
+        'Si ce code exact est introuvable ou ne correspond pas avec certitude à un spiritueux, retourne : {"found": false, "product_name": "", "brand": "", "details": ""}.\n'
+        "N'invente jamais de produit à partir du seul numéro."
+    )
+    body = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "tools": [{"google_search": {}}],
+    }
+    data, _err = await _gemini_call(
+        hass,
+        api_key,
+        _vision_multi_models(),
+        body,
+        {"temperature": 0.0, "maxOutputTokens": 1024},
+        20,
+        f"Gemini Search code-barres {code}",
+    )
+    if data is None:
+        return None, {}
+    usage = extract_usage(data)
+    cands = data.get("candidates") or []
+    gm = (cands[0].get("groundingMetadata") or {}) if cands else {}
+    chunks = gm.get("groundingChunks") or []
+    if not chunks:
+        return None, usage
+    try:
+        parsed = _extract_json(data)
+        if not isinstance(parsed, dict) or parsed.get("found") is not True:
+            return None, usage
+        pname = str(parsed.get("product_name") or "").strip()
+        if not pname:
+            return None, usage
+        return {
+            "name": pname,
+            "brand": str(parsed.get("brand") or "").strip(),
+            "details": str(parsed.get("details") or "").strip(),
+        }, usage
+    except Exception:
+        return None, usage
+
+
+async def gemini_read_barcode_from_photo(
+    hass: HomeAssistant,
+    api_key: str,
+    image_base64: str,
+    mime_type: str = "image/jpeg",
+) -> tuple[str, dict[str, int], str | None]:
+    """Transcrit uniquement les chiffres (8–14 digits) imprimés sous un code-barres."""
+    prompt = (
+        "Lis UNIQUEMENT les chiffres (8 à 14 digits, sans espaces ni tirets) imprimés sous les barres "
+        "du code-barres EAN / UPC sur cette photo.\n"
+        'Retourne UNIQUEMENT un objet JSON : {"ean": "5000281005409"} ou {"ean": ""} si les chiffres sont illisibles.\n'
+        "N'invente jamais de chiffre manquant."
+    )
+    body = {
+        "contents": [
+            {
+                "parts": [
+                    {"inline_data": {"mime_type": mime_type or "image/jpeg", "data": image_base64}},
+                    {"text": prompt},
+                ]
+            }
+        ],
+    }
+    data, err = await _gemini_call(
+        hass,
+        api_key,
+        _vision_models(),
+        body,
+        {"temperature": 0.0, "maxOutputTokens": 256, "responseMimeType": "application/json"},
+        20,
+        "Gemini OCR code-barres",
+    )
+    if data is None:
+        return "", {}, err
+    usage = extract_usage(data)
+    try:
+        parsed = _extract_json(data)
+        code = re.sub(r"\D", "", str((parsed or {}).get("ean") or ""))
+        if 8 <= len(code) <= 14:
+            return code, usage, None
+        return "", usage, None
+    except Exception:
+        return "", usage, ERR_PARSE_ERROR
+
+
+def _merge_usage(u1: dict[str, int], u2: dict[str, int]) -> dict[str, int]:
+    return {
+        "prompt": int(u1.get("prompt") or 0) + int(u2.get("prompt") or 0),
+        "output": int(u1.get("output") or 0) + int(u2.get("output") or 0),
+    }
+
+
 async def lookup_barcode_spirit(
     hass: HomeAssistant, api_key: str, ean: str
 ) -> tuple[dict[str, Any] | None, dict[str, int], str | None]:
-    """Identifie un spiritueux par code-barres EAN (Open Food Facts + Gemini)."""
+    """Identifie un spiritueux par EAN/UPC via bases vérifiées (OFF, UPCitemdb, Search) sans hallucination."""
     code = re.sub(r"\D", "", str(ean or ""))
     if len(code) < 8 or len(code) > 14:
         return None, {}, ERR_PARSE_ERROR
 
-    off_hint = ""
+    hints: list[str] = []
+    sources: list[str] = []
+    matched_label = ""
+    total_usage: dict[str, int] = {"prompt": 0, "output": 0}
+
     session = async_get_clientsession(hass)
     if session is not None:
-        try:
-            async with session.get(
-                f"https://world.openfoodfacts.org/api/v2/product/{code}.json",
-                timeout=6,
-            ) as resp:
-                if resp.status == 200:
-                    pdata = await resp.json(content_type=None)
-                    prod = pdata.get("product") or {}
-                    pname = prod.get("product_name_fr") or prod.get("product_name") or ""
-                    pbrand = prod.get("brands") or ""
-                    pqty = prod.get("quantity") or ""
-                    palc = (prod.get("nutriments") or {}).get("alcohol_value") or ""
-                    if pname or pbrand:
-                        off_hint = (
-                            f"Indice Open Food Facts : produit='{pname}', "
-                            f"marque='{pbrand}', format='{pqty}', alcool='{palc}%'."
-                        )
-        except Exception:
-            off_hint = ""
+        off, upc = await asyncio.gather(
+            _lookup_openfoodfacts(session, code),
+            _lookup_upcitemdb(session, code),
+        )
+        if off:
+            sources.append("Open Food Facts")
+            matched_label = matched_label or off.get("name") or off.get("brand") or ""
+            hints.append(
+                f"Open Food Facts : produit='{off['name']}', marque='{off['brand']}', "
+                f"format='{off['quantity']}', alcool='{off['alcohol']}%', catégories='{off['categories']}'."
+            )
+        if upc:
+            sources.append("UPCitemdb")
+            matched_label = matched_label or upc.get("title") or upc.get("brand") or ""
+            hints.append(
+                f"UPCitemdb : titre='{upc['title']}', marque='{upc['brand']}', "
+                f"catégorie='{upc['category']}', détails='{upc['description'][:160]}'."
+            )
+
+    if not hints:
+        web_hit, web_usage = await _lookup_barcode_web(hass, api_key, code)
+        total_usage = _merge_usage(total_usage, web_usage)
+        if web_hit:
+            sources.append("Recherche Web")
+            matched_label = web_hit.get("name") or web_hit.get("brand") or ""
+            hints.append(
+                f"Recherche Web vérifiée : produit='{web_hit['name']}', marque='{web_hit['brand']}', "
+                f"détails='{web_hit['details']}'."
+            )
+
+    # Anti-hallucination strict : si aucune source vérifiée ne connaît ce code-barres, on refuse d'inventer.
+    if not hints:
+        return None, total_usage, ERR_NOT_FOUND
 
     prompt = (
         f"Code-barres EAN / UPC : {code}\n"
-        f"{off_hint or '(aucun résultat Open Food Facts)'}\n"
-        "Identifie exactement ce spiritueux et retourne UNIQUEMENT un objet JSON complet conforme au schéma "
-        '(ou {{"name": ""}} si ce code-barres ne correspond pas à un spiritueux identifiable).'
+        f"Sources vérifiées :\n- " + "\n- ".join(hints) + "\n\n"
+        "Enrichis la fiche complète de CE spiritueux exact et retourne UNIQUEMENT un objet JSON conforme au schéma.\n"
+        "IMPORTANT : conserve EXACTEMENT le spiritueux identifié par les bases vérifiées ci-dessus ; "
+        "ne le remplace jamais par un autre produit. Ignore les mentions parasites de revendeurs "
+        "('Empty Bottle', 'Tin', 'Gift Pack', 'Coffret') pour ne garder que le nom réel du spiritueux. "
+        'Retourne {"name": ""} si le produit identifié n\'est pas un alcool/spiritueux.'
     )
     body = {
         "system_instruction": {"parts": [{"text": _SPIRIT_SCHEMA_PROMPT}]},
@@ -1283,20 +1465,22 @@ async def lookup_barcode_spirit(
         body,
         {"temperature": 0.15, "maxOutputTokens": 2048, "responseMimeType": "application/json"},
         30,
-        f"Gemini code-barres {code}",
+        f"Gemini enrich code-barres {code}",
     )
     if data is None:
-        return None, {}, err
-    usage = extract_usage(data)
+        return None, total_usage, err
+    total_usage = _merge_usage(total_usage, extract_usage(data))
     try:
         parsed = _extract_json(data)
         if isinstance(parsed, list) and parsed:
             parsed = parsed[0]
         if not isinstance(parsed, dict) or not str(parsed.get("name") or "").strip():
-            return None, usage, ERR_PARSE_ERROR
+            return None, total_usage, ERR_NOT_FOUND
         cleaned = _clean_spirit_dict({**parsed, "ean": code})
         cleaned["ean"] = code
-        return cleaned, usage, None
+        cleaned["_barcode_source"] = " + ".join(sources)
+        cleaned["_barcode_match"] = matched_label
+        return cleaned, total_usage, None
     except Exception as exc:
         _LOGGER.warning("Gemini code-barres parse erreur: %s", exc)
-        return None, usage, ERR_PARSE_ERROR
+        return None, total_usage, ERR_PARSE_ERROR
