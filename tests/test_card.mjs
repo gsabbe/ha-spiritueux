@@ -408,4 +408,10 @@ assert.strictEqual(backCalls, backBeforeDisconnect, "disconnectedCallback never 
 assert.ok(addHtml.includes('class="spm-tabs spm-tabs--grid"') && addHtml.includes('class="spm-upload"') && addHtml.includes("Appuyer pour"), "Add modal uses 2x2 grid tabs and custom French upload dropzones");
 assert.ok(bmV13Html.includes('class="spm-upload spm-upload--compact"') && invHtml.includes('class="spm-upload"'), "Caviste and Inventory modals use styled upload dropzones instead of bare inputs");
 
+// v1.6.1 Move bottle across shelves: detail selector, edit form selector & drag-and-drop
+assert.ok(detOpened.includes('id="det-move-shelf"') && !guestCard._detailHTML(raw.spirits[0]).includes('id="det-move-shelf"'), "Detail modal shows quick-move shelf selector only when not in guest mode");
+const editHtml = card._addModalHTML({ edit: raw.spirits[0] });
+assert.ok(editHtml.includes('id="f-bar"') && editHtml.includes('id="f-shelf"') && !editHtml.includes('id="f-qty"'), "Edit modal exposes bar and shelf selectors without quantity");
+assert.ok(shadowHtml.includes('draggable="true"') && shadowHtml.includes('data-shelf-id="sh1"'), "Shelf slots and shelves support drag-and-drop attributes");
+
 console.log("ALL SPIRITUEUX JS CARD TESTS PASSED");

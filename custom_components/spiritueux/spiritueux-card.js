@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.6.0
+ * Spiritueux Card v1.6.1
  * Gestion de collection de spiritueux pour Home Assistant
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.6.0";
+const CARD_VERSION = "1.6.1";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -501,8 +501,11 @@ const CARD_CSS = `
 @media (min-width:640px) { .sp-shelf-grid { grid-template-columns:repeat(auto-fill, minmax(70px, 1fr)); } }
 .sp-bottle-slot, .sp-add-ghost {
   display:flex; flex-direction:column; justify-content:flex-end;
-  padding:0; cursor:pointer; min-width:0; border-radius:0; position:relative; transition:filter .15s;
+  padding:0; cursor:pointer; min-width:0; border-radius:0; position:relative; transition:filter .15s, opacity .15s;
 }
+.sp-bottle-slot[draggable="true"] { cursor:grab; }
+.sp-bottle-slot--dragging { opacity:0.42; }
+.sp-shelf--drop { outline:2px dashed var(--sp-gold); outline-offset:-2px; filter:brightness(1.07); }
 .sp-slot-stage {
   position:relative; flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end;
   padding:14px 2px 5px;
@@ -958,6 +961,13 @@ class SpiritueuxCard extends HTMLElement {
     return "Étagère";
   }
 
+  _nextShelfPos(barId, shelfId) {
+    const onShelf = (this._data?.all_spirits || []).filter(
+      (s) => (s.bar_id || "main") === (barId || "main") && s.shelf_id === shelfId
+    );
+    return onShelf.reduce((mx, s) => Math.max(mx, Number(s.position) || 0), -1) + 1;
+  }
+
   _filteredSpirits(source = null) {
     let list = (source || this._data?.spirits || []).slice();
     if (this._quickFilter === "opened") list = list.filter((s) => s.status === "opened");
@@ -1024,7 +1034,7 @@ class SpiritueuxCard extends HTMLElement {
         if (hasFilter && !onShelf.length) return "";
         const styleKey = SHELF_STYLES[sh.style] ? sh.style : "oak";
         return `
-          <div class="sp-shelf sp-shelf--${styleKey}">
+          <div class="sp-shelf sp-shelf--${styleKey}" data-shelf-id="${esc(sh.id)}">
             <div class="sp-shelf-head">
               <b>${esc(sh.name)}</b>
               <span>${onShelf.length} / ${sh.capacity || 12} bout.</span>
@@ -1032,7 +1042,7 @@ class SpiritueuxCard extends HTMLElement {
             <div class="sp-cabinet">
               <div class="sp-shelf-grid">
                 ${onShelf.map((s) => `
-                  <div class="sp-bottle-slot" data-open-id="${esc(s.id)}" title="${esc(s.name)}">
+                  <div class="sp-bottle-slot" draggable="true" data-open-id="${esc(s.id)}" data-shelf-id="${esc(sh.id)}" title="${esc(s.name)}">
                     <div class="sp-slot-stage">
                       ${this._statusBadgeHTML(s, true)}
                       ${bottleSVG(s, { compact: true })}
@@ -1286,6 +1296,54 @@ class SpiritueuxCard extends HTMLElement {
       el.addEventListener("click", () => this._openModal("add", { shelf_id: el.dataset.addShelf }))
     );
 
+    r.querySelectorAll(".sp-bottle-slot[draggable='true']").forEach((el) => {
+      el.addEventListener("dragstart", (e) => {
+        this._dragSpiritId = el.dataset.openId;
+        el.classList.add("sp-bottle-slot--dragging");
+        try {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", el.dataset.openId);
+        } catch (err) {}
+      });
+      el.addEventListener("dragend", () => {
+        this._dragSpiritId = null;
+        el.classList.remove("sp-bottle-slot--dragging");
+        r.querySelectorAll(".sp-shelf--drop").forEach((s) => s.classList.remove("sp-shelf--drop"));
+      });
+    });
+    r.querySelectorAll(".sp-shelf[data-shelf-id]").forEach((shEl) => {
+      shEl.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        shEl.classList.add("sp-shelf--drop");
+      });
+      shEl.addEventListener("dragleave", (e) => {
+        if (!e.relatedTarget || !shEl.contains(e.relatedTarget)) {
+          shEl.classList.remove("sp-shelf--drop");
+        }
+      });
+      shEl.addEventListener("drop", async (e) => {
+        e.preventDefault();
+        shEl.classList.remove("sp-shelf--drop");
+        let sid = this._dragSpiritId || "";
+        if (!sid) {
+          try { sid = e.dataTransfer?.getData("text/plain") || ""; } catch (err) {}
+        }
+        const targetShelfId = shEl.dataset.shelfId;
+        const sp = (this._data?.all_spirits || []).find((x) => x.id === sid);
+        if (!sp || !targetShelfId || sp.shelf_id === targetShelfId) return;
+        const targetBarId = sp.bar_id || this._barId || "main";
+        const targetShelf = (this._data?.bar?.shelves || []).find((x) => x.id === targetShelfId);
+        if (await this._callService("move_spirit", {
+          spirit_id: sp.id,
+          bar_id: targetBarId,
+          shelf_id: targetShelfId,
+          position: this._nextShelfPos(targetBarId, targetShelfId),
+        })) {
+          this._showToast("success", `📦 ${sp.name} déplacée vers ${targetShelf?.name || "l'étagère"}`);
+        }
+      });
+    });
+
     r.querySelector("#sp-search")?.addEventListener("input", (e) => {
       this._search = e.target.value;
       this._render();
@@ -1504,7 +1562,6 @@ class SpiritueuxCard extends HTMLElement {
               <label class="spm-label">Valeur estimée (€)</label>
               <input class="spm-input" id="f-estval" type="number" step="0.5" value="${esc(seed.estimated_value || seed.price || "")}">
             </div>
-            ${!isEdit ? `
             <div class="spm-field">
               <label class="spm-label">Bar</label>
               <select class="spm-select" id="f-bar">
@@ -1517,6 +1574,7 @@ class SpiritueuxCard extends HTMLElement {
                 ${shelves.map((s) => `<option value="${esc(s.id)}" ${s.id === targetShelf ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
               </select>
             </div>
+            ${!isEdit ? `
             <div class="spm-field">
               <label class="spm-label">Quantité</label>
               <input class="spm-input" id="f-qty" type="number" min="1" max="12" value="1">
@@ -2068,7 +2126,17 @@ class SpiritueuxCard extends HTMLElement {
       };
       if (isEdit) {
         payload.spirit_id = opts.edit.id;
+        const newBarId = val("#f-bar") || opts.edit.bar_id || this._barId;
+        const newShelfId = val("#f-shelf") || opts.edit.shelf_id;
         if (await this._callService("update_spirit", payload)) {
+          if (newBarId !== (opts.edit.bar_id || "main") || (newShelfId && newShelfId !== opts.edit.shelf_id)) {
+            await this._callService("move_spirit", {
+              spirit_id: opts.edit.id,
+              bar_id: newBarId,
+              shelf_id: newShelfId,
+              position: this._nextShelfPos(newBarId, newShelfId),
+            });
+          }
           this._closeModal();
           this._showToast("success", "Spiritueux mis à jour ✓");
         }
@@ -2132,6 +2200,10 @@ class SpiritueuxCard extends HTMLElement {
       ["📌 Notes perso", s.notes],
     ].filter((x) => x[1]);
 
+    const bars = this._data?.bars || [];
+    const curBar = bars.find((b) => b.id === (s.bar_id || "main")) || bars[0];
+    const curShelves = curBar?.shelves || [];
+
     return `
       <div class="spm-header">
         <span class="spm-title">${cat.emoji} ${esc(s.name)}</span>
@@ -2178,6 +2250,20 @@ class SpiritueuxCard extends HTMLElement {
         <div style="margin-bottom:12px">
           <button type="button" class="spm-btn spm-btn--green" id="det-open" style="width:100%">🔓 Ouvrir cette bouteille (100% · aujourd'hui)</button>
         </div>`)}
+
+        ${this._guestMode ? "" : `
+        <div class="spm-field">
+          <label class="spm-label">📍 Emplacement (déplacer vers)</label>
+          <div style="display:grid;grid-template-columns:${bars.length > 1 ? "1fr 1fr" : "1fr"};gap:8px">
+            ${bars.length > 1 ? `
+            <select class="spm-select" id="det-move-bar">
+              ${bars.map((b) => `<option value="${esc(b.id)}" ${b.id === curBar?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}
+            </select>` : ""}
+            <select class="spm-select" id="det-move-shelf">
+              ${curShelves.map((sh) => `<option value="${esc(sh.id)}" ${sh.id === s.shelf_id ? "selected" : ""}>${esc(sh.name)}</option>`).join("")}
+            </select>
+          </div>
+        </div>`}
 
         ${aromas ? `
         <div class="spm-card">
@@ -2230,6 +2316,33 @@ class SpiritueuxCard extends HTMLElement {
         }
       })
     );
+    const applyQuickMove = async (barId, shelfId) => {
+      if (!shelfId) return;
+      if (await this._callService("move_spirit", {
+        spirit_id: spirit.id,
+        bar_id: barId,
+        shelf_id: shelfId,
+        position: this._nextShelfPos(barId, shelfId),
+      })) {
+        const refreshed = (this._data?.all_spirits || []).find((x) => x.id === spirit.id);
+        if (refreshed) this._openModal("detail", { spirit: refreshed });
+        this._showToast("success", `📦 Déplacée vers ${this._shelfNameOf({ ...spirit, bar_id: barId, shelf_id: shelfId })}`);
+      }
+    };
+    box.querySelector("#det-move-bar")?.addEventListener("change", async (e) => {
+      const newBarId = e.target.value;
+      const bar = (this._data?.bars || []).find((b) => b.id === newBarId);
+      const shSel = box.querySelector("#det-move-shelf");
+      const firstShelfId = bar?.shelves?.[0]?.id || "";
+      if (bar && shSel) {
+        shSel.innerHTML = (bar.shelves || []).map((sh) => `<option value="${esc(sh.id)}">${esc(sh.name)}</option>`).join("");
+      }
+      if (firstShelfId) await applyQuickMove(newBarId, firstShelfId);
+    });
+    box.querySelector("#det-move-shelf")?.addEventListener("change", async (e) => {
+      const barId = box.querySelector("#det-move-bar")?.value || spirit.bar_id || this._barId || "main";
+      await applyQuickMove(barId, e.target.value);
+    });
     box.querySelector("#det-taste")?.addEventListener("click", () => this._openModal("tasting", { spirit }));
     box.querySelector("#det-edit")?.addEventListener("click", () => this._openModal("add", { edit: spirit }));
     box.querySelector("#det-dup")?.addEventListener("click", () => this._openModal("add", { duplicate: spirit }));
