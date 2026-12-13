@@ -215,4 +215,17 @@ assert.ok(setHtml.includes('data-shup="sh1" disabled'), "First shelf ↑ button 
 assert.ok(setHtml.includes('data-shdown="sh3" disabled'), "Last shelf ↓ button must be disabled");
 assert.ok(setHtml.includes('data-shup="sh2"') && !setHtml.includes('data-shup="sh2" disabled'), "Middle shelf ↑ enabled");
 
+// Multi-bottle photo scan UI in Add modal
+const addHtml = modalCard._addModalHTML();
+assert.ok(addHtml.includes('data-pmode="single"') && addHtml.includes('data-pmode="shelf"'), "Add modal renders single/shelf photo mode switch");
+assert.ok(addHtml.includes('id="sp-shelf-import"'), "Add modal includes batch import button");
+const reviewHtml = modalCard._shelfReviewHTML([
+  { name: "Lagavulin 16", category: "whisky", abv: 43, price: 78, status: "opened", fill_level: 50, confidence: "high", position_hint: "gauche", warning: "", is_empty_box: false },
+  { name: "Coffret inconnu", category: "whisky", abv: 0, price: 0, status: "sealed", fill_level: 100, confidence: "low", position_hint: "centre", warning: "Préciser distillerie et âge", is_empty_box: false },
+  { name: "Boîte Bowmore 12", category: "whisky", abv: 40, price: 45, status: "sealed", fill_level: 100, confidence: "medium", position_hint: "fond gauche", warning: "Semble être la boîte vide de la bouteille devant", is_empty_box: true },
+], "3 éléments détectés, 1 boîte vide probable");
+assert.ok(reviewHtml.includes("🟢 Haute") && reviewHtml.includes("🔴 Incertaine") && reviewHtml.includes("📦 Boîte vide ?"), "Confidence and empty-box badges rendered");
+assert.ok(reviewHtml.includes("Préciser distillerie et âge"), "Warning rendered in shelf review");
+assert.ok(reviewHtml.includes('<b>2</b> sélectionnée(s)'), "Empty box unchecked by default so 2 of 3 selected");
+
 console.log("ALL SPIRITUEUX JS CARD TESTS PASSED");

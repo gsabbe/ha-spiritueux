@@ -21,6 +21,7 @@ from .const import (
     ERR_TIMEOUT,
     ERR_TRUNCATED,
     ERR_UNAVAILABLE,
+    VALID_FILL_LEVELS,
     VALID_SHAPES,
     compute_conservation_status,
 )
@@ -47,6 +48,14 @@ _PREF_VISION = [
     "gemini-2.5-flash",
     "gemini-2.5-flash-lite",
 ]
+_PREF_VISION_MULTI = [
+    "gemini-3.6-flash",
+    "gemini-3.8-flash",
+    "gemini-3-flash",
+    "gemini-2.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash-lite",
+]
 
 _GEMINI_MODELS: dict[str, Any] = {
     "text": [],
@@ -66,6 +75,19 @@ def _text_models() -> list[str]:
 def _vision_models() -> list[str]:
     """Chaîne de modèles vision à essayer."""
     return list(_GEMINI_MODELS["vision"] or [GEMINI_VISION_FALLBACK, GEMINI_TEXT_FALLBACK])
+
+
+def _vision_multi_models() -> list[str]:
+    """Chaîne de modèles vision pour l'analyse dense d'une étagère complète (priorise Flash complet)."""
+    discovered = list(_GEMINI_MODELS["vision"] or [])
+    if not discovered:
+        return [GEMINI_VISION_FALLBACK, GEMINI_TEXT_FALLBACK]
+    avail = set(discovered)
+    ordered = [m for m in _PREF_VISION_MULTI if m in avail]
+    for m in discovered:
+        if m not in ordered:
+            ordered.append(m)
+    return ordered
 
 
 def _thinking_cfg(model: str) -> dict[str, Any]:
@@ -362,6 +384,112 @@ async def gemini_analyze_photo(
     except Exception as exc:
         _LOGGER.warning("Gemini photo spiritueux parse erreur: %s", exc)
         return None, usage, ERR_PARSE_ERROR
+
+
+def _snap_fill_level(raw: Any) -> int:
+    """Aligne un pourcentage de remplissage sur la jauge la plus proche (100/75/50/25/10)."""
+    try:
+        val = int(float(str(raw).replace("%", "").strip()))
+    except (TypeError, ValueError):
+        return 100
+    val = max(0, min(100, val))
+    return min(VALID_FILL_LEVELS, key=lambda x: abs(x - val))
+
+
+def _clean_shelf_bottle(raw: dict[str, Any]) -> dict[str, Any]:
+    """Normalise une bouteille détectée lors d'un scan photo d'étagère."""
+    base = _clean_spirit_dict(raw)
+    status = "opened" if str(raw.get("status") or "").strip().lower() == "opened" else "sealed"
+    fill_level = _snap_fill_level(raw.get("fill_level")) if status == "opened" else 100
+    conf = str(raw.get("confidence") or "medium").strip().lower()
+    if conf not in ("high", "medium", "low"):
+        conf = "medium"
+    return {
+        **base,
+        "status": status,
+        "fill_level": fill_level,
+        "confidence": conf,
+        "position_hint": str(raw.get("position_hint") or "").strip()[:80],
+        "warning": str(raw.get("warning") or "").strip()[:160],
+        "is_empty_box": bool(raw.get("is_empty_box", False)),
+        "notes": str(raw.get("notes") or "").strip(),
+    }
+
+
+_SHELF_PHOTO_PROMPT = f"""\
+{_SPIRIT_SCHEMA_PROMPT}
+Tu analyses maintenant une PHOTO D'ÉTAGÈRE entière pouvant contenir plusieurs bouteilles et coffrets/tubes (1er et 2e rang).
+Règles strictes :
+- Scanne uniquement l'étagère principale cadrée au centre (de gauche à droite, 1er rang et 2e rang). Ignore les bouteilles coupées appartenant aux étagères au-dessus ou en-dessous.
+- Si un coffret/tube semble être la boîte vide de la bouteille juste à côté (ex. même nom/marque visible), signale-le avec is_empty_box=true et un court warning.
+- N'invente JAMAIS une distillerie, un âge ou un millésime illisible sur un coffret d'embouteilleur indépendant ou une bouteille cachée : mets confidence="low", indique dans name ce qui est lisible, et précise ce qui manque dans warning.
+- Rédige tasting_notes en 1 seule phrase concise pour garder une réponse JSON compacte (maximum 25 bouteilles).
+- Champs supplémentaires obligatoires par bouteille :
+  - status : "opened" ou "sealed" (pour un coffret/tube opaque, mets "sealed" par défaut)
+  - fill_level : 100, 75, 50, 25 ou 10 (estimation visuelle si bouteille transparente/ouverte visible, sinon 100)
+  - confidence : "high" (étiquette nette), "medium" (partielle/probable), "low" (cachée, floue ou générique)
+  - position_hint : repère court en français (ex. "gauche, 1er rang", "centre, boîte blanche 2e rang")
+  - warning : note brève en français si vérification utile (sinon "")
+  - is_empty_box : boolean (true uniquement si boîte vide probable d'une bouteille voisine)
+
+Retourne UNIQUEMENT un objet JSON de la forme :
+{{"bottles": [ ... ], "summary": "phrase courte résumant le scan (ex. X bouteilles détectées, Y à vérifier)"}}
+"""
+
+
+async def gemini_analyze_shelf_photo(
+    hass: HomeAssistant,
+    api_key: str,
+    image_base64: str,
+    mime_type: str = "image/jpeg",
+) -> tuple[list[dict[str, Any]], str, dict[str, int], str | None]:
+    """Identifie toutes les bouteilles visibles sur une photo d'étagère."""
+    body = {
+        "system_instruction": {"parts": [{"text": _SHELF_PHOTO_PROMPT}]},
+        "contents": [{
+            "parts": [
+                {
+                    "text": (
+                        "Identifie toutes les bouteilles et coffrets visibles sur l'étagère principale de cette photo. "
+                        "Retourne UNIQUEMENT l'objet JSON {\"bottles\": [...], \"summary\": \"...\"}."
+                    )
+                },
+                {"inline_data": {"mime_type": mime_type or "image/jpeg", "data": image_base64}},
+            ]
+        }],
+    }
+    data, err = await _gemini_call(
+        hass,
+        api_key,
+        _vision_multi_models(),
+        body,
+        {"temperature": 0.2, "maxOutputTokens": 8192, "responseMimeType": "application/json"},
+        60,
+        "Gemini photo étagère",
+    )
+    if data is None:
+        return [], "", {}, err
+    usage = extract_usage(data)
+    try:
+        parsed = _extract_json(data)
+        summary = ""
+        if isinstance(parsed, dict):
+            summary = str(parsed.get("summary") or "").strip()
+            raw_list = parsed.get("bottles")
+            if raw_list is None and isinstance(parsed.get("spirits"), list):
+                raw_list = parsed.get("spirits")
+        elif isinstance(parsed, list):
+            raw_list = parsed
+        else:
+            raw_list = None
+        if not isinstance(raw_list, list):
+            return [], summary, usage, ERR_PARSE_ERROR
+        bottles = [_clean_shelf_bottle(it) for it in raw_list if isinstance(it, dict)]
+        bottles = [b for b in bottles if b.get("name")][:25]
+        return bottles, summary, usage, None
+    except Exception as exc:
+        _LOGGER.warning("Gemini photo étagère parse erreur: %s", exc)
+        return [], "", usage, ERR_PARSE_ERROR
 
 
 async def gemini_search_spirit(

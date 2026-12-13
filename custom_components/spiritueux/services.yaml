@@ -262,3 +262,15 @@ move_spirit:
       description: ID de l'étagère cible
     position:
       description: Position sur l'étagère (index 0+)
+
+add_spirits_batch:
+  name: Ajouter plusieurs spiritueux
+  description: Ajoute un lot de spiritueux détectés (par ex. via scan photo d'étagère) sur une étagère.
+  fields:
+    bar_id:
+      description: ID du bar (défaut main)
+    shelf_id:
+      description: ID de l'étagère cible
+    spirits:
+      description: Liste d'objets spiritueux à ajouter (max 30)
+      required: true

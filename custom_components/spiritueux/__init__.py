@@ -28,6 +28,7 @@ from .const import (
 from .gemini import (
     discover_gemini_models,
     gemini_analyze_photo,
+    gemini_analyze_shelf_photo,
     gemini_audit_bar,
     gemini_cocktails,
     gemini_enrich_spirit,
@@ -244,6 +245,32 @@ def _build_spirit_record(raw: dict[str, Any], bar_id: str, shelf_id: str, positi
     }
 
 
+def add_spirits_batch_to_data(
+    d: dict[str, Any],
+    bar_id: str | None,
+    shelf_id: str | None,
+    items: list[dict[str, Any]],
+) -> int:
+    """Ajoute un lot de spiritueux sur une étagère et ajuste sa capacité si besoin."""
+    bar = _find_bar(d, bar_id)
+    shelves = bar["shelves"]
+    shelf = next((s for s in shelves if s.get("id") == shelf_id), shelves[0])
+    spirits = d.setdefault("spirits", [])
+    next_pos = max((sp.get("position", 0) for sp in spirits if sp.get("shelf_id") == shelf["id"]), default=-1) + 1
+    added = 0
+    for it in (items or [])[:30]:
+        if not isinstance(it, dict) or not str(it.get("name") or "").strip():
+            continue
+        rec = _build_spirit_record(dict(it), bar["id"], shelf["id"], next_pos + added)
+        spirits.append(rec)
+        added += 1
+    if added > 0:
+        cur_cap = int(shelf.get("capacity") or 12)
+        if next_pos + added > cur_cap:
+            shelf["capacity"] = min(40, max(cur_cap, next_pos + added))
+    return added
+
+
 async def _async_register_card(hass: HomeAssistant) -> None:
     """Sert spiritueux-card.js via HTTP et l'inscrit dans Lovelace."""
     card_path = os.path.join(os.path.dirname(__file__), "spiritueux-card.js")
@@ -387,6 +414,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             connection.send_result(msg["id"], {"spirit": res, "usage": usage, "error": err})
 
         @websocket_api.websocket_command({
+            vol.Required("type"): "spiritueux/analyze_shelf_photo",
+            vol.Required("image_base64"): str,
+            vol.Optional("mime_type", default="image/jpeg"): str,
+        })
+        @websocket_api.async_response
+        async def ws_analyze_shelf_photo(hass: HomeAssistant, connection, msg: dict) -> None:
+            key = _gkey()
+            if not key:
+                connection.send_result(msg["id"], {"bottles": [], "error": ERR_NO_KEY})
+                return
+            bottles, summary, usage, err = await gemini_analyze_shelf_photo(
+                hass, key, msg["image_base64"], msg.get("mime_type", "image/jpeg")
+            )
+            await _record_usage(usage)
+            connection.send_result(
+                msg["id"],
+                {"bottles": bottles, "summary": summary, "usage": usage, "error": err},
+            )
+
+        @websocket_api.websocket_command({
             vol.Required("type"): "spiritueux/search_spirit",
             vol.Required("query"): str,
         })
@@ -521,6 +568,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         for cmd in (
             ws_get_data,
             ws_analyze_photo,
+            ws_analyze_shelf_photo,
             ws_search_spirit,
             ws_enrich_spirit,
             ws_recommend,
@@ -547,6 +595,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if next_pos + qty > int(shelf.get("capacity") or 12):
             shelf["capacity"] = next_pos + qty
         await _persist(d)
+
+    async def svc_add_spirits_batch(call: ServiceCall) -> None:
+        items = call.data.get("spirits")
+        if not isinstance(items, list) or not items:
+            raise HomeAssistantError("Liste de spiritueux vide")
+        d = _get()
+        added = add_spirits_batch_to_data(
+            d, call.data.get("bar_id"), call.data.get("shelf_id"), items
+        )
+        if added > 0:
+            await _persist(d)
 
     async def svc_update_spirit(call: ServiceCall) -> None:
         d = _get()
@@ -825,6 +884,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     services = {
         "add_spirit": svc_add_spirit,
+        "add_spirits_batch": svc_add_spirits_batch,
         "update_spirit": svc_update_spirit,
         "set_bottle_status": svc_set_bottle_status,
         "log_tasting": svc_log_tasting,
@@ -852,7 +912,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         for sname in (
-            "add_spirit", "update_spirit", "set_bottle_status", "log_tasting",
+            "add_spirit", "add_spirits_batch", "update_spirit", "set_bottle_status", "log_tasting",
             "update_tasting", "delete_tasting", "remove_spirit", "delete_exit",
             "add_bar", "rename_bar", "remove_bar", "add_shelf", "update_shelf",
             "remove_shelf", "reorder_shelves", "move_spirit",

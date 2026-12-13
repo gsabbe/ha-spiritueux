@@ -70,6 +70,7 @@ from custom_components.spiritueux import (  # noqa: E402
     _bump_ai_usage,
     _normalize_data,
     _spirits_for_scope,
+    add_spirits_batch_to_data,
     reorder_bar_shelves,
 )
 from custom_components.spiritueux.const import (  # noqa: E402
@@ -77,10 +78,13 @@ from custom_components.spiritueux.const import (  # noqa: E402
     remaining_bottle_value,
 )
 from custom_components.spiritueux.gemini import (  # noqa: E402
+    _GEMINI_MODELS,
+    _clean_shelf_bottle,
     _clean_spirit_dict,
     _extract_json,
     _gen_cfg,
     _pick_models,
+    _vision_multi_models,
 )
 from custom_components.spiritueux.sensor import compute_stats  # noqa: E402
 
@@ -233,6 +237,77 @@ class TestDataAndSensors(unittest.TestCase):
         self.assertEqual(remaining_bottle_value({"price": 45, "status": "opened", "fill_level": 55}), 24.75)
         self.assertEqual(remaining_bottle_value({"price": 45, "status": "sealed", "fill_level": 50}), 45.0)
         self.assertEqual(remaining_bottle_value({"price": 45, "status": "opened", "fill_level": 0}), 0.0)
+
+    def test_clean_shelf_bottle(self) -> None:
+        opened = _clean_shelf_bottle({
+            "name": "Cardhu 12",
+            "category": "whisky",
+            "status": "opened",
+            "fill_level": 62,
+            "confidence": "HIGH",
+            "position_hint": "centre, 1er rang",
+            "warning": "",
+            "is_empty_box": False,
+        })
+        self.assertEqual(opened["fill_level"], 50)
+        self.assertEqual(opened["confidence"], "high")
+        self.assertEqual(_clean_shelf_bottle({"name": "A", "status": "opened", "fill_level": 88})["fill_level"], 100)
+        self.assertEqual(_clean_shelf_bottle({"name": "B", "status": "opened", "fill_level": 12})["fill_level"], 10)
+
+        sealed = _clean_shelf_bottle({
+            "name": "Boîte Bowmore 12",
+            "status": "sealed",
+            "fill_level": 40,
+            "confidence": "weird",
+            "warning": "Boîte vide probable",
+            "is_empty_box": True,
+        })
+        self.assertEqual(sealed["fill_level"], 100)
+        self.assertEqual(sealed["confidence"], "medium")
+        self.assertTrue(sealed["is_empty_box"])
+        self.assertEqual(sealed["warning"], "Boîte vide probable")
+
+    def test_vision_multi_models_prefers_full_flash(self) -> None:
+        prev = list(_GEMINI_MODELS["vision"])
+        try:
+            _GEMINI_MODELS["vision"] = [
+                "gemini-3.5-flash-lite",
+                "gemini-2.5-flash-lite",
+                "gemini-2.5-flash",
+                "gemini-3.6-flash",
+            ]
+            self.assertEqual(
+                _vision_multi_models(),
+                [
+                    "gemini-3.6-flash",
+                    "gemini-2.5-flash",
+                    "gemini-3.5-flash-lite",
+                    "gemini-2.5-flash-lite",
+                ],
+            )
+        finally:
+            _GEMINI_MODELS["vision"] = prev
+
+    def test_add_spirits_batch_to_data(self) -> None:
+        d = {
+            "bars": [{"id": "main", "name": "Bar", "shelves": [{"id": "sh1", "name": "Haute", "capacity": 2}]}],
+            "spirits": [],
+        }
+        added = add_spirits_batch_to_data(
+            d,
+            "main",
+            "sh1",
+            [
+                {"name": "Bot 1", "category": "whisky", "price": 40},
+                {"name": "", "category": "whisky"},
+                {"name": "Bot 2", "category": "rum", "status": "opened", "fill_level": 50},
+                {"name": "Bot 3", "category": "gin", "price": 35},
+            ],
+        )
+        self.assertEqual(added, 3)
+        self.assertEqual(len(d["spirits"]), 3)
+        self.assertEqual([s["position"] for s in d["spirits"]], [0, 1, 2])
+        self.assertEqual(d["bars"][0]["shelves"][0]["capacity"], 3)
 
 
 if __name__ == "__main__":

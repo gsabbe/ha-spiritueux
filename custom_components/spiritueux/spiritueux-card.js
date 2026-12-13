@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.0.4
+ * Spiritueux Card v1.1.0
  * Gestion de collection de spiritueux pour Home Assistant
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.0.4";
+const CARD_VERSION = "1.1.0";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -426,6 +426,23 @@ const MODAL_CSS = `
   color:#b5a594; font-size:0.78rem; font-weight:600; cursor:pointer; font-family:inherit;
 }
 .spm-scope-btn.active { border-color:#d49b4b; background:rgba(212,155,75,0.16); color:#d49b4b; }
+.spm-scan-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:10px 0; }
+.spm-scan-row { background:#221c17; border:1px solid #382e26; border-radius:10px; padding:9px 10px; margin-bottom:8px; transition:opacity .15s, border-color .15s; }
+.spm-scan-row--medium { border-color:rgba(229,154,60,0.48); }
+.spm-scan-row--low { border-color:rgba(224,86,86,0.52); background:rgba(224,86,86,0.06); }
+.spm-scan-row--off { opacity:0.48; }
+.spm-scan-top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
+.spm-scan-grid { display:grid; grid-template-columns:2fr 1.1fr 0.7fr 0.7fr 0.9fr 0.7fr; gap:6px; }
+@media (max-width:600px) {
+  .spm-scan-grid { grid-template-columns:1fr 1fr; }
+  .spm-scan-name { grid-column:1 / -1; }
+}
+.spm-scan-grid .spm-input, .spm-scan-grid .spm-select { padding:5px 7px; font-size:0.78rem; }
+.spm-conf { font-size:0.7rem; font-weight:700; padding:2px 7px; border-radius:999px; border:1px solid; }
+.spm-conf--high { background:rgba(78,181,124,0.14); border-color:#4eb57c; color:#b8f0cf; }
+.spm-conf--medium { background:rgba(229,154,60,0.14); border-color:#e59a3c; color:#ffd9a3; }
+.spm-conf--low { background:rgba(224,86,86,0.15); border-color:#e05656; color:#ffbebe; }
+.spm-scan-warn { font-size:0.75rem; color:#ffd9a3; margin:0 0 6px; line-height:1.35; }
 `;
 
 class SpiritueuxCard extends HTMLElement {
@@ -448,6 +465,7 @@ class SpiritueuxCard extends HTMLElement {
     this._journalTab = "tasting";
     this._journalPendingOnly = false;
     this._addTab = "photo";
+    this._photoMode = "single";
   }
 
   static getStubConfig() {
@@ -776,7 +794,8 @@ class SpiritueuxCard extends HTMLElement {
     const overlay = document.createElement("div");
     overlay.className = "spm-overlay";
     const box = document.createElement("div");
-    box.className = `spm-box${type === "barman" || type === "journal" ? " spm-box--wide" : ""}`;
+    const wideAdd = type === "add" && !opts.edit && (this._addTab || "photo") === "photo" && this._photoMode === "shelf";
+    box.className = `spm-box${(type === "barman" || type === "journal" || wideAdd) ? " spm-box--wide" : ""}`;
 
     if (type === "add") box.innerHTML = this._addModalHTML(opts);
     else if (type === "detail") box.innerHTML = this._detailHTML(opts.spirit);
@@ -826,6 +845,10 @@ class SpiritueuxCard extends HTMLElement {
     const targetShelf = seed.shelf_id || opts.shelf_id || shelves[0]?.id || "";
     const cat = seed.category || "whisky";
     const status = seed.status === "opened" ? "opened" : "sealed";
+    const pmode = this._photoMode || "single";
+    const photoHelp = pmode === "shelf"
+      ? "Prenez en photo ou choisissez une photo d'étagère (idéalement 5 à 12 bouteilles) : Gemini détecte toutes les bouteilles et vous affiche une liste éditable avant l'import."
+      : "Prenez en photo ou sélectionnez l'étiquette d'une bouteille : Gemini identifie automatiquement le spiritueux, son degré, son prix, ses arômes et ses conseils de service.";
 
     return `
       <div class="spm-header">
@@ -840,12 +863,31 @@ class SpiritueuxCard extends HTMLElement {
           <button type="button" class="spm-tab ${tab === "form" ? "active" : ""}" data-atab="form">✍️ Formulaire</button>
         </div>
         <div id="add-pane-photo" style="display:${tab === "photo" ? "block" : "none"}">
-          <div class="spm-card">Prenez en photo ou sélectionnez l'étiquette d'une bouteille : Gemini identifie automatiquement le spiritueux, son degré, son prix, ses arômes et ses conseils de service.</div>
+          <div class="spm-scope">
+            <button type="button" class="spm-scope-btn ${pmode === "single" ? "active" : ""}" data-pmode="single">🍾 1 bouteille</button>
+            <button type="button" class="spm-scope-btn ${pmode === "shelf" ? "active" : ""}" data-pmode="shelf">🥃 Étagère complète</button>
+          </div>
+          <div class="spm-card" id="sp-photo-help">${esc(photoHelp)}</div>
+          <div class="spm-grid" id="sp-scan-target" style="display:${pmode === "shelf" ? "grid" : "none"}">
+            <div class="spm-field">
+              <label class="spm-label">Bar cible</label>
+              <select class="spm-select" id="sp-scan-bar">
+                ${bars.map((b) => `<option value="${esc(b.id)}" ${b.id === targetBar?.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="spm-field">
+              <label class="spm-label">Étagère cible</label>
+              <select class="spm-select" id="sp-scan-shelf">
+                ${shelves.map((s) => `<option value="${esc(s.id)}" ${s.id === targetShelf ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
+              </select>
+            </div>
+          </div>
           <div class="spm-field">
-            <label class="spm-label">Photo de la bouteille / étiquette</label>
-            <input class="spm-input" type="file" id="sp-photo-inp" accept="image/*" capture="environment">
+            <label class="spm-label">Photo de la bouteille / étagère</label>
+            <input class="spm-input" type="file" id="sp-photo-inp" accept="image/*">
           </div>
           <div id="sp-photo-status" class="spm-muted"></div>
+          <div id="sp-shelf-review"></div>
         </div>
         <div id="add-pane-search" style="display:${tab === "search" ? "block" : "none"}">
           <div class="spm-field">
@@ -995,12 +1037,87 @@ class SpiritueuxCard extends HTMLElement {
       </div>
       <div class="spm-footer">
         <button class="spm-btn spm-btn--ghost" data-close>Annuler</button>
+        <button type="button" class="spm-btn spm-btn--gold" id="sp-shelf-import" style="display:none">💾 Ajouter (0)</button>
         <button class="spm-btn spm-btn--gold" id="f-save" style="display:${tab === "form" ? "inline-flex" : "none"}">💾 ${isEdit ? "Enregistrer" : "Ajouter au bar"}</button>
       </div>`;
   }
 
+  _shelfReviewHTML(bottles, summary = "") {
+    const list = bottles || [];
+    if (!list.length) return "";
+    const confMeta = {
+      high: { cls: "high", label: "🟢 Haute" },
+      medium: { cls: "medium", label: "🟠 À vérifier" },
+      low: { cls: "low", label: "🔴 Incertaine" },
+    };
+    const checkedCount = list.filter((b) => !b.is_empty_box).length;
+    return `
+      ${summary ? `<div class="spm-banner spm-banner--ok">${esc(summary)}</div>` : ""}
+      <div class="spm-scan-toolbar">
+        <span class="spm-muted"><b>${list.length}</b> détectée(s) · <b>${checkedCount}</b> sélectionnée(s)</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="spm-chip" id="sp-scan-all">Tout cocher</button>
+          <button type="button" class="spm-chip" id="sp-scan-sure">Masquer incertaines / boîtes</button>
+        </div>
+      </div>
+      ${list.map((b, idx) => {
+        const checked = !b.is_empty_box;
+        const conf = confMeta[b.confidence] || confMeta.medium;
+        const badgeCls = b.is_empty_box ? "low" : conf.cls;
+        const badgeLbl = b.is_empty_box ? "📦 Boîte vide ?" : conf.label;
+        const rowCls = [
+          "spm-scan-row",
+          conf.cls === "medium" ? "spm-scan-row--medium" : "",
+          (conf.cls === "low" || b.is_empty_box) ? "spm-scan-row--low" : "",
+          checked ? "" : "spm-scan-row--off",
+        ].filter(Boolean).join(" ");
+        const st = b.status === "opened" ? "opened" : "sealed";
+        const fl = parseInt(b.fill_level ?? 100, 10);
+        return `
+          <div class="${rowCls}" data-sidx="${idx}">
+            <div class="spm-scan-top">
+              <input type="checkbox" class="sp-scan-chk" ${checked ? "checked" : ""}>
+              <span class="spm-conf spm-conf--${badgeCls}">${badgeLbl}</span>
+              ${b.position_hint ? `<span class="spm-muted">${esc(b.position_hint)}</span>` : ""}
+            </div>
+            ${b.warning ? `<div class="spm-scan-warn">⚠️ ${esc(b.warning)}</div>` : ""}
+            <div class="spm-scan-grid">
+              <input class="spm-input spm-scan-name" data-sf="name" value="${esc(b.name || "")}" placeholder="Nom de la bouteille">
+              <select class="spm-select" data-sf="category">
+                ${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${(b.category || "other") === k ? "selected" : ""}>${v.emoji} ${v.label}</option>`).join("")}
+              </select>
+              <input class="spm-input" data-sf="abv" type="number" step="0.1" value="${esc(b.abv || "")}" placeholder="% ABV">
+              <input class="spm-input" data-sf="price" type="number" step="0.5" value="${esc(b.price || "")}" placeholder="Prix €">
+              <select class="spm-select" data-sf="status">
+                <option value="sealed" ${st === "sealed" ? "selected" : ""}>🔒 Fermée</option>
+                <option value="opened" ${st === "opened" ? "selected" : ""}>🔓 Ouverte</option>
+              </select>
+              <select class="spm-select" data-sf="fill_level" ${st !== "opened" ? "disabled" : ""}>
+                ${FILL_LEVELS.map((lv) => `<option value="${lv.v}" ${fl === lv.v ? "selected" : ""}>${lv.label}</option>`).join("")}
+              </select>
+            </div>
+          </div>`;
+      }).join("")}`;
+  }
+
   _bindAddModal(box, opts = {}) {
     const isEdit = !!opts.edit;
+    let shelfScan = [];
+    const syncModalWidth = () => {
+      const wide = !isEdit && (this._addTab || "photo") === "photo" && (this._photoMode || "single") === "shelf";
+      box.classList.toggle("spm-box--wide", wide);
+    };
+    const syncShelfImportBtn = () => {
+      const impBtn = box.querySelector("#sp-shelf-import");
+      if (!impBtn) return;
+      const show = !isEdit && (this._addTab || "photo") === "photo" && (this._photoMode || "single") === "shelf" && shelfScan.length > 0;
+      impBtn.style.display = show ? "inline-flex" : "none";
+      if (show) {
+        const cnt = box.querySelectorAll("#sp-shelf-review .sp-scan-chk:checked").length;
+        impBtn.textContent = `💾 Ajouter ${cnt} bouteille${cnt > 1 ? "s" : ""}`;
+        impBtn.disabled = cnt === 0;
+      }
+    };
     const switchTab = (tab) => {
       this._addTab = tab;
       box.querySelectorAll("[data-atab]").forEach((b) => b.classList.toggle("active", b.dataset.atab === tab));
@@ -1010,8 +1127,36 @@ class SpiritueuxCard extends HTMLElement {
       });
       const saveBtn = box.querySelector("#f-save");
       if (saveBtn) saveBtn.style.display = tab === "form" ? "inline-flex" : "none";
+      syncModalWidth();
+      syncShelfImportBtn();
     };
+    syncModalWidth();
     box.querySelectorAll("[data-atab]").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.atab)));
+
+    box.querySelectorAll("[data-pmode]").forEach((btn) => btn.addEventListener("click", () => {
+      this._photoMode = btn.dataset.pmode;
+      box.querySelectorAll("[data-pmode]").forEach((b) => b.classList.toggle("active", b.dataset.pmode === this._photoMode));
+      const help = box.querySelector("#sp-photo-help");
+      if (help) {
+        help.textContent = this._photoMode === "shelf"
+          ? "Prenez en photo ou choisissez une photo d'étagère (idéalement 5 à 12 bouteilles) : Gemini détecte toutes les bouteilles et vous affiche une liste éditable avant l'import."
+          : "Prenez en photo ou sélectionnez l'étiquette d'une bouteille : Gemini identifie automatiquement le spiritueux, son degré, son prix, ses arômes et ses conseils de service.";
+      }
+      const tgt = box.querySelector("#sp-scan-target");
+      if (tgt) tgt.style.display = this._photoMode === "shelf" ? "grid" : "none";
+      const st = box.querySelector("#sp-photo-status");
+      if (st) st.textContent = "";
+      syncModalWidth();
+      syncShelfImportBtn();
+    }));
+
+    box.querySelector("#sp-scan-bar")?.addEventListener("change", (e) => {
+      const bar = (this._data?.bars || []).find((b) => b.id === e.target.value);
+      const shSel = box.querySelector("#sp-scan-shelf");
+      if (bar && shSel) {
+        shSel.innerHTML = (bar.shelves || []).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
+      }
+    });
 
     const fillFormFromAI = (sp) => {
       const set = (id, val) => { const el = box.querySelector(id); if (el && val != null && val !== "") el.value = String(val); };
@@ -1040,24 +1185,133 @@ class SpiritueuxCard extends HTMLElement {
       switchTab("form");
     };
 
+    const bindShelfReview = () => {
+      const reviewEl = box.querySelector("#sp-shelf-review");
+      if (!reviewEl) return;
+      reviewEl.querySelectorAll(".sp-scan-chk").forEach((chk) => chk.addEventListener("change", (ev) => {
+        ev.target.closest(".spm-scan-row")?.classList.toggle("spm-scan-row--off", !ev.target.checked);
+        syncShelfImportBtn();
+      }));
+      reviewEl.querySelectorAll('[data-sf="status"]').forEach((sel) => sel.addEventListener("change", (ev) => {
+        const fl = ev.target.closest(".spm-scan-row")?.querySelector('[data-sf="fill_level"]');
+        if (fl) fl.disabled = ev.target.value !== "opened";
+      }));
+      reviewEl.querySelector("#sp-scan-all")?.addEventListener("click", () => {
+        reviewEl.querySelectorAll(".sp-scan-chk").forEach((c) => {
+          c.checked = true;
+          c.closest(".spm-scan-row")?.classList.remove("spm-scan-row--off");
+        });
+        syncShelfImportBtn();
+      });
+      reviewEl.querySelector("#sp-scan-sure")?.addEventListener("click", () => {
+        reviewEl.querySelectorAll("[data-sidx]").forEach((row) => {
+          const item = shelfScan[parseInt(row.dataset.sidx, 10)];
+          const ok = !!item && !item.is_empty_box && item.confidence !== "low";
+          const c = row.querySelector(".sp-scan-chk");
+          if (c) c.checked = ok;
+          row.classList.toggle("spm-scan-row--off", !ok);
+        });
+        syncShelfImportBtn();
+      });
+      syncShelfImportBtn();
+    };
+
     box.querySelector("#sp-photo-inp")?.addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
       const st = box.querySelector("#sp-photo-status");
-      if (st) st.textContent = "⏳ Analyse Gemini de l'étiquette en cours...";
+      const reviewEl = box.querySelector("#sp-shelf-review");
+      const mode = this._photoMode || "single";
       try {
-        const b64 = await this._resizeImageBase64(file, 1280);
-        const res = await this._hass.connection.sendMessagePromise({
-          type: `${DOMAIN}/analyze_photo`, image_base64: b64, mime_type: "image/jpeg",
-        });
-        if (res?.error || !res?.spirit) {
-          if (st) st.textContent = `❌ Analyse impossible (${res?.error || "inconnu"}).`;
-          return;
+        if (mode === "shelf") {
+          shelfScan = [];
+          if (reviewEl) reviewEl.innerHTML = "";
+          syncShelfImportBtn();
+          if (st) st.textContent = "⏳ Analyse Gemini de l'étagère en cours (15–30 s)...";
+          const b64 = await this._resizeImageBase64(file, 2048, 0.85);
+          const res = await this._hass.connection.sendMessagePromise({
+            type: `${DOMAIN}/analyze_shelf_photo`, image_base64: b64, mime_type: "image/jpeg",
+          });
+          if (res?.error) {
+            if (st) st.textContent = `❌ Analyse impossible (${res.error}).`;
+            return;
+          }
+          const list = res?.bottles || [];
+          if (!list.length) {
+            if (st) st.textContent = "❌ Aucune bouteille détectée sur cette photo.";
+            return;
+          }
+          shelfScan = list;
+          if (st) st.textContent = "✅ Vérifiez, corrigez ou décochez les éléments ci-dessous avant d'ajouter.";
+          if (reviewEl) {
+            reviewEl.innerHTML = this._shelfReviewHTML(shelfScan, res.summary || "");
+            bindShelfReview();
+          }
+        } else {
+          if (st) st.textContent = "⏳ Analyse Gemini de l'étiquette en cours...";
+          const b64 = await this._resizeImageBase64(file, 1280, 0.82);
+          const res = await this._hass.connection.sendMessagePromise({
+            type: `${DOMAIN}/analyze_photo`, image_base64: b64, mime_type: "image/jpeg",
+          });
+          if (res?.error || !res?.spirit) {
+            if (st) st.textContent = `❌ Analyse impossible (${res?.error || "inconnu"}).`;
+            return;
+          }
+          if (st) st.textContent = "✅ Bouteille reconnue ! Vérifiez les champs ci-dessous.";
+          fillFormFromAI(res.spirit);
         }
-        if (st) st.textContent = "✅ Bouteille reconnue ! Vérifiez les champs ci-dessous.";
-        fillFormFromAI(res.spirit);
       } catch (err) {
         if (st) st.textContent = "❌ Erreur lors de l'analyse photo.";
+      } finally {
+        e.target.value = "";
+      }
+    });
+
+    box.querySelector("#sp-shelf-import")?.addEventListener("click", async () => {
+      const impBtn = box.querySelector("#sp-shelf-import");
+      const today = new Date().toISOString().slice(0, 10);
+      const rows = [...box.querySelectorAll("#sp-shelf-review [data-sidx]")];
+      const spirits = [];
+      for (const row of rows) {
+        if (!row.querySelector(".sp-scan-chk")?.checked) continue;
+        const base = { ...(shelfScan[parseInt(row.dataset.sidx, 10)] || {}) };
+        delete base.confidence;
+        delete base.position_hint;
+        delete base.warning;
+        delete base.is_empty_box;
+        const getVal = (f) => (row.querySelector(`[data-sf="${f}"]`)?.value || "").trim();
+        const name = getVal("name");
+        if (!name) continue;
+        const status = getVal("status") === "opened" ? "opened" : "sealed";
+        const newPrice = parseFloat(getVal("price")) || 0;
+        const estVal = newPrice !== (parseFloat(base.price) || 0)
+          ? newPrice
+          : (parseFloat(base.estimated_value) || newPrice);
+        spirits.push({
+          ...base,
+          name,
+          category: getVal("category") || base.category || "other",
+          abv: parseFloat(getVal("abv")) || 0,
+          price: newPrice,
+          estimated_value: estVal,
+          status,
+          fill_level: status === "opened" ? (parseInt(getVal("fill_level"), 10) || 100) : 100,
+          opened_date: status === "opened" ? today : "",
+        });
+      }
+      if (!spirits.length) {
+        this._showToast("error", "Sélectionnez au moins une bouteille nommée.");
+        return;
+      }
+      if (impBtn) impBtn.disabled = true;
+      const bar_id = box.querySelector("#sp-scan-bar")?.value || this._barId;
+      const shelf_id = box.querySelector("#sp-scan-shelf")?.value || "";
+      const ok = await this._callService("add_spirits_batch", { bar_id, shelf_id, spirits });
+      if (ok) {
+        this._closeModal();
+        this._showToast("success", `✅ ${spirits.length} bouteille${spirits.length > 1 ? "s" : ""} ajoutée${spirits.length > 1 ? "s" : ""} au bar 🥃`);
+      } else if (impBtn) {
+        impBtn.disabled = false;
       }
     });
 
@@ -1153,7 +1407,7 @@ class SpiritueuxCard extends HTMLElement {
     });
   }
 
-  _resizeImageBase64(file, maxDim = 1280) {
+  _resizeImageBase64(file, maxDim = 1280, quality = 0.82) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = reject;
@@ -1167,7 +1421,7 @@ class SpiritueuxCard extends HTMLElement {
           canvas.height = Math.round(img.height * scale);
           const ctx = canvas.getContext("2d");
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+          const dataUrl = canvas.toDataURL("image/jpeg", quality);
           resolve(dataUrl.split(",")[1]);
         };
         img.src = reader.result;
