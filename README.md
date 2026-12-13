@@ -8,7 +8,48 @@
 
 Custom Home Assistant integration and Lovelace card (`custom:spiritueux-card`) to organize, track, value, and enjoy your spirits collection — whisky, rum, gin, cognac, armagnac, tequila, vodka, liqueurs, vermouth, brandy, and more. Fully bilingual (**English** and **French**), automatically following your Home Assistant language.
 
-![Spiritueux Card Preview](docs/preview.jpg)
+<p align="center">
+  <img src="docs/preview.jpg" alt="Spiritueux Card Preview" width="760">
+</p>
+
+<table>
+  <tr>
+    <td width="33%" align="center">
+      <b>Bottle Details &amp; Flavor Profile</b><br>
+      <img src="docs/screenshots/bottle-detail.jpg" alt="Bottle Details &amp; Flavor Profile">
+    </td>
+    <td width="33%" align="center">
+      <b>AI Bartender &amp; Cocktails</b><br>
+      <img src="docs/screenshots/ai-bartender-cocktails.jpg" alt="AI Bartender &amp; Cocktails">
+    </td>
+    <td width="33%" align="center">
+      <b>Full-Shelf AI Scan</b><br>
+      <img src="docs/screenshots/add-scan.jpg" alt="Full-Shelf AI Scan">
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>📸 More screenshots — Visual Inventory, Palate Profile &amp; Guest Menu</summary>
+
+<table>
+  <tr>
+    <td width="33%" align="center">
+      <b>Visual Bar Inventory</b><br>
+      <img src="docs/screenshots/visual-inventory.jpg" alt="Visual Bar Inventory">
+    </td>
+    <td width="33%" align="center">
+      <b>Journal &amp; Palate Profile</b><br>
+      <img src="docs/screenshots/journal-palate.jpg" alt="Journal &amp; Palate Profile">
+    </td>
+    <td width="33%" align="center">
+      <b>Read-Only Guest Menu</b><br>
+      <img src="docs/screenshots/guest-menu.jpg" alt="Read-Only Guest Menu">
+    </td>
+  </tr>
+</table>
+
+</details>
 
 ---
 
@@ -43,43 +84,6 @@ Custom Home Assistant integration and Lovelace card (`custom:spiritueux-card`) t
 * **Infinity Bottles**: blend bottle heels into a perpetual decanter with automatic total volume, weighted ABV, and composition breakdown.
 * **Palate Profile**: automatically summarizes your favorite flavor axes from top-rated tastings.
 * **Read-Only Guest Menu (`📖`)**: clean guest-friendly view hiding prices and editing controls so guests can browse bottles and house cocktails.
-
----
-
-## 📸 Screenshots
-
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <b>Bottle Details, Fill &amp; Flavor Profile</b><br>
-      <img src="docs/screenshots/bottle-detail.jpg" alt="Bottle Details &amp; Flavor Profile">
-    </td>
-    <td width="50%" align="center">
-      <b>Full-Shelf AI Recognition Scan</b><br>
-      <img src="docs/screenshots/add-scan.jpg" alt="Full-Shelf AI Scan Review">
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center">
-      <b>AI Bartender, Cocktails &amp; Pantry</b><br>
-      <img src="docs/screenshots/ai-bartender-cocktails.jpg" alt="AI Bartender Cocktails">
-    </td>
-    <td width="50%" align="center">
-      <b>Multi-Photo Visual Bar Inventory</b><br>
-      <img src="docs/screenshots/visual-inventory.jpg" alt="Visual Bar Inventory">
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center">
-      <b>Journal, Categories &amp; Palate Profile</b><br>
-      <img src="docs/screenshots/journal-palate.jpg" alt="Journal &amp; Palate Profile">
-    </td>
-    <td width="50%" align="center">
-      <b>Read-Only Guest Bar Menu</b><br>
-      <img src="docs/screenshots/guest-menu.jpg" alt="Read-Only Guest Bar Menu">
-    </td>
-  </tr>
-</table>
 
 ---
 

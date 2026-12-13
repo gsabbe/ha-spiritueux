@@ -8,7 +8,48 @@
 
 Intégration Home Assistant et carte de tableau de bord (`custom:spiritueux-card`) pour gérer votre collection de spiritueux : whiskys, rhums, gins, cognacs, armagnacs, tequilas, vodkas, liqueurs, vermouths, eaux-de-vie, etc.
 
-![Aperçu de la carte Spiritueux](docs/screenshots/fr-cabinet.jpg)
+<p align="center">
+  <img src="docs/screenshots/fr-cabinet.jpg" alt="Aperçu de la carte Spiritueux" width="760">
+</p>
+
+<table>
+  <tr>
+    <td width="33%" align="center">
+      <b>Fiche &amp; Profil aromatique</b><br>
+      <img src="docs/screenshots/bottle-detail.jpg" alt="Fiche &amp; Profil aromatique">
+    </td>
+    <td width="33%" align="center">
+      <b>Barman IA &amp; Cocktails</b><br>
+      <img src="docs/screenshots/ai-bartender-cocktails.jpg" alt="Barman IA &amp; Cocktails">
+    </td>
+    <td width="33%" align="center">
+      <b>Scan IA d'étagère</b><br>
+      <img src="docs/screenshots/add-scan.jpg" alt="Scan IA d'étagère">
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>📸 Plus de captures — Inventaire visuel, Profil de palais &amp; Carte Invités</summary>
+
+<table>
+  <tr>
+    <td width="33%" align="center">
+      <b>Inventaire visuel</b><br>
+      <img src="docs/screenshots/visual-inventory.jpg" alt="Inventaire visuel">
+    </td>
+    <td width="33%" align="center">
+      <b>Journal &amp; Profil de palais</b><br>
+      <img src="docs/screenshots/journal-palate.jpg" alt="Journal &amp; Profil de palais">
+    </td>
+    <td width="33%" align="center">
+      <b>Carte Invités</b><br>
+      <img src="docs/screenshots/guest-menu.jpg" alt="Carte Invités">
+    </td>
+  </tr>
+</table>
+
+</details>
 
 ---
 
@@ -43,43 +84,6 @@ Intégration Home Assistant et carte de tableau de bord (`custom:spiritueux-card
 * **Carafes perpétuelles (Infinity Bottles)** : assemblez vos fonds de bouteilles et suivez automatiquement le volume total, le degré moyen et la composition détaillée.
 * **Profil de palais** : synthèse automatique de vos arômes et styles préférés à partir de vos meilleures notes.
 * **Carte Invités (`📖`)** : vue épurée en lecture seule (masquant les prix et les boutons d'édition) pour faire choisir un verre ou un cocktail maison à vos convives.
-
----
-
-## 📸 Captures d'écran
-
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <b>Fiche bouteille, niveau &amp; profil aromatique</b><br>
-      <img src="docs/screenshots/bottle-detail.jpg" alt="Fiche bouteille &amp; profil aromatique">
-    </td>
-    <td width="50%" align="center">
-      <b>Reconnaissance IA d'étagère complète</b><br>
-      <img src="docs/screenshots/add-scan.jpg" alt="Scan IA étagère">
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center">
-      <b>Barman IA, cocktails &amp; garde-manger</b><br>
-      <img src="docs/screenshots/ai-bartender-cocktails.jpg" alt="Barman IA Cocktails">
-    </td>
-    <td width="50%" align="center">
-      <b>Inventaire visuel multi-photos</b><br>
-      <img src="docs/screenshots/visual-inventory.jpg" alt="Inventaire visuel">
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" align="center">
-      <b>Journal, catégories &amp; profil de palais</b><br>
-      <img src="docs/screenshots/journal-palate.jpg" alt="Journal &amp; Profil de palais">
-    </td>
-    <td width="50%" align="center">
-      <b>Carte Invités en lecture seule</b><br>
-      <img src="docs/screenshots/guest-menu.jpg" alt="Carte Invités">
-    </td>
-  </tr>
-</table>
 
 ---
 
