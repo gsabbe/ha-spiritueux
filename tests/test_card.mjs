@@ -322,4 +322,86 @@ assert.ok(
   "v1.5.1 renders cel-shaded cartoon bottles and 3D wooden cabinet shelves"
 );
 
+// v1.5.3 Swipe-back (popstate) & Escape interception
+const winListeners = new Map();
+const histStack = [{ base: true }];
+sandbox.window.location = { href: "http://ha.local/bar-spiritueux/bar" };
+sandbox.window.addEventListener = (type, fn, capture) => {
+  if (!winListeners.has(type)) winListeners.set(type, []);
+  winListeners.get(type).push({ fn, capture: !!capture });
+};
+sandbox.window.removeEventListener = (type, fn, capture) => {
+  const arr = winListeners.get(type) || [];
+  winListeners.set(type, arr.filter((x) => x.fn !== fn || x.capture !== !!capture));
+};
+const fireWinEvent = (type, extra = {}) => {
+  let stopped = false;
+  const ev = { ...extra, stopImmediatePropagation() { stopped = true; }, preventDefault() {} };
+  for (const h of [...(winListeners.get(type) || [])]) {
+    if (stopped) break;
+    h.fn(ev);
+  }
+  return stopped;
+};
+let backCalls = 0;
+sandbox.window.history = {
+  get state() { return histStack[histStack.length - 1]; },
+  pushState(state) { histStack.push(state); },
+  back() {
+    backCalls += 1;
+    if (histStack.length > 1) histStack.pop();
+    fireWinEvent("popstate", { state: histStack[histStack.length - 1] });
+  },
+};
+
+const navCard = new Card();
+navCard.setConfig({ title: "Mon Bar" });
+navCard._data = navCard._projectData(raw);
+navCard.connectedCallback();
+
+// 1. Open modal -> pushes 1 synthetic state; switching modal keeps depth at 1
+navCard._openModal("detail", { spirit: raw.spirits[0] });
+assert.strictEqual(histStack.length, 2, "Opening modal pushes 1 history entry");
+navCard._openModal("barman", {});
+assert.strictEqual(histStack.length, 2, "Re-opening/switching modal keeps single history entry");
+
+// 2. Swipe back (browser popstate) closes modal and stops propagation without leaving dashboard
+const stoppedOnModalBack = fireWinEvent("popstate", { state: histStack[0] });
+if (histStack.length > 1) histStack.pop();
+assert.strictEqual(stoppedOnModalBack, true, "Swipe-back stops popstate propagation when modal is open");
+assert.strictEqual(navCard._modal, null, "Swipe-back closes active modal");
+assert.strictEqual(navCard._navStack.length, 0, "Navigation stack emptied after modal back");
+
+// 3. Explicit close button pops synthetic history and ignores its own popstate
+navCard._openModal("journal", {});
+const prevBackCalls = backCalls;
+navCard._closeModal();
+assert.strictEqual(navCard._modal, null, "Explicit close removes modal");
+assert.strictEqual(backCalls, prevBackCalls + 1, "Explicit close calls history.back() to clean synthetic state");
+assert.strictEqual(histStack.length, 1, "History depth restored after explicit close");
+
+// 4. Nested Guest Mode + Detail modal -> 1st swipe back closes modal, 2nd exits guest mode, 3rd passes through
+navCard._guestMode = true;
+navCard._pushNavLayer("guest");
+navCard._openModal("detail", { spirit: raw.spirits[0] });
+assert.strictEqual(histStack.length, 3, "Guest + Modal pushes 2 synthetic layers");
+assert.strictEqual(fireWinEvent("popstate"), true, "1st swipe back intercepted");
+assert.strictEqual(navCard._modal, null, "1st swipe back closes detail modal");
+assert.strictEqual(navCard._guestMode, true, "1st swipe back keeps Guest Mode active");
+assert.strictEqual(fireWinEvent("popstate"), true, "2nd swipe back intercepted");
+assert.strictEqual(navCard._guestMode, false, "2nd swipe back exits Guest Mode");
+assert.strictEqual(fireWinEvent("popstate"), false, "3rd swipe back passes through to HA router");
+
+// 5. Escape key closes active modal; disconnectedCallback cleans up without calling history.back()
+navCard._openModal("settings", {});
+assert.ok(navCard._modal, "Settings modal opened");
+fireWinEvent("keydown", { key: "Escape" });
+assert.strictEqual(navCard._modal, null, "Escape closes active modal");
+
+navCard._openModal("detail", { spirit: raw.spirits[0] });
+const backBeforeDisconnect = backCalls;
+navCard.disconnectedCallback();
+assert.strictEqual(navCard._modal, null, "disconnectedCallback cleans up modal DOM");
+assert.strictEqual(backCalls, backBeforeDisconnect, "disconnectedCallback never calls history.back()");
+
 console.log("ALL SPIRITUEUX JS CARD TESTS PASSED");

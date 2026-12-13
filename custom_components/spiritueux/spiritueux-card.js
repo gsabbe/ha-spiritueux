@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.5.2
+ * Spiritueux Card v1.5.3
  * Gestion de collection de spiritueux pour Home Assistant
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.5.2";
+const CARD_VERSION = "1.5.3";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -708,6 +708,12 @@ class SpiritueuxCard extends HTMLElement {
     this._photoMode = "single";
     this._guestMode = false;
     this._shopLast = null;
+    this._navToken = `sp_nav_${++_svgUid}_${Math.random().toString(36).slice(2, 8)}`;
+    this._navStack = [];
+    this._ignoringPop = 0;
+    this._navListenersAttached = false;
+    this._boundPopState = (e) => this._onPopState(e);
+    this._boundKeyDown = (e) => this._onKeyDown(e);
   }
 
   static getStubConfig() {
@@ -735,6 +741,7 @@ class SpiritueuxCard extends HTMLElement {
   }
 
   connectedCallback() {
+    this._attachNavListeners();
     if (this._hass) {
       this._fetchData();
       this._subscribe();
@@ -742,11 +749,87 @@ class SpiritueuxCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._detachNavListeners();
+    this._navStack = [];
+    this._ignoringPop = 0;
     if (this._unsub) {
       try { this._unsub(); } catch (e) {}
       this._unsub = null;
     }
-    this._closeModal();
+    this._closeModal({ keepHistory: true });
+  }
+
+  _attachNavListeners() {
+    if (this._navListenersAttached || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+    window.addEventListener("popstate", this._boundPopState, true);
+    window.addEventListener("keydown", this._boundKeyDown);
+    this._navListenersAttached = true;
+  }
+
+  _detachNavListeners() {
+    if (!this._navListenersAttached || typeof window === "undefined" || typeof window.removeEventListener !== "function") return;
+    window.removeEventListener("popstate", this._boundPopState, true);
+    window.removeEventListener("keydown", this._boundKeyDown);
+    this._navListenersAttached = false;
+  }
+
+  _pushNavLayer(layer) {
+    this._attachNavListeners();
+    this._navStack.push(layer);
+    if (typeof window !== "undefined" && window.history?.pushState) {
+      try {
+        const prev = (window.history.state && typeof window.history.state === "object") ? window.history.state : {};
+        window.history.pushState(
+          { ...prev, __spiritueuxCard: this._navToken, __spiritueuxLayer: layer },
+          "",
+          window.location?.href || ""
+        );
+      } catch (e) {}
+    }
+  }
+
+  _popNavLayer(layer) {
+    const idx = this._navStack.lastIndexOf(layer);
+    if (idx < 0) return;
+    this._navStack.splice(idx, 1);
+    if (typeof window !== "undefined" && window.history?.back && window.history.state?.__spiritueuxCard === this._navToken) {
+      this._ignoringPop += 1;
+      try { window.history.back(); } catch (e) { this._ignoringPop = Math.max(0, this._ignoringPop - 1); }
+    }
+  }
+
+  _onPopState(e) {
+    if (this._ignoringPop > 0) {
+      this._ignoringPop -= 1;
+      e?.stopImmediatePropagation?.();
+      if (this._navStack.length > 0 && typeof window !== "undefined" && window.history?.pushState && window.history.state?.__spiritueuxCard !== this._navToken) {
+        try {
+          const prev = (window.history.state && typeof window.history.state === "object") ? window.history.state : {};
+          window.history.pushState(
+            { ...prev, __spiritueuxCard: this._navToken, __spiritueuxLayer: this._navStack[this._navStack.length - 1] },
+            "",
+            window.location?.href || ""
+          );
+        } catch (err) {}
+      }
+      return;
+    }
+    if (!this._navStack.length) return;
+    const layer = this._navStack.pop();
+    e?.stopImmediatePropagation?.();
+    if (layer === "modal") {
+      this._closeModal({ fromPopstate: true });
+    } else if (layer === "guest") {
+      this._guestMode = false;
+      this._render();
+    }
+  }
+
+  _onKeyDown(e) {
+    if (e?.key === "Escape" && this._modal) {
+      e.preventDefault?.();
+      this._closeModal();
+    }
   }
 
   async _subscribe() {
@@ -1148,8 +1231,20 @@ class SpiritueuxCard extends HTMLElement {
     r.querySelector("#btn-inventory")?.addEventListener("click", () => this._openModal("inventory", {}));
     r.querySelector("#btn-barman")?.addEventListener("click", () => this._openModal("barman", {}));
     r.querySelector("#btn-journal")?.addEventListener("click", () => this._openModal("journal", {}));
-    r.querySelector("#btn-guest")?.addEventListener("click", () => { this._guestMode = true; this._render(); });
-    r.querySelector("#btn-guest-exit")?.addEventListener("click", () => { this._guestMode = false; this._render(); });
+    r.querySelector("#btn-guest")?.addEventListener("click", () => {
+      if (!this._guestMode) {
+        this._guestMode = true;
+        this._pushNavLayer("guest");
+        this._render();
+      }
+    });
+    r.querySelector("#btn-guest-exit")?.addEventListener("click", () => {
+      if (this._guestMode) {
+        this._guestMode = false;
+        this._popNavLayer("guest");
+        this._render();
+      }
+    });
     r.querySelector("#btn-settings")?.addEventListener("click", () => this._openModal("settings", {}));
     r.querySelectorAll("[data-gcat]").forEach((b) =>
       b.addEventListener("click", () => { this._catFilter = b.dataset.gcat; this._render(); })
@@ -1184,7 +1279,8 @@ class SpiritueuxCard extends HTMLElement {
   // ── Modales ────────────────────────────────────────────────────────────────
 
   _openModal(type, opts = {}) {
-    this._closeModal();
+    const hadModal = !!this._modal;
+    this._closeModal({ keepHistory: true });
     const style = document.createElement("style");
     style.textContent = MODAL_CSS;
     document.head.appendChild(style);
@@ -1209,6 +1305,7 @@ class SpiritueuxCard extends HTMLElement {
     overlay.appendChild(box);
     document.body.appendChild(overlay);
     this._modal = overlay;
+    if (!hadModal) this._pushNavLayer("modal");
 
     overlay.addEventListener("click", (e) => { if (e.target === overlay) this._closeModal(); });
     box.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => this._closeModal()));
@@ -1224,11 +1321,15 @@ class SpiritueuxCard extends HTMLElement {
     else if (type === "settings") this._bindSettingsModal(box);
   }
 
-  _closeModal() {
+  _closeModal({ fromPopstate = false, keepHistory = false } = {}) {
+    const hadModal = !!this._modal;
     this._modal?.remove();
     this._modal = null;
     this._modalStyle?.remove();
     this._modalStyle = null;
+    if (hadModal && !fromPopstate && !keepHistory) {
+      this._popNavLayer("modal");
+    }
   }
 
   // ── Ajout / Édition ────────────────────────────────────────────────────────
