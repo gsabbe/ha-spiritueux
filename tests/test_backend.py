@@ -349,10 +349,11 @@ class TestDataAndSensors(unittest.TestCase):
             _GEMINI_MODELS["vision"] = prev
 
     def test_add_spirits_batch_to_data(self) -> None:
-        d = {
+        d = _normalize_data({
             "bars": [{"id": "main", "name": "Bar", "shelves": [{"id": "sh1", "name": "Haute", "capacity": 2}]}],
             "spirits": [],
-        }
+        })
+        self.assertNotIn("capacity", d["bars"][0]["shelves"][0])
         added = add_spirits_batch_to_data(
             d,
             "main",
@@ -367,11 +368,11 @@ class TestDataAndSensors(unittest.TestCase):
         self.assertEqual(added, 3)
         self.assertEqual(len(d["spirits"]), 3)
         self.assertEqual([s["position"] for s in d["spirits"]], [0, 1, 2])
-        self.assertEqual(d["bars"][0]["shelves"][0]["capacity"], 3)
+        self.assertNotIn("capacity", d["bars"][0]["shelves"][0])
 
     def test_merge_inventory_observations(self) -> None:
         d = {
-            "bars": [{"id": "main", "name": "Bar", "shelves": [{"id": "sh1", "name": "Haut", "capacity": 12}]}],
+            "bars": [{"id": "main", "name": "Bar", "shelves": [{"id": "sh1", "name": "Haut"}]}],
             "spirits": [
                 {"id": "sp1", "bar_id": "main", "shelf_id": "sh1", "name": "Bowmore 12", "status": "opened", "fill_level": 75},
                 {"id": "sp2", "bar_id": "main", "shelf_id": "sh1", "name": "Lagavulin 16", "status": "sealed", "fill_level": 100},
@@ -415,7 +416,7 @@ class TestDataAndSensors(unittest.TestCase):
 
     def test_apply_inventory_to_data(self) -> None:
         d = {
-            "bars": [{"id": "main", "name": "Bar", "shelves": [{"id": "sh1", "name": "Haut", "capacity": 12}]}],
+            "bars": [{"id": "main", "name": "Bar", "shelves": [{"id": "sh1", "name": "Haut"}]}],
             "spirits": [
                 {"id": "sp1", "bar_id": "main", "shelf_id": "sh1", "name": "Bowmore 12", "status": "sealed", "fill_level": 100, "opened_date": "", "price": 45},
                 {"id": "sp2", "bar_id": "main", "shelf_id": "sh1", "name": "Cardhu 12", "status": "opened", "fill_level": 10, "opened_date": "2026-01-01", "price": 38},
@@ -464,7 +465,7 @@ class TestDataAndSensors(unittest.TestCase):
 
     def test_infinity_bottle_stats_and_pour(self) -> None:
         d = {
-            "bars": [{"id": "main", "name": "Bar", "shelves": [{"id": "sh1", "name": "Haut", "capacity": 12}]}],
+            "bars": [{"id": "main", "name": "Bar", "shelves": [{"id": "sh1", "name": "Haut"}]}],
             "spirits": [{"id": "sp1", "name": "Lagavulin 16", "abv": 43.0}],
             "infinity_bottles": [],
             "exit_log": [],

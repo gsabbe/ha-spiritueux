@@ -71,7 +71,6 @@ def _normalize_data(data: dict[str, Any] | None) -> dict[str, Any]:
             bar["shelves"] = [{
                 "id": _uid(),
                 "name": "Étagère principale",
-                "capacity": 12,
                 "style": "oak",
             }]
         else:
@@ -79,7 +78,7 @@ def _normalize_data(data: dict[str, Any] | None) -> dict[str, Any]:
                 if not sh.get("id"):
                     sh["id"] = _uid()
                 sh.setdefault("name", "Étagère")
-                sh.setdefault("capacity", 12)
+                sh.pop("capacity", None)
                 if sh.get("style") not in SHELF_STYLES:
                     sh["style"] = "oak"
     d["bars"] = bars
@@ -274,7 +273,7 @@ def add_spirits_batch_to_data(
     shelf_id: str | None,
     items: list[dict[str, Any]],
 ) -> int:
-    """Ajoute un lot de spiritueux sur une étagère et ajuste sa capacité si besoin."""
+    """Ajoute un lot de spiritueux sur une étagère dynamique."""
     bar = _find_bar(d, bar_id)
     shelves = bar["shelves"]
     shelf = next((s for s in shelves if s.get("id") == shelf_id), shelves[0])
@@ -287,10 +286,6 @@ def add_spirits_batch_to_data(
         rec = _build_spirit_record(dict(it), bar["id"], shelf["id"], next_pos + added)
         spirits.append(rec)
         added += 1
-    if added > 0:
-        cur_cap = int(shelf.get("capacity") or 12)
-        if next_pos + added > cur_cap:
-            shelf["capacity"] = min(40, max(cur_cap, next_pos + added))
     return added
 
 
@@ -1328,8 +1323,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         for i in range(qty):
             rec = _build_spirit_record(dict(call.data), bar["id"], shelf["id"], next_pos + i)
             d["spirits"].append(rec)
-        if next_pos + qty > int(shelf.get("capacity") or 12):
-            shelf["capacity"] = next_pos + qty
         await _persist(d)
 
     async def svc_add_spirits_batch(call: ServiceCall) -> None:
@@ -1538,7 +1531,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         d["bars"].append({
             "id": _uid(),
             "name": name,
-            "shelves": [{"id": _uid(), "name": "Étagère 1", "capacity": 12, "style": "oak"}],
+            "shelves": [{"id": _uid(), "name": "Étagère 1", "style": "oak"}],
         })
         await _persist(d)
 
@@ -1571,8 +1564,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         style = str(call.data.get("style") or "oak").strip().lower()
         if style not in SHELF_STYLES:
             style = "oak"
-        cap = max(2, min(40, _clean_int(call.data.get("capacity"), 12)))
-        bar["shelves"].append({"id": _uid(), "name": name, "capacity": cap, "style": style})
+        bar["shelves"].append({"id": _uid(), "name": name, "style": style})
         await _persist(d)
 
     async def svc_update_shelf(call: ServiceCall) -> None:
@@ -1586,8 +1578,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             sh["name"] = str(call.data["name"]).strip()
         if "style" in call.data and call.data["style"] in SHELF_STYLES:
             sh["style"] = call.data["style"]
-        if "capacity" in call.data:
-            sh["capacity"] = max(2, min(40, _clean_int(call.data["capacity"], 12)))
+        sh.pop("capacity", None)
         await _persist(d)
 
     async def svc_remove_shelf(call: ServiceCall) -> None:

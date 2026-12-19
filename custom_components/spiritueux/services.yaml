@@ -203,14 +203,12 @@ add_shelf:
     name:
       description: Shelf name
       required: true
-    capacity:
-      description: Indicative bottle capacity
     style:
       description: "Visual style (oak, walnut, brass, slate)"
 
 update_shelf:
   name: Update shelf
-  description: Updates shelf name, capacity, or visual style.
+  description: Updates shelf name or visual style.
   fields:
     bar_id:
       description: Bar ID
@@ -219,8 +217,6 @@ update_shelf:
       required: true
     name:
       description: New shelf name
-    capacity:
-      description: Indicative capacity
     style:
       description: Visual style
 

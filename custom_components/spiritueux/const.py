@@ -5,7 +5,7 @@ from datetime import date, datetime
 from typing import Any
 
 DOMAIN = "spiritueux"
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 DATA_FILE = "spiritueux_data.json"
 EVENT_UPDATED = "spiritueux_updated"
 
@@ -323,7 +323,6 @@ def DEFAULT_DATA() -> dict[str, Any]:
                     {
                         "id": "sh_main",
                         "name": "Étagère principale",
-                        "capacity": 12,
                         "style": "oak",
                     }
                 ],

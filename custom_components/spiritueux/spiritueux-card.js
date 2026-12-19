@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.8.0
+ * Spiritueux Card v1.9.0
  * Spirits collection manager for Home Assistant (FR / EN)
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.8.0";
+const CARD_VERSION = "1.9.0";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                label_en: "Whisky",             emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -483,7 +483,11 @@ const I18N = {
     inv_applied_toast: "✅ Inventaire mis à jour ({u} modifiée(s), {n} ajoutée(s), {f} terminée(s))",
     set_title: "⚙️ Gérer le bar",
     set_shelves_of: "Étagères de « {name} »",
-    set_cap: "cap. {n}",
+    set_rename: "Renommer",
+    set_save: "Enregistrer",
+    set_cancel: "Annuler",
+    set_shelf_updated_toast: "✅ Étagère mise à jour",
+    set_bar_renamed_toast: "✅ Bar renommé",
     set_up: "Monter",
     set_down: "Descendre",
     set_del: "Supprimer",
@@ -884,7 +888,11 @@ const I18N = {
     inv_applied_toast: "✅ Inventory updated ({u} updated, {n} added, {f} finished)",
     set_title: "⚙️ Bar Settings",
     set_shelves_of: "Shelves in \"{name}\"",
-    set_cap: "cap. {n}",
+    set_rename: "Rename",
+    set_save: "Save",
+    set_cancel: "Cancel",
+    set_shelf_updated_toast: "✅ Shelf updated",
+    set_bar_renamed_toast: "✅ Bar renamed",
     set_up: "Move up",
     set_down: "Move down",
     set_del: "Delete",
@@ -905,7 +913,7 @@ const I18N = {
 };
 
 const DEFAULT_DATA = () => ({
-  bars: [{ id: "main", name: "Mon Bar", shelves: [{ id: "sh_main", name: "Étagère principale", capacity: 12, style: "oak" }] }],
+  bars: [{ id: "main", name: "Mon Bar", shelves: [{ id: "sh_main", name: "Étagère principale", style: "oak" }] }],
   spirits: [],
   tasting_log: [],
   exit_log: [],
@@ -1942,16 +1950,20 @@ class SpiritueuxCard extends HTMLElement {
     if (this._view === "shelves") {
       const shelves = bar.shelves || [];
       bodyHTML = `<div class="sp-shelves">${shelves.map((sh) => {
+        const totalOnShelf = spirits.filter((s) => s.shelf_id === sh.id).length;
         const onShelf = filtered
           .filter((s) => s.shelf_id === sh.id)
           .sort((a, b) => (a.position || 0) - (b.position || 0));
         if (hasFilter && !onShelf.length) return "";
         const styleKey = SHELF_STYLES[sh.style] ? sh.style : "oak";
+        const countLabel = hasFilter
+          ? `${onShelf.length} / ${totalOnShelf} ${esc(this._t("btl_short"))}`
+          : `${onShelf.length} ${esc(this._t("btl_short"))}`;
         return `
           <div class="sp-shelf sp-shelf--${styleKey}" data-shelf-id="${esc(sh.id)}">
             <div class="sp-shelf-head">
               <b>${esc(sh.name)}</b>
-              <span>${onShelf.length} / ${sh.capacity || 12} ${esc(this._t("btl_short"))}</span>
+              <span>${countLabel}</span>
             </div>
             <div class="sp-cabinet">
               <div class="sp-shelf-grid">
@@ -2291,7 +2303,7 @@ class SpiritueuxCard extends HTMLElement {
     else if (type === "release") box.innerHTML = this._releaseHTML(opts.spirit);
     else if (type === "barman") box.innerHTML = this._barmanHTML();
     else if (type === "journal") box.innerHTML = this._journalHTML();
-    else if (type === "settings") box.innerHTML = this._settingsHTML();
+    else if (type === "settings") box.innerHTML = this._settingsHTML(opts);
 
     overlay.appendChild(box);
     document.body.appendChild(overlay);
@@ -2309,7 +2321,7 @@ class SpiritueuxCard extends HTMLElement {
     else if (type === "release") this._bindReleaseModal(box, opts.spirit);
     else if (type === "barman") this._bindBarmanModal(box);
     else if (type === "journal") this._bindJournalModal(box);
-    else if (type === "settings") this._bindSettingsModal(box);
+    else if (type === "settings") this._bindSettingsModal(box, opts);
   }
 
   _closeModal({ fromPopstate = false, keepHistory = false } = {}) {
@@ -4713,14 +4725,18 @@ class SpiritueuxCard extends HTMLElement {
 
   // ── Paramètres Bar & Étagères ──────────────────────────────────────────────
 
-  _settingsHTML() {
+  _settingsHTML(opts = {}) {
     const bar = this._data?.bar || this._data?.bars?.[0];
     const bars = this._data?.bars || [];
     const shelves = bar.shelves || [];
+    const spirits = this._data?.spirits || [];
+    const allSpirits = this._data?.all_spirits || spirits;
     const au = this._data?.ai_usage || {};
-    const incompleteCount = (this._data?.all_spirits || []).filter(
+    const incompleteCount = allSpirits.filter(
       (s) => !String(s.tasting_notes || "").trim() || !String(s.aroma_profile || "").trim()
     ).length;
+    const editShelfId = opts?.editShelfId || null;
+    const editBarId = opts?.editBarId || null;
     return `
       <div class="spm-header">
         <span class="spm-title">${esc(this._t("set_title"))}</span>
@@ -4729,16 +4745,33 @@ class SpiritueuxCard extends HTMLElement {
       <div class="spm-body">
         <div class="spm-card">
           <div class="spm-label" style="margin-bottom:6px">${esc(this._t("set_shelves_of", { name: bar.name }))}</div>
-          ${shelves.map((sh, idx) => `
-            <div class="spm-jrow">
-              <div><b>${esc(sh.name)}</b> <span class="spm-muted">(${esc(this._shelfStyleLabel(sh.style))} · ${esc(this._t("set_cap", { n: sh.capacity || 12 }))})</span></div>
-              ${shelves.length > 1 ? `
+          ${shelves.map((sh, idx) => {
+            const count = spirits.filter((s) => s.shelf_id === sh.id).length;
+            if (editShelfId === sh.id) {
+              return `
+            <div class="spm-jrow" style="gap:6px;flex-wrap:wrap">
+              <input class="spm-input" id="st-shedit-name" value="${esc(sh.name)}" style="flex:1;min-width:120px">
+              <select class="spm-select" id="st-shedit-style" style="width:110px">
+                ${Object.keys(SHELF_STYLES).map((k) => `<option value="${k}" ${sh.style === k ? "selected" : ""}>${esc(this._shelfStyleLabel(k))}</option>`).join("")}
+              </select>
               <div style="display:flex;gap:4px;flex-shrink:0">
+                <button type="button" class="spm-btn spm-btn--gold" id="st-shedit-save" style="padding:3px 9px" title="${esc(this._t("set_save"))}">✓</button>
+                <button type="button" class="spm-btn spm-btn--ghost" id="st-shedit-cancel" style="padding:3px 7px" title="${esc(this._t("set_cancel"))}">✕</button>
+              </div>
+            </div>`;
+            }
+            return `
+            <div class="spm-jrow">
+              <div><b>${esc(sh.name)}</b> <span class="spm-muted">(${esc(this._shelfStyleLabel(sh.style))} · ${count} ${esc(this._t("btl_short"))})</span></div>
+              <div style="display:flex;gap:4px;flex-shrink:0">
+                <button type="button" class="spm-btn spm-btn--ghost" data-shedit="${esc(sh.id)}" style="padding:3px 7px" title="${esc(this._t("set_rename"))}">✏️</button>
+                ${shelves.length > 1 ? `
                 <button type="button" class="spm-btn spm-btn--ghost" data-shup="${esc(sh.id)}" ${idx === 0 ? "disabled" : ""} style="padding:3px 7px" title="${esc(this._t("set_up"))}">↑</button>
                 <button type="button" class="spm-btn spm-btn--ghost" data-shdown="${esc(sh.id)}" ${idx === shelves.length - 1 ? "disabled" : ""} style="padding:3px 7px" title="${esc(this._t("set_down"))}">↓</button>
-                <button type="button" class="spm-btn spm-btn--ghost" data-shdel="${esc(sh.id)}" style="padding:3px 7px" title="${esc(this._t("set_del"))}">✕</button>
-              </div>` : ""}
-            </div>`).join("")}
+                <button type="button" class="spm-btn spm-btn--ghost" data-shdel="${esc(sh.id)}" style="padding:3px 7px" title="${esc(this._t("set_del"))}">✕</button>` : ""}
+              </div>
+            </div>`;
+          }).join("")}
           <div style="display:flex;gap:6px;margin-top:8px">
             <input class="spm-input" id="st-shname" placeholder="${esc(this._t("set_new_shelf_ph"))}">
             <select class="spm-select" id="st-shstyle" style="width:120px">
@@ -4750,7 +4783,27 @@ class SpiritueuxCard extends HTMLElement {
 
         <div class="spm-card">
           <div class="spm-label" style="margin-bottom:6px">${esc(this._t("set_bars_hdr", { n: bars.length }))}</div>
-          ${bars.map((b) => `<div class="spm-jrow"><span><b>${esc(b.name)}</b></span>${bars.length > 1 ? `<button type="button" class="spm-btn spm-btn--ghost" data-bdel="${esc(b.id)}" style="padding:3px 8px">✕</button>` : ""}</div>`).join("")}
+          ${bars.map((b) => {
+            const bCount = allSpirits.filter((s) => (s.bar_id || "main") === b.id).length;
+            if (editBarId === b.id) {
+              return `
+            <div class="spm-jrow" style="gap:6px;flex-wrap:wrap">
+              <input class="spm-input" id="st-bedit-name" value="${esc(b.name)}" style="flex:1;min-width:140px">
+              <div style="display:flex;gap:4px;flex-shrink:0">
+                <button type="button" class="spm-btn spm-btn--gold" id="st-bedit-save" style="padding:3px 9px" title="${esc(this._t("set_save"))}">✓</button>
+                <button type="button" class="spm-btn spm-btn--ghost" id="st-bedit-cancel" style="padding:3px 7px" title="${esc(this._t("set_cancel"))}">✕</button>
+              </div>
+            </div>`;
+            }
+            return `
+            <div class="spm-jrow">
+              <div><b>${esc(b.name)}</b> <span class="spm-muted">(${bCount} ${esc(this._t("btl_short"))})</span></div>
+              <div style="display:flex;gap:4px;flex-shrink:0">
+                <button type="button" class="spm-btn spm-btn--ghost" data-bedit="${esc(b.id)}" style="padding:3px 7px" title="${esc(this._t("set_rename"))}">✏️</button>
+                ${bars.length > 1 ? `<button type="button" class="spm-btn spm-btn--ghost" data-bdel="${esc(b.id)}" style="padding:3px 8px" title="${esc(this._t("set_del"))}">✕</button>` : ""}
+              </div>
+            </div>`;
+          }).join("")}
           <div style="display:flex;gap:6px;margin-top:8px">
             <input class="spm-input" id="st-barname" placeholder="${esc(this._t("set_new_bar_ph"))}">
             <button type="button" class="spm-btn spm-btn--gold" id="st-baradd">+</button>
@@ -4771,26 +4824,50 @@ class SpiritueuxCard extends HTMLElement {
       </div>`;
   }
 
-  _bindSettingsModal(box) {
+  _bindSettingsModal(box, opts = {}) {
+    const curBarId = (this._data?.bar || this._data?.bars?.[0])?.id || this._barId || "main";
     box.querySelector("#st-shadd")?.addEventListener("click", async () => {
       const name = (box.querySelector("#st-shname")?.value || "").trim();
       const style = box.querySelector("#st-shstyle")?.value || "oak";
       if (!name) return;
-      if (await this._callService("add_shelf", { bar_id: this._barId, name, style })) this._openModal("settings", {});
+      if (await this._callService("add_shelf", { bar_id: curBarId, name, style })) this._openModal("settings", {});
     });
+    box.querySelectorAll("[data-shedit]").forEach((b) =>
+      b.addEventListener("click", () => this._openModal("settings", { editShelfId: b.dataset.shedit }))
+    );
+    if (opts?.editShelfId) {
+      const shInp = box.querySelector("#st-shedit-name");
+      const saveShelf = async () => {
+        const name = (shInp?.value || "").trim();
+        const style = box.querySelector("#st-shedit-style")?.value || "oak";
+        if (!name) return;
+        if (await this._callService("update_shelf", { bar_id: curBarId, shelf_id: opts.editShelfId, name, style })) {
+          this._showToast("success", this._t("set_shelf_updated_toast"));
+          this._openModal("settings", {});
+        }
+      };
+      box.querySelector("#st-shedit-save")?.addEventListener("click", saveShelf);
+      box.querySelector("#st-shedit-cancel")?.addEventListener("click", () => this._openModal("settings", {}));
+      shInp?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); saveShelf(); }
+        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); this._openModal("settings", {}); }
+      });
+      shInp?.focus?.();
+      shInp?.select?.();
+    }
     box.querySelectorAll("[data-shup]").forEach((b) =>
       b.addEventListener("click", async () => {
-        if (await this._callService("reorder_shelves", { bar_id: this._barId, shelf_id: b.dataset.shup, direction: "up" })) this._openModal("settings", {});
+        if (await this._callService("reorder_shelves", { bar_id: curBarId, shelf_id: b.dataset.shup, direction: "up" })) this._openModal("settings", {});
       })
     );
     box.querySelectorAll("[data-shdown]").forEach((b) =>
       b.addEventListener("click", async () => {
-        if (await this._callService("reorder_shelves", { bar_id: this._barId, shelf_id: b.dataset.shdown, direction: "down" })) this._openModal("settings", {});
+        if (await this._callService("reorder_shelves", { bar_id: curBarId, shelf_id: b.dataset.shdown, direction: "down" })) this._openModal("settings", {});
       })
     );
     box.querySelectorAll("[data-shdel]").forEach((b) =>
       b.addEventListener("click", async () => {
-        if (await this._callService("remove_shelf", { bar_id: this._barId, shelf_id: b.dataset.shdel })) this._openModal("settings", {});
+        if (await this._callService("remove_shelf", { bar_id: curBarId, shelf_id: b.dataset.shdel })) this._openModal("settings", {});
       })
     );
     box.querySelector("#st-baradd")?.addEventListener("click", async () => {
@@ -4798,6 +4875,28 @@ class SpiritueuxCard extends HTMLElement {
       if (!name) return;
       if (await this._callService("add_bar", { name })) this._openModal("settings", {});
     });
+    box.querySelectorAll("[data-bedit]").forEach((b) =>
+      b.addEventListener("click", () => this._openModal("settings", { editBarId: b.dataset.bedit }))
+    );
+    if (opts?.editBarId) {
+      const barInp = box.querySelector("#st-bedit-name");
+      const saveBar = async () => {
+        const name = (barInp?.value || "").trim();
+        if (!name) return;
+        if (await this._callService("rename_bar", { bar_id: opts.editBarId, name })) {
+          this._showToast("success", this._t("set_bar_renamed_toast"));
+          this._openModal("settings", {});
+        }
+      };
+      box.querySelector("#st-bedit-save")?.addEventListener("click", saveBar);
+      box.querySelector("#st-bedit-cancel")?.addEventListener("click", () => this._openModal("settings", {}));
+      barInp?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); saveBar(); }
+        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); this._openModal("settings", {}); }
+      });
+      barInp?.focus?.();
+      barInp?.select?.();
+    }
     box.querySelectorAll("[data-bdel]").forEach((b) =>
       b.addEventListener("click", async () => {
         if (await this._callService("remove_bar", { bar_id: b.dataset.bdel })) this._openModal("settings", {});

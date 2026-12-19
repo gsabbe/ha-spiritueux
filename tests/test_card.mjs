@@ -73,8 +73,8 @@ assert.ok(sandbox.window.customCards.some((c) => c.type === "spiritueux-card"), 
 
 const raw = {
   bars: [
-    { id: "main", name: "Salon", shelves: [{ id: "sh1", name: "Haut", capacity: 12, style: "oak" }] },
-    { id: "b2", name: "Cuisine", shelves: [{ id: "sh2", name: "Comptoir", capacity: 8, style: "brass" }] },
+    { id: "main", name: "Salon", shelves: [{ id: "sh1", name: "Haut", style: "oak" }] },
+    { id: "b2", name: "Cuisine", shelves: [{ id: "sh2", name: "Comptoir", style: "brass" }] },
   ],
   spirits: [
     {
@@ -179,7 +179,7 @@ assert.ok(jHtml.includes("⏳ À noter (1)"), "Journal shows pending filter");
 const modalCard = new Card();
 modalCard.setConfig({ title: "Mon Bar" });
 let serverRaw = {
-  bars: [{ id: "main", name: "Mon Bar", shelves: [{ id: "sh_main", name: "Étagère principale", capacity: 12, style: "oak" }] }],
+  bars: [{ id: "main", name: "Mon Bar", shelves: [{ id: "sh_main", name: "Étagère principale", style: "oak" }] }],
   spirits: [],
   tasting_log: [],
   exit_log: [],
@@ -204,9 +204,9 @@ modalCard._data = modalCard._projectData({
     id: "main",
     name: "Mon Bar",
     shelves: [
-      { id: "sh1", name: "Principale", style: "oak", capacity: 12 },
-      { id: "sh2", name: "Supérieure", style: "oak", capacity: 12 },
-      { id: "sh3", name: "Inférieure", style: "oak", capacity: 12 },
+      { id: "sh1", name: "Principale", style: "oak" },
+      { id: "sh2", name: "Supérieure", style: "oak" },
+      { id: "sh3", name: "Inférieure", style: "oak" },
     ],
   }],
   spirits: [],
@@ -300,7 +300,7 @@ assert.ok(shadowHtml.includes("sp-head-utils") && shadowHtml.includes("sp-stat-s
 const soonCard = new Card();
 soonCard.setConfig({ title: "Mon Bar" });
 soonCard._data = soonCard._projectData({
-  bars: [{ id: "main", name: "Mon Bar", shelves: [{ id: "sh1", name: "Haut", capacity: 12, style: "oak" }] }],
+  bars: [{ id: "main", name: "Mon Bar", shelves: [{ id: "sh1", name: "Haut", style: "oak" }] }],
   spirits: [
     { id: "s1", bar_id: "main", shelf_id: "sh1", position: 0, name: "Gouden Carolus", category: "whisky", status: "opened", fill_level: 25, opened_date: new Date().toISOString().slice(0, 10), price: 45 },
     { id: "s2", bar_id: "main", shelf_id: "sh1", position: 1, name: "Bowmore 12", category: "whisky", status: "opened", fill_level: 75, opened_date: new Date().toISOString().slice(0, 10), price: 45 },
@@ -514,5 +514,73 @@ assert.ok(enInvHtml.includes("Visual Bar Inventory") && enInvHtml.includes("neve
 
 const enSetHtml = enCard._settingsHTML();
 assert.ok(enSetHtml.includes("Bar Settings") || enSetHtml.includes("Manage Bar"), "Settings modal renders in English");
+assert.ok(!enSetHtml.includes("cap."), "Settings modal no longer displays static shelf capacity");
+assert.ok(enSetHtml.includes("btl."), "Settings modal displays live bottle count per shelf in English");
+
+// Dynamic shelf counters: unfiltered shows "N bout." without "/ 12", filtered shows "k / N bout."
+assert.ok(soonHtml.includes("<span>2 bout.</span>") && !soonHtml.includes("/ 12"), "Unfiltered shelf shows dynamic bottle count without fixed capacity");
+soonCard._quickFilter = "urgent";
+soonCard._render();
+assert.ok(soonCard.shadowRoot.innerHTML.includes("<span>1 / 2 bout.</span>"), "Filtered shelf shows matched / total bottles on shelf");
+assert.ok(soonCard._settingsHTML().includes("2 bout.") && !soonCard._settingsHTML().includes("cap."), "Settings modal shows dynamic bottle count per shelf in French");
+
+// Inline bar & shelf rename UI (works even with a single bar / single shelf, FR & EN)
+const singleSetHtml = soonCard._settingsHTML();
+assert.ok(singleSetHtml.includes('data-shedit="sh1"') && singleSetHtml.includes('data-bedit="main"'), "Single shelf and single bar still expose inline rename buttons");
+const editShelfHtml = soonCard._settingsHTML({ editShelfId: "sh1" });
+assert.ok(
+  editShelfHtml.includes('id="st-shedit-name"')
+    && editShelfHtml.includes('value="Haut"')
+    && editShelfHtml.includes('id="st-shedit-style"')
+    && editShelfHtml.includes('id="st-shedit-save"')
+    && editShelfHtml.includes('id="st-shedit-cancel"'),
+  "Shelf inline edit renders name input, style selector, save and cancel buttons"
+);
+const editBarHtml = soonCard._settingsHTML({ editBarId: "main" });
+assert.ok(
+  editBarHtml.includes('id="st-bedit-name"')
+    && editBarHtml.includes('value="Mon Bar"')
+    && editBarHtml.includes('id="st-bedit-save"')
+    && editBarHtml.includes('id="st-bedit-cancel"'),
+  "Bar inline edit renders name input, save and cancel buttons"
+);
+assert.ok(enCard._settingsHTML().includes('title="Rename"') && enCard._settingsHTML({ editBarId: "main" }).includes('title="Save"'), "Inline rename buttons translate in English");
+
+// Bind test: saving shelf edit invokes update_shelf, saving bar edit invokes rename_bar
+const calledServices = [];
+const mockRenameCard = new Card();
+mockRenameCard.setConfig({ title: "Mon Bar" });
+mockRenameCard._data = soonCard._data;
+mockRenameCard._openModal = () => {};
+mockRenameCard._showToast = () => {};
+mockRenameCard._callService = async (svc, payload) => { calledServices.push({ svc, payload }); return true; };
+
+const makeMockBox = (values) => {
+  const listeners = {};
+  return {
+    querySelector(sel) {
+      if (sel in values) return { value: values[sel], addEventListener(ev, fn) { listeners[sel + ":" + ev] = fn; }, focus() {}, select() {} };
+      return { addEventListener(ev, fn) { listeners[sel + ":" + ev] = fn; } };
+    },
+    querySelectorAll() { return []; },
+    async trigger(sel, ev = "click") { if (listeners[sel + ":" + ev]) await listeners[sel + ":" + ev]({ key: "Enter", preventDefault() {}, stopPropagation() {} }); },
+  };
+};
+
+const shelfBox = makeMockBox({ "#st-shedit-name": "Étagère Haute", "#st-shedit-style": "walnut" });
+mockRenameCard._bindSettingsModal(shelfBox, { editShelfId: "sh1" });
+await shelfBox.trigger("#st-shedit-save");
+assert.deepEqual(calledServices[0], {
+  svc: "update_shelf",
+  payload: { bar_id: "main", shelf_id: "sh1", name: "Étagère Haute", style: "walnut" },
+}, "Saving shelf rename calls update_shelf with bar_id, shelf_id, name, style");
+
+const barBox = makeMockBox({ "#st-bedit-name": "Bar du Salon" });
+mockRenameCard._bindSettingsModal(barBox, { editBarId: "main" });
+await barBox.trigger("#st-bedit-save");
+assert.deepEqual(calledServices[1], {
+  svc: "rename_bar",
+  payload: { bar_id: "main", name: "Bar du Salon" },
+}, "Saving bar rename calls rename_bar with bar_id and name");
 
 console.log("ALL SPIRITUEUX JS CARD TESTS PASSED");
