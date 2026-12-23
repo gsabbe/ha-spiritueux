@@ -473,7 +473,7 @@ def compute_infinity_stats(bottle: dict[str, Any]) -> dict[str, Any]:
         grp = by_name.setdefault(nm, {"ml": 0, "abv_ml": 0.0})
         grp["ml"] += vol
         grp["abv_ml"] += vol * abv
-    fill_pct = min(100, int(round(100 * total_ml / target_vol))) if target_vol > 0 else 0
+    fill_pct = min(100, round(100 * total_ml / target_vol)) if target_vol > 0 else 0
     avg_abv = round(abv_weighted / total_ml, 1) if total_ml > 0 else 0.0
     composition = sorted(
         [
@@ -555,7 +555,7 @@ def compute_palate_profile(
     top_aromas: list[tuple[str, int]] = []
     if total_ar > 0:
         top_aromas = [
-            (ax, int(round(100 * val / total_ar)))
+            (ax, round(100 * val / total_ar))
             for ax, val in sorted(aroma_acc.items(), key=lambda x: -x[1])
         ]
 
@@ -819,10 +819,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Initialise l'intégration Spiritueux."""
     hass.data.setdefault(DOMAIN, {})
     data = await hass.async_add_executor_job(_load, hass)
-    if entry.data.get("bar_name") and data.get("bars"):
-        if data["bars"][0].get("id") == "main" and data["bars"][0].get("name") == "Mon Bar":
-            data["bars"][0]["name"] = entry.data["bar_name"]
-            await hass.async_add_executor_job(_save, hass, data)
+    if (
+        entry.data.get("bar_name")
+        and data.get("bars")
+        and data["bars"][0].get("id") == "main"
+        and data["bars"][0].get("name") == "Mon Bar"
+    ):
+        data["bars"][0]["name"] = entry.data["bar_name"]
+        await hass.async_add_executor_job(_save, hass, data)
 
     gemini_key = entry.options.get("gemini_api_key", entry.data.get("gemini_api_key", ""))
     hass.data[DOMAIN]["data"] = data
@@ -1474,7 +1478,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             target["my_comment"] = str(call.data["comment"] or "").strip()
         if "serve_mode" in call.data:
             target["serve_mode"] = str(call.data["serve_mode"] or "Pur").strip()
-        if "date" in call.data and call.data["date"]:
+        if call.data.get("date"):
             target["date"] = str(call.data["date"]).strip()
         if bool(call.data.get("pending_review", False)):
             target["pending_review"] = True

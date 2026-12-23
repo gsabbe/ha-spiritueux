@@ -94,7 +94,7 @@ def _install_ha_stubs() -> None:
 
 _install_ha_stubs()
 
-from custom_components.spiritueux import (  # noqa: E402
+from custom_components.spiritueux import (
     _build_spirit_record,
     _bump_ai_usage,
     _normalize_data,
@@ -112,19 +112,19 @@ from custom_components.spiritueux import (  # noqa: E402
     remove_wishlist_item,
     reorder_bar_shelves,
 )
-from custom_components.spiritueux.config_flow import (  # noqa: E402
+from custom_components.spiritueux.config_flow import (
     PASSWORD_SELECTOR,
     SpiritueuxConfigFlow,
     SpiritueuxOptionsFlow,
 )
-from custom_components.spiritueux.const import (  # noqa: E402
+from custom_components.spiritueux.const import (
     ERR_INVALID_KEY,
     ERR_NOT_FOUND,
     ERR_UNAVAILABLE,
     compute_conservation_status,
     remaining_bottle_value,
 )
-from custom_components.spiritueux.gemini import (  # noqa: E402
+from custom_components.spiritueux.gemini import (
     _GEMINI_MODELS,
     _clean_shelf_bottle,
     _clean_spirit_dict,
@@ -138,7 +138,7 @@ from custom_components.spiritueux.gemini import (  # noqa: E402
     lookup_barcode_spirit,
     validate_gemini_api_key,
 )
-from custom_components.spiritueux.sensor import (  # noqa: E402
+from custom_components.spiritueux.sensor import (
     SpiritueuxBottlesSensor,
     SpiritueuxToFinishSensor,
     compute_stats,
@@ -705,7 +705,7 @@ class TestDataAndSensors(unittest.TestCase):
             s_ok = _Sess([_Resp(200, {"models": []})])
             with patch("custom_components.spiritueux.gemini.async_get_clientsession", return_value=s_ok):
                 self.assertIsNone(await validate_gemini_api_key(object(), "AIzaTestValidKey123456"))
-                _, url, kw = s_ok.calls[0]
+                _, _url, kw = s_ok.calls[0]
                 self.assertEqual(kw["headers"]["x-goog-api-key"], "AIzaTestValidKey123456")
                 self.assertNotIn("key", kw.get("params", {}))
 
@@ -713,7 +713,7 @@ class TestDataAndSensors(unittest.TestCase):
             with patch("custom_components.spiritueux.gemini.async_get_clientsession", return_value=s_403):
                 self.assertEqual(await validate_gemini_api_key(object(), "bad"), "invalid_auth")
 
-            s_to = _Sess([asyncio.TimeoutError()])
+            s_to = _Sess([TimeoutError()])
             with patch("custom_components.spiritueux.gemini.async_get_clientsession", return_value=s_to):
                 self.assertEqual(await validate_gemini_api_key(object(), "k"), "cannot_connect")
 

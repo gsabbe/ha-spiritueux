@@ -144,7 +144,7 @@ async def validate_gemini_api_key(hass: HomeAssistant, api_key: str) -> str | No
             if resp.status in (400, 401, 403):
                 return "invalid_auth"
             return "cannot_connect"
-    except asyncio.TimeoutError:
+    except TimeoutError:
         return "cannot_connect"
     except Exception:
         return "cannot_connect"
@@ -171,9 +171,7 @@ async def discover_gemini_models(hass: HomeAssistant, api_key: str) -> bool:
             if resp.status == 400:
                 txt = await resp.text()
                 _LOGGER.warning("Spiritueux — découverte modèles Gemini : HTTP 400 (%s)", txt[:180])
-                if "API_KEY_INVALID" in txt or "API key not valid" in txt:
-                    return False
-                return True
+                return not ("API_KEY_INVALID" in txt or "API key not valid" in txt)
             if resp.status != 200:
                 _LOGGER.warning("Spiritueux — découverte modèles Gemini : HTTP %s", resp.status)
                 return True
@@ -288,7 +286,7 @@ async def _gemini_call(
                     continue
                 _LOGGER.warning("%s (%s): HTTP %s", label, model, resp.status)
                 last_err = ERR_UNAVAILABLE
-        except asyncio.TimeoutError:
+        except TimeoutError:
             _LOGGER.warning("%s (%s): délai dépassé (%ss)", label, model, timeout_s)
             last_err = ERR_TIMEOUT
         except Exception as exc:

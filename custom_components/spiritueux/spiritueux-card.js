@@ -3766,7 +3766,7 @@ class SpiritueuxCard extends HTMLElement {
       out.innerHTML = `
         <div class="spm-jrow spm-jrow--click" data-pick-open="${esc(pick.id)}" style="border-color:#d49b4b">
           <div>
-            <b>🎲 ${esc(pick.name)}</b> ${pick.status === "opened" ? `<span class="spm-badge">${pick.fill_level}%</span>` : `<span class="spm-badge">🔒</span>`}
+            <b>🎲 ${esc(pick.name)}</b> ${pick.status === "opened" ? `<span class="spm-badge">${esc(pick.fill_level)}%</span>` : `<span class="spm-badge">🔒</span>`}
             <div class="spm-muted">${[pick.substyle, pick.age, pick.abv ? `${pick.abv}%` : "", this._barNameOf(pick)].filter(Boolean).map(esc).join(" · ")}</div>
             ${pick.serving_advice ? `<div class="spm-muted">🥃 ${esc(pick.serving_advice)}</div>` : ""}
           </div>
@@ -3817,7 +3817,7 @@ class SpiritueuxCard extends HTMLElement {
             (items.length ? items.map(({ rec, sp }) => `
               <div class="spm-jrow spm-jrow--click" data-rec-open="${esc(sp.id)}">
                 <div>
-                  <b>${esc(sp.name)}</b> ${sp.status === "opened" ? `<span class="spm-badge">${sp.fill_level}%</span>` : `<span class="spm-badge">🔒</span>`}
+                  <b>${esc(sp.name)}</b> ${sp.status === "opened" ? `<span class="spm-badge">${esc(sp.fill_level)}%</span>` : `<span class="spm-badge">🔒</span>`}
                   ${rec.reason ? `<div class="spm-muted" style="margin-top:3px">${esc(rec.reason)}</div>` : ""}
                   ${rec.serving ? `<div class="spm-muted">🥃 ${esc(rec.serving)}</div>` : ""}
                   ${rec.pairing ? `<div class="spm-muted">🍫 ${esc(rec.pairing)}</div>` : ""}
@@ -3855,7 +3855,7 @@ class SpiritueuxCard extends HTMLElement {
           ${steps.map(({ st, sp }) => `
             <div class="spm-jrow spm-jrow--click" data-rec-open="${esc(sp.id)}">
               <div>
-                <b>${esc(this._t("flight_glass", { n: st.order }))} · ${esc(sp.name)}</b> ${sp.abv ? `<span class="spm-badge">${sp.abv}%</span>` : ""}
+                <b>${esc(this._t("flight_glass", { n: st.order }))} · ${esc(sp.name)}</b> ${sp.abv ? `<span class="spm-badge">${esc(sp.abv)}%</span>` : ""}
                 <div class="spm-muted">${esc(st.why || "")}</div>
                 ${st.focus ? `<div class="spm-muted">${esc(this._t("flight_focus", { txt: st.focus }))}</div>` : ""}
               </div>
@@ -4114,7 +4114,7 @@ class SpiritueuxCard extends HTMLElement {
           ${suggs.map((s, idx) => `
             <div class="spm-card">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-                <span><b>🛒 ${esc(s.name)}</b> ${s.est_price ? `<span class="spm-badge">~${s.est_price} €</span>` : ""}</span>
+                <span><b>🛒 ${esc(s.name)}</b> ${s.est_price ? `<span class="spm-badge">~${esc(s.est_price)} €</span>` : ""}</span>
                 <button type="button" class="spm-btn" data-audwl="${idx}" style="padding:3px 8px;font-size:0.74rem">${esc(this._t("add_wishlist_btn"))}</button>
               </div>
               <div class="spm-muted">${esc(s.style || s.category || "")}</div>

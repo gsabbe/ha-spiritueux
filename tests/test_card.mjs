@@ -583,4 +583,48 @@ assert.deepEqual(calledServices[1], {
   payload: { bar_id: "main", name: "Bar du Salon" },
 }, "Saving bar rename calls rename_bar with bar_id and name");
 
+// Anti-XSS regression: HTML metacharacters in spirit fields must be escaped everywhere
+const xssPayload = '<img src=x onerror="alert(1)">';
+const xssSpirit = {
+  id: "sp_xss",
+  bar_id: "main",
+  shelf_id: "sh1",
+  position: 0,
+  name: `Whisky ${xssPayload}`,
+  category: "whisky",
+  substyle: `Single Malt ${xssPayload}`,
+  region: `Islay ${xssPayload}`,
+  age: `12 ${xssPayload}`,
+  abv: 46,
+  tasting_notes: `Notes ${xssPayload}`,
+  status: "opened",
+  fill_level: 75,
+};
+const xssCard = new Card();
+xssCard.setConfig({ title: "Mon Bar" });
+xssCard._data = xssCard._projectData({
+  bars: [{ id: "main", name: "Mon Bar", shelves: [{ id: "sh1", name: "Haut", style: "oak" }] }],
+  spirits: [xssSpirit],
+  tasting_log: [],
+  exit_log: [],
+});
+xssCard._render();
+const xssShelfHtml = xssCard.shadowRoot.innerHTML;
+xssCard._view = "list";
+xssCard._render();
+const xssListHtml = xssCard.shadowRoot.innerHTML;
+xssCard._guestMode = true;
+xssCard._render();
+const xssGuestHtml = xssCard.shadowRoot.innerHTML;
+const xssDetailHtml = xssCard._detailHTML(xssSpirit);
+for (const [label, html] of [
+  ["shelf", xssShelfHtml],
+  ["list", xssListHtml],
+  ["guest", xssGuestHtml],
+  ["detail", xssDetailHtml],
+]) {
+  assert.ok(!html.includes("<img src=x"), `XSS payload must be escaped in ${label} view`);
+  assert.ok(html.includes("&lt;img src=x"), `Escaped entity must appear in ${label} view`);
+}
+
 console.log("ALL SPIRITUEUX JS CARD TESTS PASSED");

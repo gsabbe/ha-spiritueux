@@ -265,7 +265,7 @@ def compute_conservation_status(
         months_open = max(0.0, round((ref_today - opened_dt).days / 30.4375, 1))
 
     remaining = round(effective - months_open, 1)
-    months_lbl = int(round(months_open)) if months_open >= 1 else round(months_open, 1)
+    months_lbl = round(months_open) if months_open >= 1 else round(months_open, 1)
 
     if remaining <= 0 or (fill <= 15 and months_open >= 2):
         state = "urgent"
@@ -285,15 +285,15 @@ def compute_conservation_status(
         state = "soon"
         if fill <= 25:
             reason = (
-                f"Niveau bas ({fill}%) · ouverte depuis {months_lbl} mois — à finir sous {max(0, int(round(remaining)))} mois"
+                f"Niveau bas ({fill}%) · ouverte depuis {months_lbl} mois — à finir sous {max(0, round(remaining))} mois"
                 if is_fr
-                else f"Low fill ({fill}%) · open {months_lbl} mo — finish within {max(0, int(round(remaining)))} mo"
+                else f"Low fill ({fill}%) · open {months_lbl} mo — finish within {max(0, round(remaining))} mo"
             )
         else:
             reason = (
-                f"Ouverte depuis {months_lbl} mois · reste ~{max(1, int(round(remaining)))} mois conseillés"
+                f"Ouverte depuis {months_lbl} mois · reste ~{max(1, round(remaining))} mois conseillés"
                 if is_fr
-                else f"Open {months_lbl} mo · ~{max(1, int(round(remaining)))} mo recommended left"
+                else f"Open {months_lbl} mo · ~{max(1, round(remaining))} mo recommended left"
             )
     else:
         state = "ok"
