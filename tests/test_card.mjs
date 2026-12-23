@@ -627,4 +627,148 @@ for (const [label, html] of [
   assert.ok(html.includes("&lt;img src=x"), `Escaped entity must appear in ${label} view`);
 }
 
+// v1.10.0 Guest Mode layout: badge sits under bottle inside .sp-lrow-left, no .sp-lrow-right
+assert.ok(
+  xssGuestHtml.includes('class="sp-lrow sp-lrow--guest"')
+    && xssGuestHtml.includes('class="sp-lrow-left"')
+    && !xssGuestHtml.includes('class="sp-lrow-right"')
+    && xssGuestHtml.includes('class="sp-lrow-notes"'),
+  "Guest Mode stacks bottle and status badge on the left and removes right column"
+);
+const gCardOpts = new Card();
+gCardOpts.setConfig({ title: "Bar", guest_mode: true, guest_show_status: false, guest_only_opened: true });
+gCardOpts._guestMode = true;
+gCardOpts._data = gCardOpts._projectData({
+  bars: [{ id: "main", name: "Salon", shelves: [{ id: "sh1", name: "Haut", style: "oak" }] }],
+  spirits: [
+    { id: "o1", bar_id: "main", shelf_id: "sh1", name: "Open Bottle", category: "whisky", status: "opened", fill_level: 60 },
+    { id: "s1", bar_id: "main", shelf_id: "sh1", name: "Sealed Bottle", category: "whisky", status: "sealed", fill_level: 100 },
+  ],
+  tasting_log: [],
+  exit_log: [],
+});
+gCardOpts._render();
+const gOptHtml = gCardOpts.shadowRoot.innerHTML;
+assert.ok(gOptHtml.includes("Open Bottle") && !gOptHtml.includes("Sealed Bottle"), "guest_only_opened filters out sealed bottles");
+assert.ok(!gOptHtml.includes("guest_open_badge") && !gOptHtml.includes("Ouverte</span>"), "guest_show_status: false hides status badge");
+assert.ok(gOptHtml.includes("sp-lrow-left--nobadge"), "guest_show_status: false shrinks left bottle column");
+
+// v1.10.0 Visual shape picker (14 silhouettes, FR & EN labels, no <select id="f-shape">)
+const formAddHtml = modalCard._addModalHTML({ edit: { id: "x", name: "Nikka FTB", category: "whisky", bottle_shape: "square", liquid_color: "#b86a1f" } });
+assert.ok(!formAddHtml.includes('<select class="spm-select" id="f-shape">'), "Shape field replaced select dropdown with visual picker");
+assert.ok(formAddHtml.includes('id="f-shape" value="square"') && formAddHtml.includes('data-shape="square"') && formAddHtml.includes('data-shape="potstill"'), "Visual shape picker renders all 14 shapes including square and potstill");
+assert.ok(formAddHtml.includes("Carrée") && formAddHtml.includes("Alambic") && formAddHtml.includes("Apothicaire"), "Shape labels render in French");
+assert.equal((formAddHtml.match(/data-shape="/g) || []).length, 14, "Visual shape picker renders exactly 14 bottle silhouettes");
+const enFormAddHtml = enCard._addModalHTML({ edit: { id: "x", name: "Nikka FTB", category: "whisky", bottle_shape: "potstill" } });
+assert.ok(enFormAddHtml.includes("Square") && enFormAddHtml.includes("Pot Still") && enFormAddHtml.includes("Apothecary"), "Shape labels render in English");
+
+// v1.10.0 Color themes: _projectData preserves theme, data.theme default, YAML override, Guest Mode, and Settings swatch click
+const thCard = new Card();
+thCard.setConfig({ title: "Bar" });
+thCard._data = thCard._projectData({ bars: [{ id: "main", name: "Bar", shelves: [{ id: "sh1", name: "H", style: "oak" }] }], spirits: [], theme: "emerald" });
+assert.equal(thCard._data.theme, "emerald", "_projectData must preserve backend theme");
+thCard._render();
+assert.ok(thCard.shadowRoot.innerHTML.includes('<div class="sp-card" data-theme="emerald">'), "Card root applies persisted backend theme");
+thCard._guestMode = true;
+thCard._render();
+assert.ok(thCard.shadowRoot.innerHTML.includes('<div class="sp-card" data-theme="emerald">'), "Guest Mode applies persisted backend theme");
+thCard._guestMode = false;
+thCard.setConfig({ title: "Bar", theme: "cream" });
+thCard._render();
+assert.ok(thCard.shadowRoot.innerHTML.includes('<div class="sp-card" data-theme="cream">'), "Card YAML theme overrides persisted backend theme");
+const thSetHtml = thCard._settingsHTML();
+assert.equal((thSetHtml.match(/data-theme-pick="/g) || []).length, 5, "Settings modal renders 5 theme swatches");
+assert.ok(thSetHtml.includes("Surchargé par la configuration YAML"), "Settings modal hints when YAML overrides theme");
+
+// Click binding test: picking midnight calls set_theme, persists via _projectData, shows toast on body, reopens Settings with midnight active
+const thCalls = [];
+let reopenedSettings = false;
+const thClickCard = new Card();
+thClickCard.setConfig({ title: "Bar" });
+thClickCard._data = thClickCard._projectData({ bars: [{ id: "main", name: "Bar", shelves: [{ id: "sh1", name: "H", style: "oak" }] }], spirits: [], theme: "speyside" });
+const bodyAppended = [];
+const origAppend = sandbox.document.body.appendChild;
+sandbox.document.body.appendChild = (el) => { bodyAppended.push(el); };
+thClickCard._callService = async (svc, payload) => {
+  thCalls.push({ svc, payload });
+  thClickCard._data = thClickCard._projectData({ bars: thClickCard._data.bars, spirits: [], theme: payload.theme });
+  return true;
+};
+thClickCard._openModal = (t) => { if (t === "settings") reopenedSettings = true; };
+let midnightClick = null;
+const thBox = {
+  querySelector() { return null; },
+  querySelectorAll(sel) {
+    if (sel === "[data-theme-pick]") {
+      return [{ dataset: { themePick: "midnight" }, addEventListener(ev, fn) { if (ev === "click") midnightClick = fn; } }];
+    }
+    return [];
+  },
+};
+thClickCard._bindSettingsModal(thBox, {});
+assert.ok(midnightClick, "Theme swatch click listener bound");
+await midnightClick();
+sandbox.document.body.appendChild = origAppend;
+assert.deepEqual(thCalls[0], { svc: "set_theme", payload: { theme: "midnight" } }, "Clicking swatch calls set_theme");
+assert.equal(thClickCard._themeId(), "midnight", "Card theme updates to midnight after _projectData");
+assert.ok(reopenedSettings, "Settings modal reopens after saving theme");
+assert.ok(bodyAppended.some((el) => el.id === "sp-global-toast"), "Toast renders on document.body above modal overlay");
+assert.ok(thClickCard._settingsHTML().includes('class="spm-theme-btn active" data-theme-pick="midnight"'), "Active theme swatch highlights midnight");
+
+// v1.10.0 Guest Mode options persisted in Bar Settings (with optional YAML overrides)
+const gSetCard = new Card();
+gSetCard.setConfig({ title: "Bar", guest_mode: true });
+gSetCard._data = gSetCard._projectData({
+  bars: [{ id: "main", name: "Salon", shelves: [{ id: "sh1", name: "Haut", style: "oak" }] }],
+  spirits: [
+    { id: "o1", bar_id: "main", shelf_id: "sh1", name: "Open Bottle", category: "whisky", status: "opened", fill_level: 60 },
+    { id: "s1", bar_id: "main", shelf_id: "sh1", name: "Sealed Bottle", category: "whisky", status: "sealed", fill_level: 100 },
+  ],
+  guest_show_status: false,
+  guest_only_opened: true,
+});
+assert.equal(gSetCard._data.guest_show_status, false, "_projectData preserves guest_show_status: false");
+assert.equal(gSetCard._data.guest_only_opened, true, "_projectData preserves guest_only_opened: true");
+gSetCard._render();
+const gBackendHtml = gSetCard.shadowRoot.innerHTML;
+assert.ok(gBackendHtml.includes("Open Bottle") && !gBackendHtml.includes("Sealed Bottle"), "Backend guest_only_opened filters sealed bottles without YAML");
+assert.ok(gBackendHtml.includes('class="sp-lrow-left sp-lrow-left--nobadge"') && !gBackendHtml.includes("Ouverte</span>"), "Backend guest_show_status: false hides status badge without YAML");
+const gSetHtmlFr = gSetCard._settingsHTML();
+assert.ok(gSetHtmlFr.includes("Mode invité (carte du bar)") && gSetHtmlFr.includes('id="st-guest-status"') && gSetHtmlFr.includes('id="st-guest-opened"'), "Settings modal renders Guest Mode toggles in French");
+assert.ok(!gSetHtmlFr.includes('id="st-guest-status" checked') && gSetHtmlFr.includes('id="st-guest-opened" checked'), "Toggle states reflect persisted backend flags");
+const gSetHtmlEn = enCard._settingsHTML();
+assert.ok(gSetHtmlEn.includes("Guest Mode (Bar Menu)") && gSetHtmlEn.includes("Show status badge (Open / On request)") && gSetHtmlEn.includes("Show only opened bottles"), "Settings modal renders Guest Mode toggles in English");
+// YAML override wins over backend
+gSetCard.setConfig({ title: "Bar", guest_mode: true, guest_show_status: true, guest_only_opened: false });
+gSetCard._render();
+assert.ok(gSetCard.shadowRoot.innerHTML.includes("Sealed Bottle") && !gSetCard.shadowRoot.innerHTML.includes('class="sp-lrow-left sp-lrow-left--nobadge"'), "YAML guest options override persisted backend options");
+assert.ok(gSetCard._settingsHTML().includes("Surchargé par la configuration YAML"), "Settings hints when YAML overrides Guest Mode options");
+// Bind test: toggling #st-guest-status and #st-guest-opened calls set_guest_options and shows toast
+const gOptCalls = [];
+const gToasts = [];
+const gBindCard = new Card();
+gBindCard.setConfig({ title: "Bar" });
+gBindCard._data = gSetCard._data;
+gBindCard._callService = async (svc, payload) => { gOptCalls.push({ svc, payload }); return true; };
+gBindCard._showToast = (kind, msg) => gToasts.push({ kind, msg });
+gBindCard._openModal = () => {};
+const gListeners = {};
+const gBox = {
+  querySelector(sel) {
+    if (sel === "#st-guest-status" || sel === "#st-guest-opened") {
+      return { addEventListener(ev, fn) { gListeners[sel + ":" + ev] = fn; } };
+    }
+    return null;
+  },
+  querySelectorAll() { return []; },
+};
+gBindCard._bindSettingsModal(gBox, {});
+await gListeners["#st-guest-status:change"]({ target: { checked: false } });
+await gListeners["#st-guest-opened:change"]({ target: { checked: true } });
+assert.deepEqual(gOptCalls, [
+  { svc: "set_guest_options", payload: { guest_show_status: false } },
+  { svc: "set_guest_options", payload: { guest_only_opened: true } },
+], "Toggling Guest Mode switches calls set_guest_options");
+assert.equal(gToasts.length, 2, "Guest Mode toggle shows confirmation toast");
+
 console.log("ALL SPIRITUEUX JS CARD TESTS PASSED");

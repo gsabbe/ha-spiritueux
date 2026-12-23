@@ -28,6 +28,7 @@ from .const import (
     PANTRY_LABELS_EN,
     SHELF_STYLES,
     VALID_SHAPES,
+    VALID_THEMES,
     VERSION,
 )
 from .gemini import (
@@ -91,6 +92,10 @@ def _normalize_data(data: dict[str, Any] | None) -> dict[str, Any]:
     d.setdefault("infinity_bottles", [])
     d.setdefault("pantry", [])
     d.setdefault("favorite_cocktails", [])
+    if d.get("theme") not in VALID_THEMES:
+        d["theme"] = "speyside"
+    d["guest_show_status"] = bool(d.get("guest_show_status", True))
+    d["guest_only_opened"] = bool(d.get("guest_only_opened", False))
     return d
 
 
@@ -1699,6 +1704,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if remove_favorite_cocktail_from_data(d, str(call.data.get("cocktail_id") or "")):
             await _persist(d)
 
+    async def svc_set_theme(call: ServiceCall) -> None:
+        theme = str(call.data.get("theme") or "").strip().lower()
+        if theme not in VALID_THEMES:
+            raise HomeAssistantError(f"Thème invalide : {theme}")
+        d = _get()
+        d["theme"] = theme
+        await _persist(d)
+
+    async def svc_set_guest_options(call: ServiceCall) -> None:
+        d = _get()
+        changed = False
+        if "guest_show_status" in call.data:
+            d["guest_show_status"] = bool(call.data["guest_show_status"])
+            changed = True
+        if "guest_only_opened" in call.data:
+            d["guest_only_opened"] = bool(call.data["guest_only_opened"])
+            changed = True
+        if changed:
+            await _persist(d)
+
     services = {
         "add_spirit": svc_add_spirit,
         "add_spirits_batch": svc_add_spirits_batch,
@@ -1727,6 +1752,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "set_pantry": svc_set_pantry,
         "add_favorite_cocktail": svc_add_favorite_cocktail,
         "remove_favorite_cocktail": svc_remove_favorite_cocktail,
+        "set_theme": svc_set_theme,
+        "set_guest_options": svc_set_guest_options,
     }
     for sname, handler in services.items():
         hass.services.async_register(DOMAIN, sname, handler)
@@ -1748,7 +1775,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "remove_shelf", "reorder_shelves", "move_spirit",
             "add_wishlist", "remove_wishlist", "wishlist_to_bar",
             "add_infinity", "add_infinity_pour", "remove_infinity", "set_pantry",
-            "add_favorite_cocktail", "remove_favorite_cocktail",
+            "add_favorite_cocktail", "remove_favorite_cocktail", "set_theme", "set_guest_options",
         ):
             hass.services.async_remove(DOMAIN, sname)
     return unload_ok

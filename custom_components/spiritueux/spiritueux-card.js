@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.9.0
+ * Spiritueux Card v1.10.0
  * Spirits collection manager for Home Assistant (FR / EN)
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.9.0";
+const CARD_VERSION = "1.10.0";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                label_en: "Whisky",             emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -488,6 +488,32 @@ const I18N = {
     set_cancel: "Annuler",
     set_shelf_updated_toast: "✅ Étagère mise à jour",
     set_bar_renamed_toast: "✅ Bar renommé",
+    set_theme_hdr: "Thème visuel",
+    set_theme_yaml_hint: "Surchargé par la configuration YAML de cette carte.",
+    set_theme_saved_toast: "✅ Thème appliqué",
+    set_guest_hdr: "Mode invité (carte du bar)",
+    set_guest_show_status: "Afficher le statut (Ouverte / Sur demande)",
+    set_guest_only_opened: "Afficher uniquement les bouteilles ouvertes",
+    set_guest_saved_toast: "✅ Options du mode invité enregistrées",
+    theme_speyside: "Speyside",
+    theme_midnight: "Minuit",
+    theme_emerald: "Émeraude",
+    theme_graphite: "Graphite",
+    theme_cream: "Clair",
+    shape_whisky: "Classique",
+    shape_rum: "Rhum",
+    shape_gin: "Gin",
+    shape_tall: "Haute",
+    shape_decanter: "Carafe",
+    shape_tequila: "Tequila",
+    shape_liqueur: "Liqueur",
+    shape_wine: "Vin",
+    shape_square: "Carrée",
+    shape_flask: "Flasque",
+    shape_bulbous: "Ventrue",
+    shape_apothecary: "Apothicaire",
+    shape_slim: "Élancée",
+    shape_potstill: "Alambic",
     set_up: "Monter",
     set_down: "Descendre",
     set_del: "Supprimer",
@@ -893,6 +919,32 @@ const I18N = {
     set_cancel: "Cancel",
     set_shelf_updated_toast: "✅ Shelf updated",
     set_bar_renamed_toast: "✅ Bar renamed",
+    set_theme_hdr: "Color theme",
+    set_theme_yaml_hint: "Overridden by this card's YAML config.",
+    set_theme_saved_toast: "✅ Theme applied",
+    set_guest_hdr: "Guest Mode (Bar Menu)",
+    set_guest_show_status: "Show status badge (Open / On request)",
+    set_guest_only_opened: "Show only opened bottles",
+    set_guest_saved_toast: "✅ Guest mode options saved",
+    theme_speyside: "Speyside",
+    theme_midnight: "Midnight",
+    theme_emerald: "Emerald",
+    theme_graphite: "Graphite",
+    theme_cream: "Light",
+    shape_whisky: "Classic",
+    shape_rum: "Rum",
+    shape_gin: "Gin",
+    shape_tall: "Tall",
+    shape_decanter: "Decanter",
+    shape_tequila: "Tequila",
+    shape_liqueur: "Liqueur",
+    shape_wine: "Wine",
+    shape_square: "Square",
+    shape_flask: "Flask",
+    shape_bulbous: "Bulbous",
+    shape_apothecary: "Apothecary",
+    shape_slim: "Slender",
+    shape_potstill: "Pot Still",
     set_up: "Move up",
     set_down: "Move down",
     set_del: "Delete",
@@ -923,6 +975,9 @@ const DEFAULT_DATA = () => ({
   infinity_bottles: [],
   pantry: [],
   favorite_cocktails: [],
+  theme: "speyside",
+  guest_show_status: true,
+  guest_only_opened: false,
 });
 
 function esc(s) {
@@ -1052,15 +1107,29 @@ function parseAromaProfile(str) {
   return Object.keys(out).length ? out : null;
 }
 
+const THEMES = {
+  speyside: { swatch: "linear-gradient(135deg,#17120e 55%,#d9a152 100%)" },
+  midnight: { swatch: "linear-gradient(135deg,#0d1420 55%,#e0be78 100%)" },
+  emerald:  { swatch: "linear-gradient(135deg,#0d1915 55%,#dfb45d 100%)" },
+  graphite: { swatch: "linear-gradient(135deg,#1c1c1e 55%,#e3a052 100%)" },
+  cream:    { swatch: "linear-gradient(135deg,#f7f3ec 55%,#a56218 100%)" },
+};
+
 const SHAPE_PATHS = {
-  whisky:   "M25,18 L39,18 L39,35 Q51,42 51,54 L51,118 Q51,124 44,124 L20,124 Q13,124 13,118 L13,54 Q13,42 25,35 Z",
-  rum:      "M26,18 L38,18 L38,32 Q52,38 52,58 L49,117 Q49,124 42,124 L22,124 Q15,124 15,117 L12,58 Q12,38 26,32 Z",
-  gin:      "M25,16 L39,16 L39,34 L50,45 L50,118 Q50,124 43,124 L21,124 Q14,124 14,118 L14,45 L25,34 Z",
-  tall:     "M26,12 L38,12 L38,35 Q48,43 48,54 L48,118 Q48,124 42,124 L22,124 Q16,124 16,118 L16,54 Q16,43 26,35 Z",
-  decanter: "M25,20 L39,20 L39,36 Q55,46 55,80 Q55,118 44,124 L20,124 Q9,118 9,80 Q9,46 25,36 Z",
-  tequila:  "M26,16 L38,16 L38,33 L52,44 L52,118 Q52,124 44,124 L20,124 Q12,124 12,118 L12,44 L26,33 Z",
-  liqueur:  "M25,20 L39,20 L39,36 Q53,48 53,74 L52,116 Q52,124 43,124 L21,124 Q12,124 12,116 L11,74 Q11,48 25,36 Z",
-  wine:     "M26,12 L38,12 L38,44 Q48,54 48,68 L48,119 Q48,124 42,124 L22,124 Q16,124 16,119 L16,68 Q16,54 26,44 Z",
+  whisky:     "M25,18 L39,18 L39,35 Q51,42 51,54 L51,118 Q51,124 44,124 L20,124 Q13,124 13,118 L13,54 Q13,42 25,35 Z",
+  rum:        "M26,18 L38,18 L38,32 Q52,38 52,58 L49,117 Q49,124 42,124 L22,124 Q15,124 15,117 L12,58 Q12,38 26,32 Z",
+  gin:        "M25,16 L39,16 L39,34 L50,45 L50,118 Q50,124 43,124 L21,124 Q14,124 14,118 L14,45 L25,34 Z",
+  tall:       "M26,12 L38,12 L38,35 Q48,43 48,54 L48,118 Q48,124 42,124 L22,124 Q16,124 16,118 L16,54 Q16,43 26,35 Z",
+  decanter:   "M25,20 L39,20 L39,36 Q55,46 55,80 Q55,118 44,124 L20,124 Q9,118 9,80 Q9,46 25,36 Z",
+  tequila:    "M26,16 L38,16 L38,33 L52,44 L52,118 Q52,124 44,124 L20,124 Q12,124 12,118 L12,44 L26,33 Z",
+  liqueur:    "M25,20 L39,20 L39,36 Q53,48 53,74 L52,116 Q52,124 43,124 L21,124 Q12,124 12,116 L11,74 Q11,48 25,36 Z",
+  wine:       "M26,12 L38,12 L38,44 Q48,54 48,68 L48,119 Q48,124 42,124 L22,124 Q16,124 16,119 L16,68 Q16,54 26,44 Z",
+  square:     "M26,18 L38,18 L38,34 L50,42 L50,119 L46,124 L18,124 L14,119 L14,42 L26,34 Z",
+  flask:      "M26,20 L38,20 L38,36 Q55,40 55,58 L54,114 Q54,124 42,124 L22,124 Q10,124 10,114 L9,58 Q9,40 26,36 Z",
+  bulbous:    "M26,18 L38,18 L38,40 Q56,56 56,86 Q56,118 42,124 L22,124 Q8,118 8,86 Q8,56 26,40 Z",
+  apothecary: "M25,22 L39,22 L39,34 Q52,37 52,52 L52,117 Q52,124 44,124 L20,124 Q12,124 12,117 L12,52 Q12,37 25,34 Z",
+  slim:       "M27,10 L37,10 L37,46 Q45,54 45,66 L45,120 Q45,124 40,124 L24,124 Q19,124 19,120 L19,66 Q19,54 27,46 Z",
+  potstill:   "M27,10 L37,10 L37,54 Q57,74 57,102 Q57,124 42,124 L22,124 Q7,124 7,102 Q7,74 27,54 Z",
 };
 
 let _svgUid = 0;
@@ -1121,7 +1190,7 @@ function _bottleLabelArt(variant, clipId) {
     </g>`;
 }
 
-function bottleSVG(spirit, { large = false, compact = false } = {}) {
+function bottleSVG(spirit, { large = false, compact = false, mini = false } = {}) {
   const cat = CATEGORIES[spirit?.category] || CATEGORIES.other;
   const shape = SHAPE_PATHS[spirit?.bottle_shape] ? spirit.bottle_shape : cat.shape;
   const pathD = SHAPE_PATHS[shape] || SHAPE_PATHS.whisky;
@@ -1134,8 +1203,8 @@ function bottleSVG(spirit, { large = false, compact = false } = {}) {
   const clipId = `spclip_${++_svgUid}`;
   const variant = _bottleLabelVariant(spirit, shape);
   const glassFill = variant === "dark" ? "rgba(42,30,20,0.28)" : "rgba(255,232,198,0.16)";
-  const w = large ? 86 : (compact ? 42 : 42);
-  const h = large ? 176 : (compact ? 84 : 84);
+  const w = large ? 86 : (mini ? 28 : (compact ? 42 : 42));
+  const h = large ? 176 : (mini ? 56 : (compact ? 84 : 84));
   const capFill = isOpen ? "#9c6638" : (variant === "dark" ? "#2b1f18" : "#c88f3d");
   const foilFill = isOpen ? "#7a4d28" : "#e0ad58";
   return `
@@ -1181,16 +1250,81 @@ const CARD_CSS = `
   --sp-red:#e05656;
   --sp-orange:#e89b3c;
   --sp-green:#4eb57c;
+  --sp-accent-glow:rgba(217,161,82,0.06);
+  --sp-gold-btn-bg:linear-gradient(180deg,#e0a856,#c98f3c);
+  --sp-gold-btn-bg-hover:linear-gradient(180deg,#e7b262,#d19743);
+  --sp-gold-btn-fg:#19120b;
+  --sp-gold-btn-border:#ecc078;
+  --sp-seg-active-bg:rgba(217,161,82,0.22);
+  --sp-seg-active-fg:#f7e6ce;
+  --sp-seg-active-border:rgba(217,161,82,0.32);
+  --sp-shelf-bg:#1f1712;
+  --sp-btn-subtle-bg:rgba(255,255,255,0.03);
+  --sp-badge-bg:#e59a3c;
+  --sp-badge-fg:#1a1206;
+  --sp-notes-fg:#cfc2b3;
+  --sp-card-shadow:0 12px 30px rgba(0,0,0,0.34);
   font-family:'Inter',system-ui,-apple-system,sans-serif;
   color:var(--sp-text);
 }
 * { box-sizing:border-box; }
 .sp-card {
-  background:radial-gradient(circle at top right, rgba(217,161,82,0.06), transparent 52%), var(--sp-bg);
+  background:radial-gradient(circle at top right, var(--sp-accent-glow), transparent 52%), var(--sp-bg);
   border:1px solid var(--sp-border);
   border-radius:18px;
   padding:14px;
-  box-shadow:0 12px 30px rgba(0,0,0,0.34);
+  box-shadow:var(--sp-card-shadow);
+  color:var(--sp-text);
+}
+.sp-card[data-theme="midnight"] {
+  --sp-bg:#0d1420; --sp-panel:#090f19; --sp-surface:#131d2d; --sp-surface2:#1a273b;
+  --sp-border:rgba(224,190,120,0.20); --sp-border-soft:rgba(224,190,120,0.11);
+  --sp-text:#edf2f8; --sp-muted:#8fa3bd; --sp-gold:#e0be78;
+  --sp-red:#e4636a; --sp-orange:#eba44d; --sp-green:#52bd88;
+  --sp-accent-glow:rgba(224,190,120,0.08);
+  --sp-gold-btn-bg:linear-gradient(180deg,#e6c684,#c8a056);
+  --sp-gold-btn-bg-hover:linear-gradient(180deg,#edd196,#d2aa62);
+  --sp-gold-btn-fg:#0c131f; --sp-gold-btn-border:#f0d69b;
+  --sp-seg-active-bg:rgba(224,190,120,0.20); --sp-seg-active-fg:#f5e7c6; --sp-seg-active-border:rgba(224,190,120,0.34);
+  --sp-shelf-bg:#111a28; --sp-notes-fg:#c9d6e6;
+}
+.sp-card[data-theme="emerald"] {
+  --sp-bg:#0d1915; --sp-panel:#091310; --sp-surface:#13241e; --sp-surface2:#1a3129;
+  --sp-border:rgba(223,180,93,0.22); --sp-border-soft:rgba(223,180,93,0.12);
+  --sp-text:#eef4f0; --sp-muted:#90aba0; --sp-gold:#dfb45d;
+  --sp-red:#e36363; --sp-orange:#eba44a; --sp-green:#59c28c;
+  --sp-accent-glow:rgba(223,180,93,0.09);
+  --sp-gold-btn-bg:linear-gradient(180deg,#e6be6c,#c6973f);
+  --sp-gold-btn-bg-hover:linear-gradient(180deg,#edd082,#d1a24b);
+  --sp-gold-btn-fg:#0a1511; --sp-gold-btn-border:#f0d08a;
+  --sp-seg-active-bg:rgba(223,180,93,0.20); --sp-seg-active-fg:#f6e8c8; --sp-seg-active-border:rgba(223,180,93,0.36);
+  --sp-shelf-bg:#10201a; --sp-notes-fg:#c9ddd3;
+}
+.sp-card[data-theme="graphite"] {
+  --sp-bg:#1c1c1e; --sp-panel:#141416; --sp-surface:#252529; --sp-surface2:#303036;
+  --sp-border:rgba(255,255,255,0.12); --sp-border-soft:rgba(255,255,255,0.07);
+  --sp-text:#f2f2f5; --sp-muted:#9d9da8; --sp-gold:#e3a052;
+  --sp-red:#e55d5d; --sp-orange:#eb9f44; --sp-green:#52bd82;
+  --sp-accent-glow:rgba(227,160,82,0.06);
+  --sp-gold-btn-bg:linear-gradient(180deg,#e9aa5e,#cc8839);
+  --sp-gold-btn-bg-hover:linear-gradient(180deg,#f0b670,#d79344);
+  --sp-gold-btn-fg:#17120c; --sp-gold-btn-border:#f0bc7d;
+  --sp-seg-active-bg:rgba(227,160,82,0.22); --sp-seg-active-fg:#f7e5cd; --sp-seg-active-border:rgba(227,160,82,0.34);
+  --sp-shelf-bg:#232327; --sp-notes-fg:#d1d1da;
+}
+.sp-card[data-theme="cream"] {
+  --sp-bg:#f7f3ec; --sp-panel:#ede6da; --sp-surface:#ffffff; --sp-surface2:#f2ece1;
+  --sp-border:rgba(128,88,42,0.20); --sp-border-soft:rgba(128,88,42,0.12);
+  --sp-text:#241911; --sp-muted:#6f5b47; --sp-gold:#a56218;
+  --sp-red:#c43c3c; --sp-orange:#c26d15; --sp-green:#2b8653;
+  --sp-accent-glow:rgba(165,98,24,0.08);
+  --sp-gold-btn-bg:linear-gradient(180deg,#be7624,#9a5a12);
+  --sp-gold-btn-bg-hover:linear-gradient(180deg,#c97f2c,#a66318);
+  --sp-gold-btn-fg:#ffffff; --sp-gold-btn-border:#8f5210;
+  --sp-seg-active-bg:#ffffff; --sp-seg-active-fg:#7c470c; --sp-seg-active-border:rgba(165,98,24,0.34);
+  --sp-shelf-bg:#efe7da; --sp-btn-subtle-bg:rgba(128,88,42,0.07);
+  --sp-badge-bg:#c26d15; --sp-badge-fg:#ffffff; --sp-notes-fg:#3f3023;
+  --sp-card-shadow:0 10px 28px rgba(72,46,20,0.14);
 }
 .sp-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; flex-wrap:nowrap; }
 .sp-head--guest { flex-wrap:wrap; }
@@ -1206,7 +1340,7 @@ const CARD_CSS = `
 .sp-head-utils { display:flex; align-items:center; gap:8px; flex-shrink:0; }
 .sp-icon-btn {
   width:36px; height:36px; border-radius:50%; border:1px solid var(--sp-border);
-  background:rgba(255,255,255,0.03); color:var(--sp-muted);
+  background:var(--sp-btn-subtle-bg); color:var(--sp-muted);
   display:inline-flex; align-items:center; justify-content:center; cursor:pointer; padding:0;
   transition:border-color .15s, color .15s, background .15s;
 }
@@ -1240,18 +1374,18 @@ const CARD_CSS = `
 .sp-dock-btn {
   position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px;
   padding:10px 4px; min-height:58px; border-radius:12px; border:1px solid var(--sp-border);
-  background:rgba(255,255,255,0.03); color:var(--sp-text); cursor:pointer; font-family:inherit;
+  background:var(--sp-btn-subtle-bg); color:var(--sp-text); cursor:pointer; font-family:inherit;
   transition:transform .12s, border-color .15s, background .15s;
 }
 .sp-dock-btn:hover { border-color:rgba(217,161,82,0.45); background:rgba(217,161,82,0.07); }
 .sp-dock-btn:active { transform:scale(0.98); }
 .sp-dock-ico { display:inline-flex; align-items:center; justify-content:center; color:var(--sp-gold); }
 .sp-dock-lbl { font-size:0.74rem; font-weight:600; line-height:1.1; white-space:nowrap; }
-.sp-dock-btn--gold { background:linear-gradient(180deg,#e0a856,#c98f3c); color:#19120b; border-color:#ecc078; }
-.sp-dock-btn--gold:hover { background:linear-gradient(180deg,#e7b262,#d19743); border-color:#f3cb88; }
-.sp-dock-btn--gold .sp-dock-ico { color:#19120b; }
+.sp-dock-btn--gold { background:var(--sp-gold-btn-bg); color:var(--sp-gold-btn-fg); border-color:var(--sp-gold-btn-border); }
+.sp-dock-btn--gold:hover { background:var(--sp-gold-btn-bg-hover); border-color:var(--sp-gold-btn-border); }
+.sp-dock-btn--gold .sp-dock-ico { color:var(--sp-gold-btn-fg); }
 .sp-dock-badge {
-  position:absolute; top:4px; right:4px; background:#e59a3c; color:#1a1206;
+  position:absolute; top:4px; right:4px; background:var(--sp-badge-bg); color:var(--sp-badge-fg);
   border-radius:999px; padding:1px 5px; font-size:0.62rem; font-weight:700; line-height:1.2;
 }
 @media (min-width:640px) {
@@ -1269,7 +1403,7 @@ const CARD_CSS = `
   padding:5px 14px; border-radius:999px; font-size:0.82rem; font-weight:600;
   cursor:pointer; font-family:inherit; transition:color .15s, background .15s;
 }
-.sp-seg-btn.active { background:rgba(217,161,82,0.22); color:#f7e6ce; border-color:rgba(217,161,82,0.32); }
+.sp-seg-btn.active { background:var(--sp-seg-active-bg); color:var(--sp-seg-active-fg); border-color:var(--sp-seg-active-border); }
 .sp-filter-tabs {
   display:flex; align-items:center; flex-wrap:wrap; gap:6px 16px;
   border-bottom:1px solid var(--sp-border-soft);
@@ -1314,7 +1448,7 @@ const CARD_CSS = `
 .sp-chip.active { border-color:var(--sp-gold); background:rgba(217,161,82,0.16); color:var(--sp-gold); }
 .sp-shelves { display:flex; flex-direction:column; gap:14px; }
 .sp-shelf {
-  background:#1f1712; border:1px solid var(--sp-border); border-radius:15px; padding:0; overflow:hidden;
+  background:var(--sp-shelf-bg); border:1px solid var(--sp-border); border-radius:15px; padding:0; overflow:hidden;
 }
 .sp-shelf--oak {
   --cab-wall1:#4e311a; --cab-wall2:#422814; --cab-seam:rgba(24,12,4,0.42);
@@ -1431,6 +1565,14 @@ const CARD_CSS = `
 .sp-lrow-title { font-weight:600; font-size:0.9rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .sp-lrow-sub { font-size:0.76rem; color:var(--sp-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
 .sp-lrow-right { display:flex; flex-direction:column; align-items:flex-end; gap:4px; }
+.sp-lrow--guest { align-items:center; gap:8px; padding:10px 10px 10px 6px; }
+.sp-lrow-left { display:flex; flex-direction:column; align-items:center; gap:4px; width:62px; flex-shrink:0; }
+.sp-lrow-left--nobadge { width:44px; }
+.sp-lrow-left .sp-svg { width:38px; height:76px; }
+.sp-lrow--guest .sp-lrow-title { font-size:1.08rem; white-space:normal; line-height:1.25; }
+.sp-lrow--guest .sp-lrow-sub { font-size:0.86rem; white-space:normal; line-height:1.35; }
+.sp-lrow--guest .sp-lrow-notes { font-size:0.93rem; color:var(--sp-notes-fg); white-space:normal; line-height:1.48; margin-top:5px; }
+.sp-lrow-left .sp-bstat { font-size:0.6rem; padding:2px 5px; text-align:center; white-space:normal; line-height:1.15; max-width:62px; }
 .sp-empty { text-align:center; padding:26px 10px; color:var(--sp-muted); font-size:0.86rem; }
 .sp-toast {
   position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:99999;
@@ -1442,37 +1584,115 @@ const CARD_CSS = `
 
 const MODAL_CSS = `
 .spm-overlay {
-  position:fixed; inset:0; z-index:9999; background:rgba(8,6,5,0.74); backdrop-filter:blur(4px);
+  --spm-backdrop:rgba(8,6,5,0.74);
+  --spm-bg:#1a1512;
+  --spm-header:#211a16;
+  --spm-footer:#181310;
+  --spm-card:#211b16;
+  --spm-surface:#221c17;
+  --spm-input:#241e19;
+  --spm-btn-bg:#28211b;
+  --spm-btn-border:#44372c;
+  --spm-border:#3c3026;
+  --spm-border-soft:#352b22;
+  --spm-text:#f3ebe1;
+  --spm-muted:#b5a594;
+  --spm-gold:#d49b4b;
+  --spm-gold-soft:rgba(212,155,75,0.18);
+  --spm-gold-btn-bg:linear-gradient(135deg,#d49b4b,#b67d2e);
+  --spm-gold-btn-fg:#19120b;
+  --spm-gold-btn-border:#e0ac61;
+  --spm-close-bg:#2b221c;
+  --spm-close-fg:#d8c9b8;
+  --spm-active-fg:#f6d9a2;
+  --spm-badge-bg:#2c241d;
+  --spm-badge-border:#44382d;
+  --spm-badge-fg:#e2d4c4;
+  --spm-shadow:0 20px 50px rgba(0,0,0,0.6);
+  position:fixed; inset:0; z-index:9999; background:var(--spm-backdrop); backdrop-filter:blur(4px);
   display:flex; align-items:center; justify-content:center; padding:14px;
-  font-family:'Inter',system-ui,-apple-system,sans-serif; color:#f3ebe1;
+  font-family:'Inter',system-ui,-apple-system,sans-serif; color:var(--spm-text);
+}
+.spm-overlay[data-theme="midnight"] {
+  --spm-backdrop:rgba(5,9,16,0.78);
+  --spm-bg:#0d1420; --spm-header:#111a2a; --spm-footer:#0a101a;
+  --spm-card:#131d2d; --spm-surface:#162234; --spm-input:#182438;
+  --spm-btn-bg:#1a273b; --spm-btn-border:#2d3f5c;
+  --spm-border:#283952; --spm-border-soft:#203048;
+  --spm-text:#edf2f8; --spm-muted:#8fa3bd; --spm-gold:#e0be78;
+  --spm-gold-soft:rgba(224,190,120,0.20);
+  --spm-gold-btn-bg:linear-gradient(135deg,#e6c684,#c8a056);
+  --spm-gold-btn-fg:#0c131f; --spm-gold-btn-border:#f0d69b;
+  --spm-close-bg:#1a273b; --spm-close-fg:#c9d6e6; --spm-active-fg:#f5e7c6;
+  --spm-badge-bg:#1c293e; --spm-badge-border:#314563; --spm-badge-fg:#d6e2f0;
+}
+.spm-overlay[data-theme="emerald"] {
+  --spm-backdrop:rgba(4,12,9,0.78);
+  --spm-bg:#0d1915; --spm-header:#11221c; --spm-footer:#091310;
+  --spm-card:#13241e; --spm-surface:#162b24; --spm-input:#182f27;
+  --spm-btn-bg:#1a3129; --spm-btn-border:#2b4b40;
+  --spm-border:#26453a; --spm-border-soft:#1e382f;
+  --spm-text:#eef4f0; --spm-muted:#90aba0; --spm-gold:#dfb45d;
+  --spm-gold-soft:rgba(223,180,93,0.20);
+  --spm-gold-btn-bg:linear-gradient(135deg,#e6be6c,#c6973f);
+  --spm-gold-btn-fg:#0a1511; --spm-gold-btn-border:#f0d08a;
+  --spm-close-bg:#1a3129; --spm-close-fg:#c9ddd3; --spm-active-fg:#f6e8c8;
+  --spm-badge-bg:#1b332b; --spm-badge-border:#2f5246; --spm-badge-fg:#d7e7de;
+}
+.spm-overlay[data-theme="graphite"] {
+  --spm-backdrop:rgba(10,10,12,0.78);
+  --spm-bg:#1c1c1e; --spm-header:#232327; --spm-footer:#151517;
+  --spm-card:#252529; --spm-surface:#29292e; --spm-input:#2c2c31;
+  --spm-btn-bg:#303036; --spm-btn-border:#45454d;
+  --spm-border:#3a3a42; --spm-border-soft:#303036;
+  --spm-text:#f2f2f5; --spm-muted:#9d9da8; --spm-gold:#e3a052;
+  --spm-gold-soft:rgba(227,160,82,0.20);
+  --spm-gold-btn-bg:linear-gradient(135deg,#e9aa5e,#cc8839);
+  --spm-gold-btn-fg:#17120c; --spm-gold-btn-border:#f0bc7d;
+  --spm-close-bg:#303036; --spm-close-fg:#d1d1da; --spm-active-fg:#f7e5cd;
+  --spm-badge-bg:#303036; --spm-badge-border:#484852; --spm-badge-fg:#dedee5;
+}
+.spm-overlay[data-theme="cream"] {
+  --spm-backdrop:rgba(38,26,14,0.45);
+  --spm-bg:#f7f3ec; --spm-header:#efe7da; --spm-footer:#ede6da;
+  --spm-card:#ffffff; --spm-surface:#fbf8f3; --spm-input:#ffffff;
+  --spm-btn-bg:#f2ece1; --spm-btn-border:rgba(128,88,42,0.28);
+  --spm-border:rgba(128,88,42,0.24); --spm-border-soft:rgba(128,88,42,0.14);
+  --spm-text:#241911; --spm-muted:#6f5b47; --spm-gold:#a56218;
+  --spm-gold-soft:rgba(165,98,24,0.14);
+  --spm-gold-btn-bg:linear-gradient(135deg,#be7624,#9a5a12);
+  --spm-gold-btn-fg:#ffffff; --spm-gold-btn-border:#8f5210;
+  --spm-close-bg:#e5dccd; --spm-close-fg:#3f3023; --spm-active-fg:#6e3d08;
+  --spm-badge-bg:#efe7da; --spm-badge-border:rgba(128,88,42,0.26); --spm-badge-fg:#3f3023;
+  --spm-shadow:0 18px 44px rgba(58,36,14,0.24);
 }
 .spm-box {
   width:100%; max-width:560px; max-height:90vh; display:flex; flex-direction:column;
-  background:#1a1512; border:1px solid #3c3026; border-radius:16px; overflow:hidden;
-  box-shadow:0 20px 50px rgba(0,0,0,0.6);
+  background:var(--spm-bg); border:1px solid var(--spm-border); border-radius:16px; overflow:hidden;
+  box-shadow:var(--spm-shadow);
 }
 .spm-box--wide { max-width:700px; }
 .spm-header {
   display:flex; align-items:center; justify-content:space-between; gap:10px;
-  padding:13px 16px; border-bottom:1px solid #352b22; background:#211a16;
+  padding:13px 16px; border-bottom:1px solid var(--spm-border-soft); background:var(--spm-header);
 }
-.spm-title { font-family:'Playfair Display',Georgia,serif; font-size:1.1rem; font-weight:700; color:#d49b4b; }
+.spm-title { font-family:'Playfair Display',Georgia,serif; font-size:1.1rem; font-weight:700; color:var(--spm-gold); }
 .spm-close {
-  border:none; background:#2b221c; color:#d8c9b8; width:30px; height:30px; border-radius:8px;
+  border:none; background:var(--spm-close-bg); color:var(--spm-close-fg); width:30px; height:30px; border-radius:8px;
   cursor:pointer; font-size:1rem; font-weight:700;
 }
 .spm-body { padding:14px 16px; overflow-y:auto; flex:1; }
 .spm-footer {
   display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;
-  padding:12px 16px; border-top:1px solid #352b22; background:#181310;
+  padding:12px 16px; border-top:1px solid var(--spm-border-soft); background:var(--spm-footer);
 }
 .spm-btn {
   display:inline-flex; align-items:center; justify-content:center; gap:6px;
-  border-radius:10px; border:1px solid #44372c; background:#28211b; color:#f3ebe1;
+  border-radius:10px; border:1px solid var(--spm-btn-border); background:var(--spm-btn-bg); color:var(--spm-text);
   padding:8px 13px; font-size:0.84rem; font-weight:600; cursor:pointer; font-family:inherit;
 }
 .spm-btn:disabled { opacity:0.5; cursor:not-allowed; }
-.spm-btn--gold { background:linear-gradient(135deg,#d49b4b,#b67d2e); color:#19120b; border-color:#e0ac61; }
+.spm-btn--gold { background:var(--spm-gold-btn-bg); color:var(--spm-gold-btn-fg); border-color:var(--spm-gold-btn-border); }
 .spm-btn--green { background:#2a5c41; border-color:#4eb57c; color:#eafff2; }
 .spm-btn--danger { background:#592222; border-color:#c94d4d; color:#ffdcdc; }
 .spm-btn--ghost { background:transparent; }
@@ -1480,24 +1700,24 @@ const MODAL_CSS = `
 .spm-tabs--grid { display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; margin-bottom:12px; }
 @media (min-width:520px) { .spm-tabs--grid { grid-template-columns:repeat(4, 1fr); } }
 .spm-tab {
-  flex:1; min-width:90px; text-align:center; border:1px solid #3a2f26; background:#231c17;
-  color:#b5a594; border-radius:9px; padding:7px 8px; font-size:0.8rem; font-weight:600; cursor:pointer; font-family:inherit;
+  flex:1; min-width:90px; text-align:center; border:1px solid var(--spm-border); background:var(--spm-surface);
+  color:var(--spm-muted); border-radius:9px; padding:7px 8px; font-size:0.8rem; font-weight:600; cursor:pointer; font-family:inherit;
 }
-.spm-tab.active { border-color:#d49b4b; background:rgba(212,155,75,0.16); color:#d49b4b; }
+.spm-tab.active { border-color:var(--spm-gold); background:var(--spm-gold-soft); color:var(--spm-gold); }
 .spm-upload {
   position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px;
   width:100%; padding:16px 12px; border-radius:12px; text-align:center; cursor:pointer;
   border:1.5px dashed rgba(217,161,82,0.45); background:rgba(217,161,82,0.06);
-  color:#f3ebe1; transition:border-color .15s, background .15s, transform .12s;
+  color:var(--spm-text); transition:border-color .15s, background .15s, transform .12s;
 }
-.spm-upload:hover { border-color:#d9a152; background:rgba(217,161,82,0.12); }
+.spm-upload:hover { border-color:var(--spm-gold); background:var(--spm-gold-soft); }
 .spm-upload:active { transform:scale(0.99); }
 .spm-upload input[type="file"] {
   position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; pointer-events:none;
 }
 .spm-upload-ico { font-size:1.5rem; line-height:1; }
-.spm-upload-title { font-size:0.86rem; font-weight:600; color:#f5e7d3; }
-.spm-upload-sub { font-size:0.74rem; color:#b5a594; }
+.spm-upload-title { font-size:0.86rem; font-weight:600; color:var(--spm-text); }
+.spm-upload-sub { font-size:0.74rem; color:var(--spm-muted); }
 .spm-upload--compact {
   flex-direction:row; padding:9px 12px; gap:8px; width:auto; flex:1; min-width:165px;
 }
@@ -1506,59 +1726,67 @@ const MODAL_CSS = `
 @media (max-width:540px) { .spm-grid { grid-template-columns:1fr; } }
 .spm-field { display:flex; flex-direction:column; gap:4px; margin-bottom:10px; }
 .spm-field--full { grid-column:1 / -1; }
-.spm-label { font-size:0.74rem; color:#b5a594; font-weight:600; }
+.spm-label { font-size:0.74rem; color:var(--spm-muted); font-weight:600; }
 .spm-input, .spm-select, .spm-textarea {
-  background:#241e19; color:#f3ebe1; border:1px solid #3d3128; border-radius:8px;
+  background:var(--spm-input); color:var(--spm-text); border:1px solid var(--spm-border); border-radius:8px;
   padding:8px 10px; font-size:0.84rem; font-family:inherit; width:100%;
 }
 .spm-textarea { min-height:68px; resize:vertical; }
-.spm-hero { display:flex; gap:14px; align-items:center; background:#221c17; border:1px solid #382e26; border-radius:12px; padding:12px; margin-bottom:12px; }
+.spm-hero { display:flex; gap:14px; align-items:center; background:var(--spm-surface); border:1px solid var(--spm-border-soft); border-radius:12px; padding:12px; margin-bottom:12px; }
 .spm-badges { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
-.spm-badge { font-size:0.72rem; padding:2px 8px; border-radius:999px; background:#2c241d; border:1px solid #44382d; color:#e2d4c4; }
+.spm-badge { font-size:0.72rem; padding:2px 8px; border-radius:999px; background:var(--spm-badge-bg); border:1px solid var(--spm-badge-border); color:var(--spm-badge-fg); }
 .spm-banner { border-radius:10px; padding:10px 12px; font-size:0.82rem; margin-bottom:12px; border:1px solid; line-height:1.4; }
 .spm-banner--sealed { background:rgba(181,165,148,0.1); border-color:#504338; color:#d8c9b8; }
 .spm-banner--ok     { background:rgba(78,181,124,0.12); border-color:#4eb57c; color:#b8f0cf; }
 .spm-banner--soon   { background:rgba(229,154,60,0.14); border-color:#e59a3c; color:#ffd9a3; }
 .spm-banner--urgent { background:rgba(224,86,86,0.15); border-color:#e05656; color:#ffbebe; }
+.spm-overlay[data-theme="cream"] .spm-banner--sealed { background:rgba(128,88,42,0.08); border-color:rgba(128,88,42,0.32); color:#4c3824; }
+.spm-overlay[data-theme="cream"] .spm-banner--ok     { background:rgba(43,134,83,0.11); border-color:#2b8653; color:#195935; }
+.spm-overlay[data-theme="cream"] .spm-banner--soon   { background:rgba(194,109,21,0.12); border-color:#c26d15; color:#7a4107; }
+.spm-overlay[data-theme="cream"] .spm-banner--urgent { background:rgba(196,60,60,0.11); border-color:#c43c3c; color:#841f1f; }
+.spm-overlay[data-theme="cream"] .spm-btn--green { background:#2b8653; border-color:#226d43; color:#ffffff; }
+.spm-overlay[data-theme="cream"] .spm-btn--danger { background:#c43c3c; border-color:#9e2c2c; color:#ffffff; }
+.spm-overlay[data-theme="cream"] .spm-theme-swatch { border-color:rgba(80,52,24,0.28); }
+.spm-overlay[data-theme="cream"] .spm-upload { border-color:rgba(165,98,24,0.45); background:rgba(165,98,24,0.06); }
 .spm-fillbar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
 .spm-fillbtn {
-  flex:1; min-width:52px; border:1px solid #42352b; background:#241e19; color:#cbbba8;
+  flex:1; min-width:52px; border:1px solid var(--spm-border); background:var(--spm-input); color:var(--spm-muted);
   border-radius:8px; padding:7px 4px; font-size:0.78rem; font-weight:700; cursor:pointer; font-family:inherit;
 }
-.spm-fillbtn.active { border-color:#d49b4b; background:rgba(212,155,75,0.2); color:#f2c77d; }
-.spm-card { background:#211b16; border:1px solid #372d25; border-radius:10px; padding:10px 12px; margin-bottom:10px; font-size:0.82rem; line-height:1.45; }
+.spm-fillbtn.active { border-color:var(--spm-gold); background:var(--spm-gold-soft); color:var(--spm-active-fg); }
+.spm-card { background:var(--spm-card); border:1px solid var(--spm-border-soft); border-radius:10px; padding:10px 12px; margin-bottom:10px; font-size:0.82rem; line-height:1.45; }
 .spm-aroma-row { display:flex; align-items:center; gap:8px; margin-bottom:4px; font-size:0.75rem; }
-.spm-aroma-lbl { width:72px; color:#cbbba8; }
-.spm-aroma-track { flex:1; height:7px; background:#2e2620; border-radius:999px; overflow:hidden; }
+.spm-aroma-lbl { width:72px; color:var(--spm-muted); }
+.spm-aroma-track { flex:1; height:7px; background:var(--spm-btn-bg); border-radius:999px; overflow:hidden; }
 .spm-aroma-bar { height:100%; background:linear-gradient(90deg,#b67d2e,#e4b468); border-radius:999px; }
 .spm-stars { display:flex; gap:6px; font-size:1.5rem; cursor:pointer; }
-.spm-star { color:#5d4f42; }
-.spm-star.on { color:#d49b4b; }
+.spm-star { color:var(--spm-muted); opacity:0.55; }
+.spm-star.on { color:var(--spm-gold); opacity:1; }
 .spm-chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
 .spm-chip {
-  border:1px solid #3f3329; background:#231c17; color:#cbbba8; border-radius:999px;
+  border:1px solid var(--spm-border); background:var(--spm-surface); color:var(--spm-muted); border-radius:999px;
   padding:5px 10px; font-size:0.76rem; font-weight:600; cursor:pointer; font-family:inherit;
 }
-.spm-chip.active { border-color:#d49b4b; background:rgba(212,155,75,0.18); color:#d49b4b; }
+.spm-chip.active { border-color:var(--spm-gold); background:var(--spm-gold-soft); color:var(--spm-gold); }
 .spm-jrow {
   display:flex; justify-content:space-between; align-items:flex-start; gap:8px;
-  background:#221c17; border:1px solid #382e26; border-radius:10px; padding:9px 11px; margin-bottom:8px;
+  background:var(--spm-surface); border:1px solid var(--spm-border-soft); border-radius:10px; padding:9px 11px; margin-bottom:8px;
 }
 .spm-jrow--click { cursor:pointer; }
-.spm-jrow--click:hover { border-color:#d49b4b; }
+.spm-jrow--click:hover { border-color:var(--spm-gold); }
 .spm-kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px; }
-.spm-kpi { background:#221c17; border:1px solid #382e26; border-radius:10px; padding:8px; text-align:center; }
-.spm-kpi b { display:block; font-size:1.05rem; color:#d49b4b; }
-.spm-kpi span { font-size:0.72rem; color:#b5a594; }
-.spm-muted { color:#b5a594; font-size:0.8rem; }
+.spm-kpi { background:var(--spm-surface); border:1px solid var(--spm-border-soft); border-radius:10px; padding:8px; text-align:center; }
+.spm-kpi b { display:block; font-size:1.05rem; color:var(--spm-gold); }
+.spm-kpi span { font-size:0.72rem; color:var(--spm-muted); }
+.spm-muted { color:var(--spm-muted); font-size:0.8rem; }
 .spm-scope { display:flex; gap:6px; margin-bottom:10px; }
 .spm-scope-btn {
-  flex:1; padding:6px 8px; border-radius:8px; border:1px solid #3d3128; background:#241e19;
-  color:#b5a594; font-size:0.78rem; font-weight:600; cursor:pointer; font-family:inherit;
+  flex:1; padding:6px 8px; border-radius:8px; border:1px solid var(--spm-border); background:var(--spm-input);
+  color:var(--spm-muted); font-size:0.78rem; font-weight:600; cursor:pointer; font-family:inherit;
 }
-.spm-scope-btn.active { border-color:#d49b4b; background:rgba(212,155,75,0.16); color:#d49b4b; }
+.spm-scope-btn.active { border-color:var(--spm-gold); background:var(--spm-gold-soft); color:var(--spm-gold); }
 .spm-scan-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:10px 0; }
-.spm-scan-row { background:#221c17; border:1px solid #382e26; border-radius:10px; padding:9px 10px; margin-bottom:8px; transition:opacity .15s, border-color .15s; }
+.spm-scan-row { background:var(--spm-surface); border:1px solid var(--spm-border-soft); border-radius:10px; padding:9px 10px; margin-bottom:8px; transition:opacity .15s, border-color .15s; }
 .spm-scan-row--medium { border-color:rgba(229,154,60,0.48); }
 .spm-scan-row--low { border-color:rgba(224,86,86,0.52); background:rgba(224,86,86,0.06); }
 .spm-scan-row--off { opacity:0.48; }
@@ -1574,6 +1802,40 @@ const MODAL_CSS = `
 .spm-conf--medium { background:rgba(229,154,60,0.14); border-color:#e59a3c; color:#ffd9a3; }
 .spm-conf--low { background:rgba(224,86,86,0.15); border-color:#e05656; color:#ffbebe; }
 .spm-scan-warn { font-size:0.75rem; color:#ffd9a3; margin:0 0 6px; line-height:1.35; }
+.spm-shape-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(78px, 1fr)); gap:6px; margin-top:2px; }
+.spm-shape-btn {
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+  padding:6px 4px 5px; border-radius:10px; border:1px solid var(--spm-border); background:var(--spm-surface);
+  color:var(--spm-muted); cursor:pointer; font-family:inherit; transition:border-color .15s, background .15s, color .15s;
+}
+.spm-shape-btn:hover { border-color:var(--spm-gold); color:var(--spm-text); }
+.spm-shape-btn.active { border-color:var(--spm-gold); background:var(--spm-gold-soft); color:var(--spm-active-fg); box-shadow:0 0 0 1px var(--spm-gold); }
+.spm-shape-btn span { font-size:0.65rem; font-weight:600; line-height:1.15; text-align:center; white-space:nowrap; }
+.spm-theme-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(92px, 1fr)); gap:7px; }
+.spm-theme-btn {
+  display:flex; flex-direction:column; align-items:center; gap:5px; padding:8px 6px;
+  border-radius:10px; border:1px solid var(--spm-border); background:var(--spm-surface); color:var(--spm-muted);
+  cursor:pointer; font-family:inherit; font-size:0.74rem; font-weight:600; transition:border-color .15s, color .15s, box-shadow .15s;
+}
+.spm-theme-btn:hover { border-color:var(--spm-gold); color:var(--spm-text); }
+.spm-theme-btn.active { border-color:var(--spm-gold); background:var(--spm-gold-soft); color:var(--spm-active-fg); box-shadow:0 0 0 1.5px var(--spm-gold); }
+.spm-theme-swatch { width:100%; height:22px; border-radius:6px; border:1px solid rgba(255,255,255,0.18); }
+.spm-toggle-row {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:7px 2px; font-size:0.82rem; color:var(--spm-text); cursor:pointer;
+}
+.spm-toggle-row + .spm-toggle-row { border-top:1px solid var(--spm-border-soft); }
+.spm-switch {
+  position:relative; width:40px; height:22px; flex-shrink:0; appearance:none; -webkit-appearance:none;
+  background:var(--spm-btn-bg); border:1px solid var(--spm-border); border-radius:999px;
+  cursor:pointer; transition:background .16s, border-color .16s;
+}
+.spm-switch::after {
+  content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%;
+  background:var(--spm-muted); transition:transform .16s, background .16s;
+}
+.spm-switch:checked { background:var(--spm-gold); border-color:var(--spm-gold); }
+.spm-switch:checked::after { transform:translateX(18px); background:var(--spm-gold-btn-fg); }
 `;
 
 class SpiritueuxCard extends HTMLElement {
@@ -1767,6 +2029,9 @@ class SpiritueuxCard extends HTMLElement {
       infinity_bottles: raw?.infinity_bottles || [],
       pantry: raw?.pantry || [],
       favorite_cocktails: raw?.favorite_cocktails || [],
+      theme: raw?.theme || "speyside",
+      guest_show_status: raw?.guest_show_status !== false,
+      guest_only_opened: raw?.guest_only_opened === true,
     };
   }
 
@@ -1821,6 +2086,32 @@ class SpiritueuxCard extends HTMLElement {
     return this._lang() === "en" ? (row[2] || row[1]) : row[1];
   }
 
+  _themeId() {
+    const cfg = String(this._config?.theme || "").trim().toLowerCase();
+    if (THEMES[cfg]) return cfg;
+    const saved = String(this._data?.theme || "").trim().toLowerCase();
+    if (THEMES[saved]) return saved;
+    return "speyside";
+  }
+
+  _guestShowStatus() {
+    if (typeof this._config?.guest_show_status === "boolean") return this._config.guest_show_status;
+    return this._data?.guest_show_status !== false;
+  }
+
+  _guestOnlyOpened() {
+    if (typeof this._config?.guest_only_opened === "boolean") return this._config.guest_only_opened;
+    return this._data?.guest_only_opened === true;
+  }
+
+  _themeLabel(id) {
+    return this._t(`theme_${THEMES[id] ? id : "speyside"}`);
+  }
+
+  _shapeLabel(sh) {
+    return this._t(`shape_${SHAPE_PATHS[sh] ? sh : "whisky"}`);
+  }
+
   async _callService(service, data) {
     try {
       await this._hass.callService(DOMAIN, service, data);
@@ -1833,13 +2124,46 @@ class SpiritueuxCard extends HTMLElement {
   }
 
   _showToast(kind, msg) {
-    const old = this.shadowRoot.querySelector(".sp-toast");
-    if (old) old.remove();
+    if (this._toastTimer) {
+      clearTimeout(this._toastTimer);
+      this._toastTimer = null;
+    }
+    this._toastEl?.remove?.();
+    this._toastEl = null;
+    document.querySelector?.("#sp-global-toast")?.remove?.();
+    this.shadowRoot.querySelector?.(".sp-toast")?.remove?.();
     const el = document.createElement("div");
+    el.id = "sp-global-toast";
     el.className = `sp-toast${kind === "error" ? " sp-toast--error" : ""}`;
     el.textContent = msg;
-    this.shadowRoot.appendChild(el);
-    setTimeout(() => el.remove(), 3200);
+    const isErr = kind === "error";
+    el.style.cssText = [
+      "position:fixed",
+      "bottom:20px",
+      "left:50%",
+      "transform:translateX(-50%)",
+      "z-index:100005",
+      "pointer-events:none",
+      "max-width:92vw",
+      "text-align:center",
+      `background:${isErr ? "#3a1b1b" : "#26201b"}`,
+      `color:${isErr ? "#ffb4b4" : "#f3ebe1"}`,
+      `border:1px solid ${isErr ? "#e05656" : "#d49b4b"}`,
+      "border-radius:10px",
+      "padding:9px 15px",
+      "font-family:'Inter',system-ui,-apple-system,sans-serif",
+      "font-size:0.84rem",
+      "font-weight:600",
+      "box-shadow:0 10px 28px rgba(0,0,0,0.55)",
+    ].join(";");
+    const host = document.body || this.shadowRoot;
+    host.appendChild(el);
+    this._toastEl = el;
+    this._toastTimer = setTimeout(() => {
+      el.remove?.();
+      if (this._toastEl === el) this._toastEl = null;
+      this._toastTimer = null;
+    }, 3200);
   }
 
   async _copyText(text, successMsg = null) {
@@ -2029,8 +2353,11 @@ class SpiritueuxCard extends HTMLElement {
       : `<span class="sp-subtitle">${esc(bar.name)}</span>`;
 
     if (this._guestMode) {
-      const guestCats = Object.entries(CATEGORIES).filter(([k]) => spirits.some((s) => (s.category || "other") === k));
-      const gList = spirits
+      const showGuestStatus = this._guestShowStatus();
+      const onlyGuestOpened = this._guestOnlyOpened();
+      const guestPool = onlyGuestOpened ? spirits.filter((s) => s.status === "opened") : spirits;
+      const guestCats = Object.entries(CATEGORIES).filter(([k]) => guestPool.some((s) => (s.category || "other") === k));
+      const gList = guestPool
         .filter((s) => !this._catFilter || (s.category || "other") === this._catFilter)
         .filter((s) => !this._search || [s.name, s.brand, s.distillery, s.substyle, s.country, s.region, s.tasting_notes].some((f) => String(f || "").toLowerCase().includes(this._search.toLowerCase())));
       const grouped = new Map();
@@ -2039,15 +2366,16 @@ class SpiritueuxCard extends HTMLElement {
         if (!grouped.has(ck)) grouped.set(ck, []);
         grouped.get(ck).push(s);
       }
+      const themeId = this._themeId();
       this.shadowRoot.innerHTML = `
         <style>${CARD_CSS}</style>
-        <div class="sp-card">
+        <div class="sp-card" data-theme="${esc(themeId)}">
           <div class="sp-head sp-head--guest">
             <div class="sp-brand">
               <span class="sp-title">${esc(this._t("guest_title", { name: bar.name }))}</span>
             </div>
             <div class="sp-kpis">
-              <span class="sp-kpi"><b>${spirits.length}</b> ${esc(this._t("guest_refs"))}</span>
+              <span class="sp-kpi"><b>${guestPool.length}</b> ${esc(this._t("guest_refs"))}</span>
               ${!this._config?.guest_mode ? `<button class="sp-btn sp-btn--ghost" id="btn-guest-exit" style="padding:5px 10px;font-size:0.78rem">${esc(this._t("guest_exit"))}</button>` : ""}
             </div>
           </div>
@@ -2055,7 +2383,7 @@ class SpiritueuxCard extends HTMLElement {
             <input class="sp-input" id="sp-search" type="text" placeholder="${esc(this._t("guest_search"))}" value="${esc(this._search)}">
           </div>
           <div class="sp-chips" style="margin-bottom:12px">
-            <button class="sp-chip ${!this._catFilter ? "active" : ""}" data-gcat="">${esc(this._t("guest_all", { n: spirits.length }))}</button>
+            <button class="sp-chip ${!this._catFilter ? "active" : ""}" data-gcat="">${esc(this._t("guest_all", { n: guestPool.length }))}</button>
             ${guestCats.map(([k, v]) => `<button class="sp-chip ${this._catFilter === k ? "active" : ""}" data-gcat="${esc(k)}">${v.emoji} ${esc(this._catLabel(k))}</button>`).join("")}
           </div>
           <div class="sp-list">
@@ -2064,15 +2392,15 @@ class SpiritueuxCard extends HTMLElement {
               return `
                 <div style="font-size:0.78rem;font-weight:700;color:var(--sp-gold);margin:8px 0 4px">${ci.emoji} ${esc(this._catLabel(ck))} (${items.length})</div>
                 ${items.map((s) => `
-                  <div class="sp-lrow" data-open-id="${esc(s.id)}">
-                    ${bottleSVG(s)}
+                  <div class="sp-lrow sp-lrow--guest" data-open-id="${esc(s.id)}">
+                    <div class="sp-lrow-left${showGuestStatus ? "" : " sp-lrow-left--nobadge"}">
+                      ${bottleSVG(s)}
+                      ${showGuestStatus ? `<span class="sp-bstat ${s.status === "opened" ? "sp-bstat--ok" : ""}">${s.status === "opened" ? esc(this._t("guest_open_badge")) : esc(this._t("guest_req_badge"))}</span>` : ""}
+                    </div>
                     <div class="sp-lrow-main">
                       <div class="sp-lrow-title">${esc(s.name)}</div>
                       <div class="sp-lrow-sub">${[s.substyle, s.country, s.region, s.age, s.abv ? `${s.abv}%` : ""].filter(Boolean).map(esc).join(" · ")}</div>
-                      ${s.tasting_notes ? `<div class="sp-lrow-sub" style="white-space:normal;color:#cfc2b3">${esc(s.tasting_notes)}</div>` : ""}
-                    </div>
-                    <div class="sp-lrow-right">
-                      <span class="sp-bstat ${s.status === "opened" ? "sp-bstat--ok" : ""}">${s.status === "opened" ? esc(this._t("guest_open_badge")) : esc(this._t("guest_req_badge"))}</span>
+                      ${s.tasting_notes ? `<div class="sp-lrow-notes">${esc(s.tasting_notes)}</div>` : ""}
                     </div>
                   </div>`).join("")}`;
             }).join("") || `<div class="sp-empty">${esc(this._t("guest_none"))}</div>`}
@@ -2102,9 +2430,10 @@ class SpiritueuxCard extends HTMLElement {
     const finishStateCls = urgentCount > 0 ? "sp-stat-val--urgent" : toFinishCount > 0 ? "sp-stat-val--soon" : "";
     const finishDotCls = urgentCount > 0 ? "sp-dot--urgent" : "sp-dot--soon";
 
+    const themeId = this._themeId();
     this.shadowRoot.innerHTML = `
       <style>${CARD_CSS}</style>
-      <div class="sp-card">
+      <div class="sp-card" data-theme="${esc(themeId)}">
         <div class="sp-head">
           <div class="sp-brand">
             <span class="sp-brand-icon" aria-hidden="true">🥃</span>
@@ -2291,6 +2620,7 @@ class SpiritueuxCard extends HTMLElement {
 
     const overlay = document.createElement("div");
     overlay.className = "spm-overlay";
+    overlay.setAttribute?.("data-theme", this._themeId());
     const box = document.createElement("div");
     const wideAdd = type === "add" && !opts.edit && (this._addTab || "photo") === "photo" && this._photoMode === "shelf";
     box.className = `spm-box${(type === "barman" || type === "journal" || type === "inventory" || wideAdd) ? " spm-box--wide" : ""}`;
@@ -2526,14 +2856,18 @@ class SpiritueuxCard extends HTMLElement {
               <input class="spm-input" id="f-shelfmonths" type="number" min="1" max="120" value="${esc(seed.open_shelf_months || CATEGORIES[cat].open_months)}">
             </div>
             <div class="spm-field">
-              <label class="spm-label">${esc(this._t("f_shape"))}</label>
-              <select class="spm-select" id="f-shape">
-                ${Object.keys(SHAPE_PATHS).map((sh) => `<option value="${sh}" ${(seed.bottle_shape || CATEGORIES[cat].shape) === sh ? "selected" : ""}>${sh}</option>`).join("")}
-              </select>
-            </div>
-            <div class="spm-field">
               <label class="spm-label">${esc(this._t("f_color"))}</label>
               <input class="spm-input" id="f-color" type="color" value="${esc(seed.liquid_color || CATEGORIES[cat].color)}" style="height:36px;padding:3px">
+            </div>
+            <div class="spm-field spm-field--full">
+              <label class="spm-label">${esc(this._t("f_shape"))}</label>
+              <input type="hidden" id="f-shape" value="${esc(seed.bottle_shape || CATEGORIES[cat].shape)}">
+              <div class="spm-shape-grid" id="f-shape-grid">
+                ${Object.keys(SHAPE_PATHS).map((sh) => {
+                  const sel = (seed.bottle_shape || CATEGORIES[cat].shape) === sh;
+                  return `<button type="button" class="spm-shape-btn${sel ? " active" : ""}" data-shape="${sh}" title="${esc(this._shapeLabel(sh))}">${bottleSVG({ category: cat, bottle_shape: sh, liquid_color: seed.liquid_color || CATEGORIES[cat].color, status: "sealed", fill_level: 100 }, { mini: true })}<span>${esc(this._shapeLabel(sh))}</span></button>`;
+                }).join("")}
+              </div>
             </div>
             <div class="spm-field spm-field--full">
               <label class="spm-label">${esc(this._t("f_tasting"))}</label>
@@ -2736,6 +3070,7 @@ class SpiritueuxCard extends HTMLElement {
       set("#f-shelfmonths", sp.open_shelf_months);
       set("#f-shape", sp.bottle_shape);
       set("#f-color", sp.liquid_color);
+      syncShapePicker(sp.bottle_shape, sp.liquid_color);
       set("#f-tasting", sp.tasting_notes);
       set("#f-aromas", sp.aroma_profile);
       set("#f-serving", sp.serving_advice);
@@ -3004,6 +3339,27 @@ class SpiritueuxCard extends HTMLElement {
       if (bar && shSel) {
         shSel.innerHTML = (bar.shelves || []).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
       }
+    });
+
+    const syncShapePicker = (shapeVal, colorVal) => {
+      const targetShape = SHAPE_PATHS[shapeVal] ? shapeVal : (box.querySelector("#f-shape")?.value || "whisky");
+      box.querySelectorAll("[data-shape]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.shape === targetShape);
+        if (colorVal && /^#[0-9a-fA-F]{6}$/.test(colorVal)) {
+          const rect = btn.querySelector("svg g rect");
+          if (rect) rect.setAttribute("fill", colorVal);
+        }
+      });
+    };
+    box.querySelectorAll("[data-shape]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const inp = box.querySelector("#f-shape");
+        if (inp) inp.value = btn.dataset.shape;
+        syncShapePicker(btn.dataset.shape);
+      })
+    );
+    box.querySelector("#f-color")?.addEventListener("input", (e) => {
+      syncShapePicker(box.querySelector("#f-shape")?.value, e.target.value);
     });
 
     box.querySelector("#f-status")?.addEventListener("change", (e) => {
@@ -4810,6 +5166,32 @@ class SpiritueuxCard extends HTMLElement {
           </div>
         </div>
 
+        <div class="spm-card">
+          <div class="spm-label" style="margin-bottom:6px">${esc(this._t("set_theme_hdr"))}</div>
+          <div class="spm-theme-grid">
+            ${Object.entries(THEMES).map(([tid, meta]) => `
+              <button type="button" class="spm-theme-btn${this._themeId() === tid ? " active" : ""}" data-theme-pick="${tid}">
+                <span class="spm-theme-swatch" style="background:${meta.swatch}"></span>
+                <span>${esc(this._themeLabel(tid))}</span>
+              </button>`).join("")}
+          </div>
+          ${this._config?.theme ? `<div class="spm-muted" style="margin-top:6px">${esc(this._t("set_theme_yaml_hint"))}</div>` : ""}
+        </div>
+
+        <div class="spm-card">
+          <div class="spm-label" style="margin-bottom:4px">${esc(this._t("set_guest_hdr"))}</div>
+          <label class="spm-toggle-row">
+            <span>${esc(this._t("set_guest_show_status"))}</span>
+            <input type="checkbox" class="spm-switch" id="st-guest-status"${this._guestShowStatus() ? " checked" : ""}>
+          </label>
+          <label class="spm-toggle-row">
+            <span>${esc(this._t("set_guest_only_opened"))}</span>
+            <input type="checkbox" class="spm-switch" id="st-guest-opened"${this._guestOnlyOpened() ? " checked" : ""}>
+          </label>
+          ${(typeof this._config?.guest_show_status === "boolean" || typeof this._config?.guest_only_opened === "boolean")
+            ? `<div class="spm-muted" style="margin-top:6px">${esc(this._t("set_theme_yaml_hint"))}</div>` : ""}
+        </div>
+
         <div class="spm-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div class="spm-muted">
             <div>${esc(this._t("set_ai_today", { c: au.calls || 0, t: (au.prompt || 0) + (au.output || 0) }))}</div>
@@ -4902,6 +5284,27 @@ class SpiritueuxCard extends HTMLElement {
         if (await this._callService("remove_bar", { bar_id: b.dataset.bdel })) this._openModal("settings", {});
       })
     );
+    box.querySelectorAll("[data-theme-pick]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const tid = b.dataset.themePick;
+        if (await this._callService("set_theme", { theme: tid })) {
+          this._showToast("success", this._t("set_theme_saved_toast"));
+          this._openModal("settings", {});
+        }
+      })
+    );
+    const bindGuestOpt = (sel, field) => {
+      box.querySelector(sel)?.addEventListener("change", async (e) => {
+        const val = !!e.target.checked;
+        if (await this._callService("set_guest_options", { [field]: val })) {
+          this._showToast("success", this._t("set_guest_saved_toast"));
+        } else {
+          this._openModal("settings", {});
+        }
+      });
+    };
+    bindGuestOpt("#st-guest-status", "guest_show_status");
+    bindGuestOpt("#st-guest-opened", "guest_only_opened");
     box.querySelector("#st-enrich-all")?.addEventListener("click", async () => {
       const btn = box.querySelector("#st-enrich-all");
       const st = box.querySelector("#st-enrich-status");

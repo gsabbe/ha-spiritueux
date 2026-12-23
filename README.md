@@ -58,7 +58,8 @@ Custom Home Assistant integration and Lovelace card (`custom:spiritueux-card`) t
 
 ### 🪵 Your Bar at a Glance
 * **3D Wooden Bar Cabinet**: choose from 4 finishes (oak, walnut, brass, slate) with reorderable shelves.
-* **Illustrated Bottles**: custom bottle silhouettes and liquid colors with live fill-level gauges (`100%`, `75%`, `50%`, `25%`, `Heel`).
+* **Illustrated Bottles**: **14 clickable bottle silhouettes** (classic, rum, gin, tall, decanter, tequila, liqueur, wine, square, flask, bulbous, apothecary, slim, pot still) with a visual shape picker, custom liquid colors, and live fill-level gauges (`100%`, `75%`, `50%`, `25%`, `Heel`).
+* **5 Color Themes**: switch between **Speyside**, **Midnight**, **Emerald**, **Graphite**, and **Light** directly from Bar Settings (applied to both the card and modals, with optional per-card YAML override).
 * **Multi-Bar Support & List View**: filter opened, sealed, or low/aging bottles in one tap and sort by name, ABV, remaining value, or age.
 * **Easy Bottle Moving**: move bottles between shelves or bars directly from the bottle card, the Edit modal, or via drag-and-drop on desktop.
 * **Mobile Swipe-Back Support**: swiping back closes open modals or exits Guest Mode cleanly instead of leaving the dashboard.
@@ -84,7 +85,7 @@ Custom Home Assistant integration and Lovelace card (`custom:spiritueux-card`) t
 * **Exits Log**: record sold or gifted bottles.
 * **Infinity Bottles**: blend bottle heels into a perpetual decanter with automatic total volume, weighted ABV, and composition breakdown.
 * **Palate Profile**: automatically summarizes your favorite flavor axes from top-rated tastings.
-* **Read-Only Guest Menu (`📖`)**: clean guest-friendly view hiding prices and editing controls so guests can browse bottles and house cocktails.
+* **Read-Only Guest Menu (`📖`)**: clean guest-friendly view hiding prices and editing controls with a compact bottle-on-left layout (vertically centered), optional open / on-request status badges, and Bar Settings toggles (*Show status badge*, *Show only opened bottles*).
 
 ---
 
@@ -146,6 +147,9 @@ Available options:
 | `bar_id` | `string` | *(all bars)* | Pin the card to a specific bar ID (`main`, etc.). |
 | `guest_mode` | `boolean` | `false` | Start directly in read-only **Guest Menu** mode (no prices). |
 | `language` | `string` | *(auto HA locale)* | Force `"en"` or `"fr"` instead of Home Assistant's language. |
+| `theme` | `string` | *(Bar Settings)* | Override visual theme (`speyside`, `midnight`, `emerald`, `graphite`, `cream`). |
+| `guest_show_status` | `boolean` | *(Bar Settings)* | Override showing open / on-request badge in Guest Mode (`true`/`false`). |
+| `guest_only_opened` | `boolean` | *(Bar Settings)* | Override showing only opened bottles in Guest Mode (`true`/`false`). |
 
 ---
 

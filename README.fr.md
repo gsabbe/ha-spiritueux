@@ -58,7 +58,8 @@ Intégration Home Assistant et carte de tableau de bord (`custom:spiritueux-card
 
 ### 🪵 Votre bar en un coup d'œil
 * **Meuble-bar en bois** avec 4 finitions au choix (chêne, noyer, laiton, ardoise) et étagères réordonnables.
-* **Bouteilles illustrées** selon la forme du flacon et la couleur de la robe, avec niveau de remplissage dynamique (`100 %`, `75 %`, `50 %`, `25 %`, `Fond`).
+* **Bouteilles illustrées** : **14 silhouettes de bouteilles** avec sélecteur visuel cliquable (classique, rhum, gin, haute, carafe, tequila, liqueur, vin, carrée, flasque, ventrue, apothicaire, fine, alambic), couleur de robe personnalisable et niveau de remplissage dynamique (`100 %`, `75 %`, `50 %`, `25 %`, `Fond`).
+* **5 thèmes visuels** : basculez entre **Speyside**, **Minuit**, **Émeraude**, **Graphite** et **Clair** depuis les paramètres du bar (appliqués à la carte et aux modales, avec surcharge YAML par carte possible).
 * **Gestion multi-bars & vue Liste** : filtrez instantanément vos bouteilles ouvertes, fermées ou à finir, triez par nom, degré, valeur ou ancienneté.
 * **Déplacement facile** : changez une bouteille d'étagère ou de bar directement depuis sa fiche, depuis le formulaire de modification ou par glisser-déposer sur ordinateur.
 * **Navigation fluide sur mobile** : le geste retour (swipe-back) ferme simplement la fiche ouverte ou quitte le mode invités sans vous faire sortir du tableau de bord.
@@ -84,7 +85,7 @@ Intégration Home Assistant et carte de tableau de bord (`custom:spiritueux-card
 * **Journal des sorties** : tracez les bouteilles offertes ou vendues.
 * **Carafes perpétuelles (Infinity Bottles)** : assemblez vos fonds de bouteilles et suivez automatiquement le volume total, le degré moyen et la composition détaillée.
 * **Profil de palais** : synthèse automatique de vos arômes et styles préférés à partir de vos meilleures notes.
-* **Carte Invités (`📖`)** : vue épurée en lecture seule (masquant les prix et les boutons d'édition) pour faire choisir un verre ou un cocktail maison à vos convives.
+* **Carte Invités (`📖`)** : vue épurée en lecture seule (masquant les prix et les boutons d'édition) avec mise en page compacte bouteille à gauche (centrée verticalement), badges optionnels *Ouverte* / *Sur demande* et interrupteurs dédiés dans **Gérer le bar** (*Afficher le statut*, *Afficher uniquement les bouteilles ouvertes*).
 
 ---
 
@@ -145,6 +146,10 @@ Options disponibles :
 | `title` | `string` | `"Spiritueux"` | Titre affiché dans l'en-tête de la carte. |
 | `bar_id` | `string` | *(tous les bars)* | Épingle la carte sur un bar précis (`main`, etc.). |
 | `guest_mode` | `boolean` | `false` | Affiche directement la carte en mode **Carte Invités** (lecture seule, sans prix). |
+| `language` | `string` | *(langue HA)* | Force `"fr"` ou `"en"` à la place de la langue de Home Assistant. |
+| `theme` | `string` | *(paramètres du bar)* | Surcharge le thème visuel (`speyside`, `midnight`, `emerald`, `graphite`, `cream`). |
+| `guest_show_status` | `boolean` | *(paramètres du bar)* | Surcharge l'affichage du badge de statut en mode Invités (`true`/`false`). |
+| `guest_only_opened` | `boolean` | *(paramètres du bar)* | Surcharge le filtre pour n'afficher que les bouteilles ouvertes en mode Invités (`true`/`false`). |
 
 ---
 

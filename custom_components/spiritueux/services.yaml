@@ -259,6 +259,27 @@ move_spirit:
     position:
       description: Position index on shelf (0+)
 
+set_theme:
+  name: Set visual theme
+  description: Sets the default visual color theme stored for all cards (unless overridden by card YAML).
+  fields:
+    theme:
+      description: "Theme ID: speyside, midnight, emerald, graphite, or cream"
+      required: true
+
+set_guest_options:
+  name: Set guest mode options
+  description: Sets default Guest Mode display preferences stored for all cards (unless overridden by card YAML).
+  fields:
+    guest_show_status:
+      description: Show opened / on-request status badge under each bottle in Guest Mode
+      selector:
+        boolean:
+    guest_only_opened:
+      description: Show only opened bottles in Guest Mode (hide sealed bottles)
+      selector:
+        boolean:
+
 add_spirits_batch:
   name: Add multiple spirits
   description: Adds a batch of detected spirits (e.g. from shelf scan) onto a shelf.

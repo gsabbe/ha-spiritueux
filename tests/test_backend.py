@@ -118,9 +118,12 @@ from custom_components.spiritueux.config_flow import (
     SpiritueuxOptionsFlow,
 )
 from custom_components.spiritueux.const import (
+    DEFAULT_DATA,
     ERR_INVALID_KEY,
     ERR_NOT_FOUND,
     ERR_UNAVAILABLE,
+    VALID_SHAPES,
+    VALID_THEMES,
     compute_conservation_status,
     remaining_bottle_value,
 )
@@ -753,6 +756,27 @@ class TestDataAndSensors(unittest.TestCase):
             self.assertIs(seen_forms[-1]["data_schema"]["gemini_api_key"], PASSWORD_SELECTOR)
 
         asyncio.run(_run())
+
+    def test_v110_shapes_and_theme_normalization(self) -> None:
+        self.assertEqual(
+            VALID_SHAPES,
+            {
+                "whisky", "rum", "gin", "tall", "decanter", "tequila", "liqueur", "wine",
+                "square", "flask", "bulbous", "apothecary", "slim", "potstill",
+            },
+        )
+        self.assertEqual(VALID_THEMES, ("speyside", "midnight", "emerald", "graphite", "cream"))
+        self.assertEqual(_normalize_data({})["theme"], "speyside")
+        self.assertEqual(_normalize_data({"theme": "invalid"})["theme"], "speyside")
+        self.assertEqual(_normalize_data({"theme": "emerald"})["theme"], "emerald")
+        self.assertIs(DEFAULT_DATA()["guest_show_status"], True)
+        self.assertIs(DEFAULT_DATA()["guest_only_opened"], False)
+        self.assertIs(_normalize_data({})["guest_show_status"], True)
+        self.assertIs(_normalize_data({})["guest_only_opened"], False)
+        self.assertIs(_normalize_data({"guest_show_status": False, "guest_only_opened": True})["guest_show_status"], False)
+        self.assertIs(_normalize_data({"guest_show_status": False, "guest_only_opened": True})["guest_only_opened"], True)
+        rec = _build_spirit_record({"name": "Nikka FTB", "bottle_shape": "square"}, "main", "sh1", 0)
+        self.assertEqual(rec["bottle_shape"], "square")
 
 
 if __name__ == "__main__":

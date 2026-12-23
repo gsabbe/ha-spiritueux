@@ -5,7 +5,7 @@ from datetime import date, datetime
 from typing import Any
 
 DOMAIN = "spiritueux"
-VERSION = "1.9.0"
+VERSION = "1.10.0"
 DATA_FILE = "spiritueux_data.json"
 EVENT_UPDATED = "spiritueux_updated"
 
@@ -114,7 +114,23 @@ CATEGORIES: dict[str, dict[str, Any]] = {
     },
 }
 
-VALID_SHAPES = {"whisky", "rum", "gin", "tall", "decanter", "tequila", "liqueur", "wine"}
+VALID_SHAPES = {
+    "whisky",
+    "rum",
+    "gin",
+    "tall",
+    "decanter",
+    "tequila",
+    "liqueur",
+    "wine",
+    "square",
+    "flask",
+    "bulbous",
+    "apothecary",
+    "slim",
+    "potstill",
+}
+VALID_THEMES = ("speyside", "midnight", "emerald", "graphite", "cream")
 VALID_FILL_LEVELS = (100, 75, 50, 25, 10)
 SHELF_STYLES = ("oak", "walnut", "brass", "slate")
 PANTRY_ITEMS = [
@@ -337,4 +353,7 @@ def DEFAULT_DATA() -> dict[str, Any]:
         "infinity_bottles": [],
         "pantry": [],
         "favorite_cocktails": [],
+        "theme": "speyside",
+        "guest_show_status": True,
+        "guest_only_opened": False,
     }
