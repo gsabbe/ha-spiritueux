@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.10.0
+ * Spiritueux Card v1.11.0
  * Spirits collection manager for Home Assistant (FR / EN)
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.10.0";
+const CARD_VERSION = "1.11.0";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                label_en: "Whisky",             emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -30,6 +30,56 @@ const AROMA_LABELS_EN = {
   Marin: "Maritime",
   Agrumes: "Citrus",
 };
+const COUNTRY_CANON = {
+  be: { fr: "Belgique", en: "Belgium", aliases: ["belgique", "belgium", "belgie"] },
+  gb_sct: { fr: "Écosse", en: "Scotland", aliases: ["ecosse", "scotland"] },
+  ie: { fr: "Irlande", en: "Ireland", aliases: ["irlande", "ireland"] },
+  gb_eng: { fr: "Angleterre", en: "England", aliases: ["angleterre", "england"] },
+  gb: { fr: "Royaume-Uni", en: "United Kingdom", aliases: ["royaume-uni", "royaume uni", "united kingdom", "uk", "great britain", "grande-bretagne"] },
+  fr: { fr: "France", en: "France", aliases: ["france"] },
+  jp: { fr: "Japon", en: "Japan", aliases: ["japon", "japan"] },
+  us: { fr: "États-Unis", en: "United States", aliases: ["etats-unis", "etats unis", "usa", "us", "u.s.", "u.s.a.", "united states", "united states of america"] },
+  ca: { fr: "Canada", en: "Canada", aliases: ["canada"] },
+  es: { fr: "Espagne", en: "Spain", aliases: ["espagne", "spain"] },
+  it: { fr: "Italie", en: "Italy", aliases: ["italie", "italy"] },
+  de: { fr: "Allemagne", en: "Germany", aliases: ["allemagne", "germany", "deutschland"] },
+  hr: { fr: "Croatie", en: "Croatia", aliases: ["croatie", "croatia"] },
+  pl: { fr: "Pologne", en: "Poland", aliases: ["pologne", "poland"] },
+  fi: { fr: "Finlande", en: "Finland", aliases: ["finlande", "finland"] },
+  se: { fr: "Suède", en: "Sweden", aliases: ["suede", "sweden"] },
+  no: { fr: "Norvège", en: "Norway", aliases: ["norvege", "norway"] },
+  dk: { fr: "Danemark", en: "Denmark", aliases: ["danemark", "denmark"] },
+  nl: { fr: "Pays-Bas", en: "Netherlands", aliases: ["pays-bas", "pays bas", "netherlands", "holland", "hollande"] },
+  ch: { fr: "Suisse", en: "Switzerland", aliases: ["suisse", "switzerland"] },
+  at: { fr: "Autriche", en: "Austria", aliases: ["autriche", "austria"] },
+  pt: { fr: "Portugal", en: "Portugal", aliases: ["portugal"] },
+  gr: { fr: "Grèce", en: "Greece", aliases: ["grece", "greece"] },
+  ru: { fr: "Russie", en: "Russia", aliases: ["russie", "russia"] },
+  do: { fr: "République dominicaine", en: "Dominican Republic", aliases: ["republique dominicaine", "dominican republic", "dom. rep."] },
+  pr: { fr: "Porto Rico", en: "Puerto Rico", aliases: ["porto rico", "puerto rico"] },
+  jm: { fr: "Jamaïque", en: "Jamaica", aliases: ["jamaique", "jamaica"] },
+  bb: { fr: "Barbade", en: "Barbados", aliases: ["barbade", "barbados"] },
+  cu: { fr: "Cuba", en: "Cuba", aliases: ["cuba"] },
+  mq: { fr: "Martinique", en: "Martinique", aliases: ["martinique"] },
+  gp: { fr: "Guadeloupe", en: "Guadeloupe", aliases: ["guadeloupe"] },
+  mu: { fr: "Île Maurice", en: "Mauritius", aliases: ["ile maurice", "mauritius", "maurice"] },
+  mx: { fr: "Mexique", en: "Mexico", aliases: ["mexique", "mexico"] },
+  gt: { fr: "Guatemala", en: "Guatemala", aliases: ["guatemala"] },
+  pa: { fr: "Panama", en: "Panama", aliases: ["panama"] },
+  ve: { fr: "Venezuela", en: "Venezuela", aliases: ["venezuela"] },
+  co: { fr: "Colombie", en: "Colombia", aliases: ["colombie", "colombia"] },
+  pe: { fr: "Pérou", en: "Peru", aliases: ["perou", "peru"] },
+  br: { fr: "Brésil", en: "Brazil", aliases: ["bresil", "brazil"] },
+  tt: { fr: "Trinité-et-Tobago", en: "Trinidad and Tobago", aliases: ["trinite-et-tobago", "trinite et tobago", "trinidad and tobago", "trinidad & tobago", "trinidad"] },
+  tw: { fr: "Taïwan", en: "Taiwan", aliases: ["taiwan"] },
+  in: { fr: "Inde", en: "India", aliases: ["inde", "india"] },
+  au: { fr: "Australie", en: "Australia", aliases: ["australie", "australia"] },
+  za: { fr: "Afrique du Sud", en: "South Africa", aliases: ["afrique du sud", "south africa"] },
+};
+const COUNTRY_ALIAS_MAP = {};
+for (const [ck, meta] of Object.entries(COUNTRY_CANON)) {
+  for (const a of meta.aliases) COUNTRY_ALIAS_MAP[a] = ck;
+}
 const FILL_LEVELS = [
   { v: 100, label: "100%", label_en: "100%" },
   { v: 75,  label: "75%",  label_en: "75%" },
@@ -495,6 +545,33 @@ const I18N = {
     set_guest_show_status: "Afficher le statut (Ouverte / Sur demande)",
     set_guest_only_opened: "Afficher uniquement les bouteilles ouvertes",
     set_guest_saved_toast: "✅ Options du mode invité enregistrées",
+    all_countries: "🌍 Tous pays",
+    all_regions: "📍 Régions",
+    all_aromas: "👃 Arômes",
+    reset_filters: "✕ Réinitialiser",
+    set_backup_hdr: "Sauvegarde & export",
+    set_json_export: "💾 Sauvegarde JSON",
+    set_json_import: "📥 Restaurer JSON",
+    set_json_exported_toast: "✅ Sauvegarde JSON téléchargée",
+    set_json_invalid: "❌ Fichier JSON invalide (bars / spirits requis)",
+    set_json_confirm_msg: "Restaurer {b} bar(s), {s} bouteille(s), {t} dégustation(s) ? Une copie .bak est créée automatiquement avant remplacement.",
+    set_json_confirm_btn: "Confirmer la restauration",
+    set_json_restored_toast: "✅ Sauvegarde restaurée ({s} bout., {t} dégust.)",
+    ed_title: "Titre de la carte",
+    ed_bar: "Bar affiché",
+    ed_bar_all: "Tous les bars (sélecteur libre)",
+    ed_lang: "Langue",
+    ed_lang_auto: "Automatique (Home Assistant)",
+    ed_theme: "Thème visuel",
+    ed_default_settings: "Suivre les paramètres du bar",
+    ed_guest_mode: "Démarrer en mode Invités (lecture seule)",
+    ed_guest_status: "Mode Invités — Badge de statut",
+    ed_guest_status_show: "Toujours afficher",
+    ed_guest_status_hide: "Toujours masquer",
+    ed_guest_opened: "Mode Invités — Bouteilles affichées",
+    ed_guest_opened_only: "Bouteilles ouvertes uniquement",
+    ed_guest_opened_all: "Toutes les bouteilles",
+    picker_search_ph: "Filtrer la liste...",
     theme_speyside: "Speyside",
     theme_midnight: "Minuit",
     theme_emerald: "Émeraude",
@@ -926,6 +1003,33 @@ const I18N = {
     set_guest_show_status: "Show status badge (Open / On request)",
     set_guest_only_opened: "Show only opened bottles",
     set_guest_saved_toast: "✅ Guest mode options saved",
+    all_countries: "🌍 Countries",
+    all_regions: "📍 Regions",
+    all_aromas: "👃 Flavors",
+    reset_filters: "✕ Reset",
+    set_backup_hdr: "Backup & export",
+    set_json_export: "💾 Export JSON",
+    set_json_import: "📥 Restore JSON",
+    set_json_exported_toast: "✅ JSON backup downloaded",
+    set_json_invalid: "❌ Invalid JSON backup (bars / spirits required)",
+    set_json_confirm_msg: "Restore {b} bar(s), {s} bottle(s), {t} tasting(s)? An automatic .bak snapshot is created before replacing.",
+    set_json_confirm_btn: "Confirm restore",
+    set_json_restored_toast: "✅ Backup restored ({s} btl., {t} tastings)",
+    ed_title: "Card title",
+    ed_bar: "Pinned bar",
+    ed_bar_all: "All bars (free switcher)",
+    ed_lang: "Language",
+    ed_lang_auto: "Automatic (Home Assistant)",
+    ed_theme: "Color theme",
+    ed_default_settings: "Follow Bar Settings",
+    ed_guest_mode: "Start in read-only Guest Mode",
+    ed_guest_status: "Guest Mode — Status badge",
+    ed_guest_status_show: "Always show",
+    ed_guest_status_hide: "Always hide",
+    ed_guest_opened: "Guest Mode — Bottles shown",
+    ed_guest_opened_only: "Opened bottles only",
+    ed_guest_opened_all: "All bottles",
+    picker_search_ph: "Filter options...",
     theme_speyside: "Speyside",
     theme_midnight: "Midnight",
     theme_emerald: "Emerald",
@@ -1551,10 +1655,23 @@ const CARD_CSS = `
 .sp-add-ghost:hover .sp-add-card { border-color:var(--sp-gold); color:var(--sp-gold); background:rgba(217,161,82,0.12); }
 .sp-filters { display:grid; grid-template-columns:1fr auto auto; gap:8px; margin-bottom:10px; }
 @media (max-width:600px) { .sp-filters { grid-template-columns:1fr; } }
+.sp-filters-extra { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; align-items:center; }
+.sp-filters-extra .sp-select, .sp-filters-extra .sp-picker-btn { flex:1 1 112px; min-width:104px; width:auto; padding:6px 9px; font-size:0.78rem; }
+.sp-filter-reset { padding:6px 10px; font-size:0.76rem; flex-shrink:0; }
 .sp-input, .sp-select {
   background:var(--sp-surface); color:var(--sp-text); border:1px solid var(--sp-border);
   border-radius:9px; padding:7px 10px; font-size:0.84rem; font-family:inherit; width:100%;
 }
+.sp-picker-btn {
+  display:inline-flex; align-items:center; justify-content:space-between; gap:6px;
+  background:var(--sp-surface); color:var(--sp-text); border:1px solid var(--sp-border);
+  border-radius:9px; padding:7px 10px; font-size:0.84rem; font-family:inherit; font-weight:500;
+  cursor:pointer; text-align:left; min-width:0; transition:border-color .15s, background .15s, color .15s;
+}
+.sp-picker-btn:hover { border-color:var(--sp-gold); }
+.sp-picker-btn--active { border-color:var(--sp-gold); background:var(--sp-seg-active-bg); color:var(--sp-seg-active-fg); font-weight:600; }
+.sp-picker-lbl { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.sp-picker-chev { opacity:0.72; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; line-height:1; }
 .sp-list { display:flex; flex-direction:column; gap:8px; }
 .sp-lrow {
   display:flex; align-items:center; gap:10px; background:var(--sp-surface); border:1px solid var(--sp-border);
@@ -1611,7 +1728,7 @@ const MODAL_CSS = `
   --spm-shadow:0 20px 50px rgba(0,0,0,0.6);
   position:fixed; inset:0; z-index:9999; background:var(--spm-backdrop); backdrop-filter:blur(4px);
   display:flex; align-items:center; justify-content:center; padding:14px;
-  font-family:'Inter',system-ui,-apple-system,sans-serif; color:var(--spm-text);
+  font-family:'Inter',system-ui,-apple-system,sans-serif; color:var(--spm-text); color-scheme:dark;
 }
 .spm-overlay[data-theme="midnight"] {
   --spm-backdrop:rgba(5,9,16,0.78);
@@ -1665,6 +1782,7 @@ const MODAL_CSS = `
   --spm-close-bg:#e5dccd; --spm-close-fg:#3f3023; --spm-active-fg:#6e3d08;
   --spm-badge-bg:#efe7da; --spm-badge-border:rgba(128,88,42,0.26); --spm-badge-fg:#3f3023;
   --spm-shadow:0 18px 44px rgba(58,36,14,0.24);
+  color-scheme:light;
 }
 .spm-box {
   width:100%; max-width:560px; max-height:90vh; display:flex; flex-direction:column;
@@ -1836,6 +1954,34 @@ const MODAL_CSS = `
 }
 .spm-switch:checked { background:var(--spm-gold); border-color:var(--spm-gold); }
 .spm-switch:checked::after { transform:translateX(18px); background:var(--spm-gold-btn-fg); }
+.spm-select option { background:var(--spm-input); color:var(--spm-text); }
+.spm-overlay--picker .spm-box--picker { max-width:390px; max-height:76vh; }
+.spm-picker-handle { display:none; width:38px; height:4px; border-radius:999px; background:var(--spm-border); margin:9px auto 0; flex-shrink:0; }
+@media (max-width:600px) {
+  .spm-overlay--picker { align-items:flex-end; padding:0; }
+  .spm-overlay--picker .spm-box--picker { max-width:100%; border-radius:18px 18px 0 0; border-bottom:none; max-height:76vh; }
+  .spm-picker-handle { display:block; }
+}
+.spm-pick-list { display:flex; flex-direction:column; gap:5px; padding-bottom:max(6px, env(safe-area-inset-bottom)); }
+.spm-pick-item {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  width:100%; min-height:44px; padding:9px 12px; border-radius:11px;
+  border:1px solid var(--spm-border-soft); background:var(--spm-surface); color:var(--spm-text);
+  font-family:inherit; font-size:0.9rem; font-weight:500; text-align:left; cursor:pointer;
+  transition:border-color .14s, background .14s, color .14s;
+}
+.spm-pick-item:hover { border-color:var(--spm-gold); }
+.spm-pick-item.active {
+  border-color:var(--spm-gold); background:var(--spm-gold-soft); color:var(--spm-active-fg);
+  font-weight:600; box-shadow:0 0 0 1px var(--spm-gold);
+}
+.spm-pick-lbl { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.spm-pick-right { display:inline-flex; align-items:center; gap:8px; flex-shrink:0; }
+.spm-pick-cnt {
+  font-size:0.74rem; color:var(--spm-muted); background:var(--spm-btn-bg);
+  border:1px solid var(--spm-border-soft); border-radius:999px; padding:1px 8px;
+}
+.spm-pick-chk { color:var(--spm-gold); font-weight:700; font-size:0.95rem; line-height:1; }
 `;
 
 class SpiritueuxCard extends HTMLElement {
@@ -1849,6 +1995,9 @@ class SpiritueuxCard extends HTMLElement {
     this._quickFilter = "all";
     this._search = "";
     this._catFilter = "";
+    this._countryFilter = "";
+    this._regionFilter = "";
+    this._aromaFilter = "";
     this._sort = "name";
     this._modal = null;
     this._modalStyle = null;
@@ -1871,6 +2020,10 @@ class SpiritueuxCard extends HTMLElement {
 
   static getStubConfig() {
     return { title: "Spiritueux" };
+  }
+
+  static getConfigElement() {
+    return document.createElement("spiritueux-card-editor");
   }
 
   setConfig(config) {
@@ -2212,6 +2365,149 @@ class SpiritueuxCard extends HTMLElement {
     return onShelf.reduce((mx, s) => Math.max(mx, Number(s.position) || 0), -1) + 1;
   }
 
+  _normKey(v) {
+    return String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  }
+
+  _aromaScore(spirit, axis) {
+    const ar = parseAromaProfile(spirit?.aroma_profile);
+    if (!ar) return 0;
+    return Number(ar[axis]) || 0;
+  }
+
+  _spiritMatchesAroma(spirit, axis) {
+    const ar = parseAromaProfile(spirit?.aroma_profile);
+    if (!ar) return false;
+    const val = Number(ar[axis]) || 0;
+    if (val <= 0) return false;
+    const maxVal = Math.max(...Object.values(ar).map((x) => Number(x) || 0));
+    return val >= 15 || val === maxVal;
+  }
+
+  _canonicalCountry(raw) {
+    const clean = String(raw || "").trim();
+    if (!clean) return { key: "", label: "" };
+    const nk = this._normKey(clean);
+    const ck = COUNTRY_ALIAS_MAP[nk];
+    if (ck && COUNTRY_CANON[ck]) {
+      const meta = COUNTRY_CANON[ck];
+      return { key: ck, label: this._lang() === "en" ? meta.en : meta.fr };
+    }
+    return { key: nk, label: clean };
+  }
+
+  _sortOptions() {
+    return [
+      { value: "name", label: this._t("sort_name") },
+      { value: "value_desc", label: this._t("sort_value") },
+      { value: "price_desc", label: this._t("sort_price") },
+      { value: "abv_desc", label: this._t("sort_abv") },
+      { value: "fill_asc", label: this._t("sort_fill") },
+      { value: "open_asc", label: this._t("sort_open") },
+    ];
+  }
+
+  _facetPool(basePool, { omit = null, includeQuick = false } = {}) {
+    let list = (basePool || []).slice();
+    if (includeQuick) {
+      if (this._quickFilter === "opened") list = list.filter((s) => s.status === "opened");
+      else if (this._quickFilter === "sealed") list = list.filter((s) => s.status !== "opened");
+      else if (this._quickFilter === "urgent") {
+        const lang = this._lang();
+        list = list.filter((s) => {
+          const st = computeConservation(s, null, lang).state;
+          return st === "urgent" || st === "soon";
+        });
+      }
+    }
+    if (this._search) {
+      const q = this._search.toLowerCase();
+      list = list.filter((s) =>
+        [s.name, s.brand, s.distillery, s.substyle, s.country, s.region, s.cask, s.notes, s.tasting_notes]
+          .some((f) => String(f || "").toLowerCase().includes(q))
+      );
+    }
+    if (omit !== "cat" && this._catFilter) list = list.filter((s) => (s.category || "other") === this._catFilter);
+    if (omit !== "country" && this._countryFilter) list = list.filter((s) => this._canonicalCountry(s.country).key === this._countryFilter);
+    if (omit !== "region" && omit !== "country" && this._regionFilter) list = list.filter((s) => this._normKey(s.region) === this._regionFilter);
+    if (omit !== "aroma" && this._aromaFilter) list = list.filter((s) => this._spiritMatchesAroma(s, this._aromaFilter));
+    return list;
+  }
+
+  _filterOptions(pool, { includeQuick = false } = {}) {
+    const countryPool = this._facetPool(pool, { omit: "country", includeQuick });
+    const countryMap = new Map();
+    for (const s of countryPool) {
+      const cc = this._canonicalCountry(s.country);
+      if (!cc.key) continue;
+      if (!countryMap.has(cc.key)) countryMap.set(cc.key, { key: cc.key, label: cc.label, count: 0 });
+      countryMap.get(cc.key).count += 1;
+    }
+    const countries = [...countryMap.values()].sort((a, b) => a.label.localeCompare(b.label));
+
+    const regionPool = this._facetPool(pool, { omit: "region", includeQuick });
+    const regionMap = new Map();
+    for (const s of regionPool) {
+      const cc = this._canonicalCountry(s.country);
+      const raw = String(s.region || "").trim();
+      if (!raw) continue;
+      const rk = this._normKey(raw);
+      if (rk === this._normKey(s.country) || (cc.key && rk === this._normKey(cc.label))) continue;
+      if (cc.key && COUNTRY_ALIAS_MAP[rk] === cc.key) continue;
+      if (!regionMap.has(rk)) regionMap.set(rk, { key: rk, label: raw, count: 0 });
+      regionMap.get(rk).count += 1;
+    }
+    const regions = [...regionMap.values()].sort((a, b) => a.label.localeCompare(b.label));
+
+    const aromaPool = this._facetPool(pool, { omit: "aroma", includeQuick });
+    const aromas = AROMA_AXES.map((ax) => ({
+      key: ax,
+      label: this._aromaLabel(ax),
+      count: aromaPool.filter((s) => this._spiritMatchesAroma(s, ax)).length,
+    })).filter((a) => a.count > 0);
+    return { countries, regions, aromas };
+  }
+
+  _pruneStaleFilters(basePool, { includeQuick = false } = {}) {
+    let opts = this._filterOptions(basePool, { includeQuick });
+    if (this._countryFilter && !opts.countries.some((c) => c.key === this._countryFilter)) {
+      this._countryFilter = "";
+      this._regionFilter = "";
+      opts = this._filterOptions(basePool, { includeQuick });
+    }
+    if (this._regionFilter && !opts.regions.some((rg) => rg.key === this._regionFilter)) {
+      this._regionFilter = "";
+      opts = this._filterOptions(basePool, { includeQuick });
+    }
+    if (this._aromaFilter && !opts.aromas.some((a) => a.key === this._aromaFilter)) {
+      this._aromaFilter = "";
+    }
+  }
+
+  _pickerTriggerHTML(id, label, active = false) {
+    const chev = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>`;
+    return `<button type="button" class="sp-picker-btn${active ? " sp-picker-btn--active" : ""}" id="${esc(id)}" aria-haspopup="listbox"><span class="sp-picker-lbl">${esc(label)}</span><span class="sp-picker-chev" aria-hidden="true">${chev}</span></button>`;
+  }
+
+  _enrichedFilterBarHTML(pool, extraClass = "", { includeQuick = false } = {}) {
+    const { countries, regions, aromas } = this._filterOptions(pool, { includeQuick });
+    const hasActive = !!(this._search || this._catFilter || this._countryFilter || this._regionFilter || this._aromaFilter);
+    if (!countries.length && !regions.length && !aromas.length && !hasActive) return "";
+    const cls = extraClass ? `sp-filters-extra ${esc(extraClass)}` : "sp-filters-extra";
+    const curCountry = countries.find((c) => c.key === this._countryFilter);
+    const curRegion = regions.find((rg) => rg.key === this._regionFilter);
+    const countryLbl = curCountry ? `🌍 ${curCountry.label}` : this._t("all_countries");
+    const regionLbl = curRegion ? `📍 ${curRegion.label}` : this._t("all_regions");
+    const aromaLbl = this._aromaFilter ? `👃 ${this._aromaLabel(this._aromaFilter)}` : this._t("all_aromas");
+    const countrySel = countries.length ? this._pickerTriggerHTML("sp-country", countryLbl, !!curCountry) : "";
+    const regionSel = regions.length ? this._pickerTriggerHTML("sp-region", regionLbl, !!curRegion) : "";
+    const aromaSel = aromas.length ? this._pickerTriggerHTML("sp-aroma", aromaLbl, !!this._aromaFilter) : "";
+    const resetBtn = hasActive
+      ? `<button type="button" class="sp-btn sp-btn--ghost sp-filter-reset" id="sp-filter-reset">${esc(this._t("reset_filters"))}</button>`
+      : "";
+    return `<div class="${cls}">${countrySel}${regionSel}${aromaSel}${resetBtn}</div>`;
+  }
+
   _filteredSpirits(source = null) {
     let list = (source || this._data?.spirits || []).slice();
     if (this._quickFilter === "opened") list = list.filter((s) => s.status === "opened");
@@ -2224,6 +2520,9 @@ class SpiritueuxCard extends HTMLElement {
       });
     }
     if (this._catFilter) list = list.filter((s) => s.category === this._catFilter);
+    if (this._countryFilter) list = list.filter((s) => this._canonicalCountry(s.country).key === this._countryFilter);
+    if (this._regionFilter) list = list.filter((s) => this._normKey(s.region) === this._regionFilter);
+    if (this._aromaFilter) list = list.filter((s) => this._spiritMatchesAroma(s, this._aromaFilter));
     if (this._search) {
       const q = this._search.toLowerCase();
       list = list.filter((s) =>
@@ -2238,6 +2537,10 @@ class SpiritueuxCard extends HTMLElement {
       if (this._sort === "abv_desc") return (parseFloat(b.abv) || 0) - (parseFloat(a.abv) || 0);
       if (this._sort === "fill_asc") return (parseInt(a.fill_level, 10) || 100) - (parseInt(b.fill_level, 10) || 100);
       if (this._sort === "open_asc") return String(a.opened_date || "9999").localeCompare(String(b.opened_date || "9999"));
+      if (this._aromaFilter) {
+        const diff = this._aromaScore(b, this._aromaFilter) - this._aromaScore(a, this._aromaFilter);
+        if (diff !== 0) return diff;
+      }
       return String(a.name || "").localeCompare(String(b.name || ""));
     });
     return list;
@@ -2268,7 +2571,7 @@ class SpiritueuxCard extends HTMLElement {
     const fullVal = spirits.reduce((sum, s) => sum + (parseFloat(s.estimated_value || s.price || 0) || 0), 0);
     const pendingReviews = (data.tasting_log || []).filter((t) => t.pending_review === true).length;
     const filtered = this._filteredSpirits(spirits);
-    const hasFilter = this._quickFilter !== "all" || !!this._search || !!this._catFilter;
+    const hasFilter = this._quickFilter !== "all" || !!this._search || !!this._catFilter || !!this._countryFilter || !!this._regionFilter || !!this._aromaFilter;
 
     let bodyHTML = "";
     if (this._view === "shelves") {
@@ -2311,22 +2614,16 @@ class SpiritueuxCard extends HTMLElement {
           </div>`;
       }).join("") || `<div class="sp-empty">${esc(this._t("no_filter_match"))}</div>`}</div>`;
     } else {
-      const catOpts = [`<option value="">${esc(this._t("all_categories"))}</option>`]
-        .concat(Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${this._catFilter === k ? "selected" : ""}>${v.emoji} ${esc(this._catLabel(k))}</option>`))
-        .join("");
+      const curCat = this._catFilter ? CATEGORIES[this._catFilter] : null;
+      const catLbl = curCat ? `${curCat.emoji} ${this._catLabel(this._catFilter)}` : this._t("all_categories");
+      const curSort = this._sortOptions().find((o) => o.value === this._sort) || this._sortOptions()[0];
       bodyHTML = `
         <div class="sp-filters">
           <input class="sp-input" id="sp-search" type="text" placeholder="${esc(this._t("search_placeholder"))}" value="${esc(this._search)}">
-          <select class="sp-select" id="sp-cat">${catOpts}</select>
-          <select class="sp-select" id="sp-sort">
-            <option value="name" ${this._sort === "name" ? "selected" : ""}>${esc(this._t("sort_name"))}</option>
-            <option value="value_desc" ${this._sort === "value_desc" ? "selected" : ""}>${esc(this._t("sort_value"))}</option>
-            <option value="price_desc" ${this._sort === "price_desc" ? "selected" : ""}>${esc(this._t("sort_price"))}</option>
-            <option value="abv_desc" ${this._sort === "abv_desc" ? "selected" : ""}>${esc(this._t("sort_abv"))}</option>
-            <option value="fill_asc" ${this._sort === "fill_asc" ? "selected" : ""}>${esc(this._t("sort_fill"))}</option>
-            <option value="open_asc" ${this._sort === "open_asc" ? "selected" : ""}>${esc(this._t("sort_open"))}</option>
-          </select>
+          ${this._pickerTriggerHTML("sp-cat", catLbl, !!this._catFilter)}
+          ${this._pickerTriggerHTML("sp-sort", curSort.label, this._sort !== "name")}
         </div>
+        ${this._enrichedFilterBarHTML(spirits, "", { includeQuick: true })}
         <div class="sp-list">
           ${filtered.length ? filtered.map((s) => {
             const sub = [this._catLabel(s.category), s.substyle, s.age, s.abv ? `${s.abv}%` : "", this._shelfNameOf(s)].filter(Boolean).map(esc).join(" · ");
@@ -2359,7 +2656,16 @@ class SpiritueuxCard extends HTMLElement {
       const guestCats = Object.entries(CATEGORIES).filter(([k]) => guestPool.some((s) => (s.category || "other") === k));
       const gList = guestPool
         .filter((s) => !this._catFilter || (s.category || "other") === this._catFilter)
+        .filter((s) => !this._countryFilter || this._canonicalCountry(s.country).key === this._countryFilter)
+        .filter((s) => !this._regionFilter || this._normKey(s.region) === this._regionFilter)
+        .filter((s) => !this._aromaFilter || this._spiritMatchesAroma(s, this._aromaFilter))
         .filter((s) => !this._search || [s.name, s.brand, s.distillery, s.substyle, s.country, s.region, s.tasting_notes].some((f) => String(f || "").toLowerCase().includes(this._search.toLowerCase())));
+      if (this._aromaFilter) {
+        gList.sort((a, b) => {
+          const diff = this._aromaScore(b, this._aromaFilter) - this._aromaScore(a, this._aromaFilter);
+          return diff !== 0 ? diff : String(a.name || "").localeCompare(String(b.name || ""));
+        });
+      }
       const grouped = new Map();
       for (const s of gList) {
         const ck = s.category || "other";
@@ -2386,6 +2692,7 @@ class SpiritueuxCard extends HTMLElement {
             <button class="sp-chip ${!this._catFilter ? "active" : ""}" data-gcat="">${esc(this._t("guest_all", { n: guestPool.length }))}</button>
             ${guestCats.map(([k, v]) => `<button class="sp-chip ${this._catFilter === k ? "active" : ""}" data-gcat="${esc(k)}">${v.emoji} ${esc(this._catLabel(k))}</button>`).join("")}
           </div>
+          ${this._enrichedFilterBarHTML(guestPool, "sp-filters-extra--guest", { includeQuick: false })}
           <div class="sp-list">
             ${[...grouped.entries()].map(([ck, items]) => {
               const ci = CATEGORIES[ck] || CATEGORIES.other;
@@ -2505,10 +2812,22 @@ class SpiritueuxCard extends HTMLElement {
 
   _bindMainEvents() {
     const r = this.shadowRoot;
+    const curFilterCtx = () => {
+      const sp = this._data?.spirits || [];
+      if (this._guestMode) {
+        return {
+          pool: this._guestOnlyOpened() ? sp.filter((s) => s.status === "opened") : sp,
+          includeQuick: false,
+        };
+      }
+      return { pool: sp, includeQuick: true };
+    };
     r.querySelector("#sp-barsel")?.addEventListener("change", (e) => {
       this._barId = e.target.value;
       try { localStorage.setItem("spiritueux-bar", this._barId); } catch (err) {}
       this._data = this._projectData({ ...this._data, spirits: this._data.all_spirits });
+      const ctx = curFilterCtx();
+      this._pruneStaleFilters(ctx.pool, { includeQuick: ctx.includeQuick });
       this._render();
     });
     r.querySelector("#btn-add")?.addEventListener("click", () => this._openModal("add", {}));
@@ -2531,14 +2850,24 @@ class SpiritueuxCard extends HTMLElement {
     });
     r.querySelector("#btn-settings")?.addEventListener("click", () => this._openModal("settings", {}));
     r.querySelectorAll("[data-gcat]").forEach((b) =>
-      b.addEventListener("click", () => { this._catFilter = b.dataset.gcat; this._render(); })
+      b.addEventListener("click", () => {
+        this._catFilter = b.dataset.gcat;
+        const ctx = curFilterCtx();
+        this._pruneStaleFilters(ctx.pool, { includeQuick: ctx.includeQuick });
+        this._render();
+      })
     );
 
     r.querySelectorAll("[data-view]").forEach((b) =>
       b.addEventListener("click", () => { this._view = b.dataset.view; this._render(); })
     );
     r.querySelectorAll("[data-qf]").forEach((b) =>
-      b.addEventListener("click", () => { this._quickFilter = b.dataset.qf; this._render(); })
+      b.addEventListener("click", () => {
+        this._quickFilter = b.dataset.qf;
+        const ctx = curFilterCtx();
+        this._pruneStaleFilters(ctx.pool, { includeQuick: ctx.includeQuick });
+        this._render();
+      })
     );
     r.querySelectorAll("[data-open-id]").forEach((el) =>
       el.addEventListener("click", () => {
@@ -2604,8 +2933,146 @@ class SpiritueuxCard extends HTMLElement {
       const inp = this.shadowRoot.querySelector("#sp-search");
       if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
     });
-    r.querySelector("#sp-cat")?.addEventListener("change", (e) => { this._catFilter = e.target.value; this._render(); });
-    r.querySelector("#sp-sort")?.addEventListener("change", (e) => { this._sort = e.target.value; this._render(); });
+    r.querySelector("#sp-cat")?.addEventListener("click", () => {
+      const ctx = curFilterCtx();
+      const catPool = this._facetPool(ctx.pool, { omit: "cat", includeQuick: ctx.includeQuick });
+      const catCounts = new Map();
+      for (const s of catPool) {
+        const ck = s.category || "other";
+        catCounts.set(ck, (catCounts.get(ck) || 0) + 1);
+      }
+      const opts = [{ value: "", label: this._t("all_categories"), count: catPool.length }].concat(
+        Object.entries(CATEGORIES)
+          .filter(([k]) => catCounts.has(k) || k === this._catFilter)
+          .map(([k, v]) => ({ value: k, label: `${v.emoji} ${this._catLabel(k)}`, count: catCounts.get(k) || 0 }))
+      );
+      this._openModal("picker", {
+        title: this._t("all_categories"),
+        value: this._catFilter,
+        options: opts,
+        onSelect: (val) => {
+          this._catFilter = val;
+          this._pruneStaleFilters(ctx.pool, { includeQuick: ctx.includeQuick });
+          this._render();
+        },
+      });
+    });
+    r.querySelector("#sp-sort")?.addEventListener("click", () => {
+      this._openModal("picker", {
+        title: this._t("sort_name"),
+        value: this._sort,
+        options: this._sortOptions(),
+        onSelect: (val) => { this._sort = val; this._render(); },
+      });
+    });
+    r.querySelector("#sp-country")?.addEventListener("click", () => {
+      const ctx = curFilterCtx();
+      const { countries } = this._filterOptions(ctx.pool, { includeQuick: ctx.includeQuick });
+      const opts = [{ value: "", label: this._t("all_countries") }].concat(
+        countries.map((c) => ({ value: c.key, label: c.label, count: c.count }))
+      );
+      this._openModal("picker", {
+        title: this._t("all_countries"),
+        value: this._countryFilter,
+        options: opts,
+        onSelect: (val) => {
+          this._countryFilter = val;
+          this._regionFilter = "";
+          this._pruneStaleFilters(ctx.pool, { includeQuick: ctx.includeQuick });
+          this._render();
+        },
+      });
+    });
+    r.querySelector("#sp-region")?.addEventListener("click", () => {
+      const ctx = curFilterCtx();
+      const { regions } = this._filterOptions(ctx.pool, { includeQuick: ctx.includeQuick });
+      const opts = [{ value: "", label: this._t("all_regions") }].concat(
+        regions.map((rg) => ({ value: rg.key, label: rg.label, count: rg.count }))
+      );
+      this._openModal("picker", {
+        title: this._t("all_regions"),
+        value: this._regionFilter,
+        options: opts,
+        onSelect: (val) => {
+          this._regionFilter = val;
+          this._pruneStaleFilters(ctx.pool, { includeQuick: ctx.includeQuick });
+          this._render();
+        },
+      });
+    });
+    r.querySelector("#sp-aroma")?.addEventListener("click", () => {
+      const ctx = curFilterCtx();
+      const { aromas } = this._filterOptions(ctx.pool, { includeQuick: ctx.includeQuick });
+      const opts = [{ value: "", label: this._t("all_aromas") }].concat(
+        aromas.map((a) => ({ value: a.key, label: a.label, count: a.count }))
+      );
+      this._openModal("picker", {
+        title: this._t("all_aromas"),
+        value: this._aromaFilter,
+        options: opts,
+        onSelect: (val) => {
+          this._aromaFilter = val;
+          this._pruneStaleFilters(ctx.pool, { includeQuick: ctx.includeQuick });
+          this._render();
+        },
+      });
+    });
+    r.querySelector("#sp-filter-reset")?.addEventListener("click", () => {
+      this._search = "";
+      this._catFilter = "";
+      this._countryFilter = "";
+      this._regionFilter = "";
+      this._aromaFilter = "";
+      this._render();
+    });
+  }
+
+  _pickerModalHTML(opts = {}) {
+    const items = opts.options || [];
+    const cur = String(opts.value ?? "");
+    const showSearch = items.length > 8;
+    const chkSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
+    const closeSvg = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+    const rows = items.map((o, idx) => {
+      const active = String(o.value ?? "") === cur;
+      const cnt = typeof o.count === "number" ? `<span class="spm-pick-cnt">${esc(o.count)}</span>` : "";
+      const chk = active ? `<span class="spm-pick-chk" aria-hidden="true">${chkSvg}</span>` : "";
+      return `<button type="button" class="spm-pick-item${active ? " active" : ""}" role="option" aria-selected="${active ? "true" : "false"}" data-pick-idx="${idx}" data-pick-search="${esc(this._normKey(o.label))}"><span class="spm-pick-lbl">${esc(o.label)}</span><span class="spm-pick-right">${cnt}${chk}</span></button>`;
+    }).join("");
+    return `
+      <div class="spm-picker-handle" aria-hidden="true"></div>
+      <div class="spm-header">
+        <div class="spm-title">${esc(opts.title || "")}</div>
+        <button type="button" class="spm-close" data-close aria-label="Close">${closeSvg}</button>
+      </div>
+      <div class="spm-body">
+        ${showSearch ? `<input class="spm-input" id="spm-picker-search" type="search" placeholder="${esc(this._t("picker_search_ph"))}" style="margin-bottom:10px">` : ""}
+        <div class="spm-pick-list" role="listbox">${rows}</div>
+      </div>`;
+  }
+
+  _bindPickerModal(box, opts = {}) {
+    const items = opts.options || [];
+    const searchInp = box.querySelector("#spm-picker-search");
+    searchInp?.addEventListener("input", () => {
+      const q = this._normKey(searchInp.value);
+      box.querySelectorAll("[data-pick-idx]").forEach((btn) => {
+        const hay = btn.dataset?.pickSearch || "";
+        btn.style.display = (!q || hay.includes(q)) ? "" : "none";
+      });
+    });
+    if (searchInp && typeof window !== "undefined" && window.matchMedia?.("(pointer: fine)")?.matches) {
+      searchInp.focus?.();
+    }
+    box.querySelectorAll("[data-pick-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = parseInt(btn.dataset.pickIdx, 10);
+        const opt = items[idx];
+        if (!opt) return;
+        this._closeModal();
+        if (typeof opts.onSelect === "function") opts.onSelect(opt.value);
+      });
+    });
   }
 
   // ── Modales ────────────────────────────────────────────────────────────────
@@ -2619,11 +3086,11 @@ class SpiritueuxCard extends HTMLElement {
     this._modalStyle = style;
 
     const overlay = document.createElement("div");
-    overlay.className = "spm-overlay";
+    overlay.className = `spm-overlay${type === "picker" ? " spm-overlay--picker" : ""}`;
     overlay.setAttribute?.("data-theme", this._themeId());
     const box = document.createElement("div");
     const wideAdd = type === "add" && !opts.edit && (this._addTab || "photo") === "photo" && this._photoMode === "shelf";
-    box.className = `spm-box${(type === "barman" || type === "journal" || type === "inventory" || wideAdd) ? " spm-box--wide" : ""}`;
+    box.className = `spm-box${type === "picker" ? " spm-box--picker" : ((type === "barman" || type === "journal" || type === "inventory" || wideAdd) ? " spm-box--wide" : "")}`;
 
     if (type === "add") box.innerHTML = this._addModalHTML(opts);
     else if (type === "inventory") box.innerHTML = this._inventoryModalHTML();
@@ -2634,6 +3101,7 @@ class SpiritueuxCard extends HTMLElement {
     else if (type === "barman") box.innerHTML = this._barmanHTML();
     else if (type === "journal") box.innerHTML = this._journalHTML();
     else if (type === "settings") box.innerHTML = this._settingsHTML(opts);
+    else if (type === "picker") box.innerHTML = this._pickerModalHTML(opts);
 
     overlay.appendChild(box);
     document.body.appendChild(overlay);
@@ -2652,6 +3120,7 @@ class SpiritueuxCard extends HTMLElement {
     else if (type === "barman") this._bindBarmanModal(box);
     else if (type === "journal") this._bindJournalModal(box);
     else if (type === "settings") this._bindSettingsModal(box, opts);
+    else if (type === "picker") this._bindPickerModal(box, opts);
   }
 
   _closeModal({ fromPopstate = false, keepHistory = false } = {}) {
@@ -5192,16 +5661,20 @@ class SpiritueuxCard extends HTMLElement {
             ? `<div class="spm-muted" style="margin-top:6px">${esc(this._t("set_theme_yaml_hint"))}</div>` : ""}
         </div>
 
-        <div class="spm-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-          <div class="spm-muted">
+        <div class="spm-card">
+          <div class="spm-label" style="margin-bottom:6px">${esc(this._t("set_backup_hdr"))}</div>
+          <div class="spm-muted" style="margin-bottom:8px">
             <div>${esc(this._t("set_ai_today", { c: au.calls || 0, t: (au.prompt || 0) + (au.output || 0) }))}</div>
             <div>${esc(this._t("set_last_inv"))} <b>${esc(this._data?.last_inventory_date || this._t("set_never"))}</b></div>
             <div id="st-enrich-status"></div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             ${incompleteCount > 0 ? `<button type="button" class="spm-btn spm-btn--gold" id="st-enrich-all">${esc(this._t("set_enrich_all", { n: incompleteCount }))}</button>` : ""}
+            <button type="button" class="spm-btn" id="st-json-export">${esc(this._t("set_json_export"))}</button>
+            <label class="spm-btn" for="st-json-import-file">${esc(this._t("set_json_import"))}<input type="file" id="st-json-import-file" accept="application/json,.json" style="display:none"></label>
             <button type="button" class="spm-btn" id="st-csv">${esc(this._t("set_csv"))}</button>
           </div>
+          <div id="st-json-status" style="width:100%;margin-top:8px"></div>
         </div>
       </div>`;
   }
@@ -5335,6 +5808,101 @@ class SpiritueuxCard extends HTMLElement {
       }
     });
 
+    box.querySelector("#st-json-export")?.addEventListener("click", async () => {
+      try {
+        let raw = null;
+        try {
+          raw = await this._hass?.connection?.sendMessagePromise?.({ type: `${DOMAIN}/get_data` });
+        } catch (err) {}
+        const src = raw && Array.isArray(raw.bars) ? raw : {
+          bars: this._data?.bars || [],
+          spirits: this._data?.all_spirits || [],
+          tasting_log: this._data?.tasting_log || [],
+          exit_log: this._data?.exit_log || [],
+          ai_usage: this._data?.ai_usage || {},
+          last_inventory_date: this._data?.last_inventory_date || "",
+          wishlist: this._data?.wishlist || [],
+          infinity_bottles: this._data?.infinity_bottles || [],
+          pantry: this._data?.pantry || [],
+          favorite_cocktails: this._data?.favorite_cocktails || [],
+          theme: this._data?.theme || "speyside",
+          guest_show_status: this._data?.guest_show_status !== false,
+          guest_only_opened: this._data?.guest_only_opened === true,
+        };
+        const payload = {
+          _backup_version: CARD_VERSION,
+          _exported_at: new Date().toISOString(),
+          ...src,
+        };
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" }));
+        a.download = `spiritueux-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        this._showToast("success", this._t("set_json_exported_toast"));
+      } catch (err) {
+        this._showToast("error", this._t("err_prefix", { msg: err?.message || err }));
+      }
+    });
+
+    box.querySelector("#st-json-import-file")?.addEventListener("change", async (e) => {
+      const inp = e.target;
+      const file = inp?.files?.[0];
+      const st = box.querySelector("#st-json-status");
+      if (!file || !st) return;
+      let parsed = null;
+      try {
+        const text = typeof file.text === "function" ? await file.text() : await new Promise((resolve, reject) => {
+          const fr = new FileReader();
+          fr.onload = () => resolve(String(fr.result || ""));
+          fr.onerror = () => reject(fr.error);
+          fr.readAsText(file);
+        });
+        parsed = JSON.parse(text);
+      } catch (err) {
+        parsed = null;
+      }
+      if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.bars) || !parsed.bars.length || !Array.isArray(parsed.spirits)) {
+        st.innerHTML = `<div class="spm-banner spm-banner--urgent" style="margin-bottom:0">${esc(this._t("set_json_invalid"))}</div>`;
+        inp.value = "";
+        return;
+      }
+      const bCount = parsed.bars.length;
+      const sCount = parsed.spirits.length;
+      const tCount = Array.isArray(parsed.tasting_log) ? parsed.tasting_log.length : 0;
+      st.innerHTML = `
+        <div class="spm-banner spm-banner--soon" style="margin-bottom:0">
+          <div style="margin-bottom:8px">${esc(this._t("set_json_confirm_msg", { b: bCount, s: sCount, t: tCount }))}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="spm-btn spm-btn--gold" id="st-json-confirm">${esc(this._t("set_json_confirm_btn"))}</button>
+            <button type="button" class="spm-btn spm-btn--ghost" id="st-json-cancel">${esc(this._t("set_cancel"))}</button>
+          </div>
+        </div>`;
+      st.querySelector("#st-json-cancel")?.addEventListener("click", () => {
+        st.innerHTML = "";
+        inp.value = "";
+      });
+      st.querySelector("#st-json-confirm")?.addEventListener("click", async () => {
+        const cBtn = st.querySelector("#st-json-confirm");
+        if (cBtn) cBtn.disabled = true;
+        try {
+          const res = await this._hass.connection.sendMessagePromise({
+            type: `${DOMAIN}/import_data`,
+            payload: parsed,
+          });
+          await this._fetchData();
+          this._showToast("success", this._t("set_json_restored_toast", { s: res?.spirits ?? sCount, t: res?.tastings ?? tCount }));
+          this._openModal("settings", {});
+        } catch (err) {
+          st.innerHTML = `<div class="spm-banner spm-banner--urgent" style="margin-bottom:0">${esc(this._t("err_prefix", { msg: err?.message || err }))}</div>`;
+          this._showToast("error", this._t("err_prefix", { msg: err?.message || err }));
+        } finally {
+          inp.value = "";
+        }
+      });
+    });
+
     box.querySelector("#st-csv")?.addEventListener("click", () => {
       const headers = I18N[this._lang()]?.csv_headers || I18N.fr.csv_headers;
       const rows = [headers];
@@ -5352,6 +5920,169 @@ class SpiritueuxCard extends HTMLElement {
   }
 }
 
+class SpiritueuxCardEditor extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = {};
+    this._hass = null;
+    this._bars = [];
+    this._barsLoaded = false;
+  }
+
+  setConfig(config) {
+    this._config = { ...(config || {}) };
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (hass?.connection && !this._barsLoaded) {
+      this._barsLoaded = true;
+      hass.connection.sendMessagePromise({ type: `${DOMAIN}/get_data` })
+        .then((res) => {
+          if (Array.isArray(res?.bars)) {
+            this._bars = res.bars;
+            this._render();
+          }
+        })
+        .catch(() => { this._barsLoaded = false; });
+    }
+    this._render();
+  }
+
+  _lang() {
+    const raw =
+      this._config?.language ||
+      this._hass?.locale?.language ||
+      this._hass?.language ||
+      (typeof navigator !== "undefined" ? navigator.language : "") ||
+      "fr";
+    return String(raw).toLowerCase().startsWith("fr") ? "fr" : "en";
+  }
+
+  _t(key, vars = {}) {
+    const lang = this._lang();
+    let txt = I18N[lang]?.[key] ?? I18N.fr[key] ?? key;
+    for (const [k, v] of Object.entries(vars)) txt = txt.replaceAll(`{${k}}`, String(v ?? ""));
+    return txt;
+  }
+
+  _emit(patch) {
+    const next = { ...this._config, ...patch };
+    for (const [k, v] of Object.entries(next)) {
+      if (v === "" || v === undefined || v === null) delete next[k];
+    }
+    if (next.guest_mode === false) delete next.guest_mode;
+    this._config = next;
+    if (typeof CustomEvent === "function" && typeof this.dispatchEvent === "function") {
+      this.dispatchEvent(new CustomEvent("config-changed", {
+        detail: { config: next },
+        bubbles: true,
+        composed: true,
+      }));
+    }
+    this._render();
+  }
+
+  _render() {
+    const cfg = this._config || {};
+    const barVal = String(cfg.bar_id || "");
+    const langVal = String(cfg.language || "");
+    const themeVal = String(cfg.theme || "");
+    const gStatusVal = typeof cfg.guest_show_status === "boolean" ? String(cfg.guest_show_status) : "";
+    const gOpenedVal = typeof cfg.guest_only_opened === "boolean" ? String(cfg.guest_only_opened) : "";
+    const bars = this._bars.length ? this._bars : (barVal ? [{ id: barVal, name: barVal }] : []);
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host { display:block; font-family:var(--paper-font-body1_-_font-family, system-ui, sans-serif); color:var(--primary-text-color, #e5e5e5); }
+        .ed { display:flex; flex-direction:column; gap:12px; padding:4px 0; }
+        .row { display:flex; flex-direction:column; gap:4px; }
+        .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+        @media (max-width:480px) { .grid { grid-template-columns:1fr; } }
+        label { font-size:0.82rem; font-weight:600; color:var(--secondary-text-color, #b0b0b0); }
+        input[type="text"], select {
+          width:100%; box-sizing:border-box; padding:8px 10px; border-radius:8px; font-size:0.9rem; font-family:inherit;
+          border:1px solid var(--divider-color, rgba(128,128,128,0.35));
+          background:var(--card-background-color, #1f1f1f); color:var(--primary-text-color, #f0f0f0);
+        }
+        .check { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 0; cursor:pointer; }
+        .check span { font-size:0.88rem; color:var(--primary-text-color, #e5e5e5); }
+        .check input[type="checkbox"] { width:18px; height:18px; accent-color:var(--primary-color, #d9a152); cursor:pointer; }
+      </style>
+      <div class="ed">
+        <div class="row">
+          <label for="ed-title">${esc(this._t("ed_title"))}</label>
+          <input type="text" id="ed-title" value="${esc(cfg.title ?? "Spiritueux")}">
+        </div>
+        <div class="grid">
+          <div class="row">
+            <label for="ed-bar">${esc(this._t("ed_bar"))}</label>
+            <select id="ed-bar">
+              <option value="">${esc(this._t("ed_bar_all"))}</option>
+              ${bars.map((b) => `<option value="${esc(b.id)}" ${barVal === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="row">
+            <label for="ed-lang">${esc(this._t("ed_lang"))}</label>
+            <select id="ed-lang">
+              <option value="" ${langVal === "" ? "selected" : ""}>${esc(this._t("ed_lang_auto"))}</option>
+              <option value="fr" ${langVal === "fr" ? "selected" : ""}>Français</option>
+              <option value="en" ${langVal === "en" ? "selected" : ""}>English</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <label for="ed-theme">${esc(this._t("ed_theme"))}</label>
+          <select id="ed-theme">
+            <option value="" ${themeVal === "" ? "selected" : ""}>${esc(this._t("ed_default_settings"))}</option>
+            ${Object.keys(THEMES).map((tid) => `<option value="${esc(tid)}" ${themeVal === tid ? "selected" : ""}>${esc(this._t(`theme_${tid}`))}</option>`).join("")}
+          </select>
+        </div>
+        <label class="check" for="ed-guest-mode">
+          <span>${esc(this._t("ed_guest_mode"))}</span>
+          <input type="checkbox" id="ed-guest-mode"${cfg.guest_mode ? " checked" : ""}>
+        </label>
+        <div class="grid">
+          <div class="row">
+            <label for="ed-guest-status">${esc(this._t("ed_guest_status"))}</label>
+            <select id="ed-guest-status">
+              <option value="" ${gStatusVal === "" ? "selected" : ""}>${esc(this._t("ed_default_settings"))}</option>
+              <option value="true" ${gStatusVal === "true" ? "selected" : ""}>${esc(this._t("ed_guest_status_show"))}</option>
+              <option value="false" ${gStatusVal === "false" ? "selected" : ""}>${esc(this._t("ed_guest_status_hide"))}</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="ed-guest-opened">${esc(this._t("ed_guest_opened"))}</label>
+            <select id="ed-guest-opened">
+              <option value="" ${gOpenedVal === "" ? "selected" : ""}>${esc(this._t("ed_default_settings"))}</option>
+              <option value="true" ${gOpenedVal === "true" ? "selected" : ""}>${esc(this._t("ed_guest_opened_only"))}</option>
+              <option value="false" ${gOpenedVal === "false" ? "selected" : ""}>${esc(this._t("ed_guest_opened_all"))}</option>
+            </select>
+          </div>
+        </div>
+      </div>`;
+
+    const r = this.shadowRoot;
+    r.querySelector("#ed-title")?.addEventListener("change", (e) => this._emit({ title: e.target.value.trim() }));
+    r.querySelector("#ed-bar")?.addEventListener("change", (e) => this._emit({ bar_id: e.target.value }));
+    r.querySelector("#ed-lang")?.addEventListener("change", (e) => this._emit({ language: e.target.value }));
+    r.querySelector("#ed-theme")?.addEventListener("change", (e) => this._emit({ theme: e.target.value }));
+    r.querySelector("#ed-guest-mode")?.addEventListener("change", (e) => this._emit({ guest_mode: !!e.target.checked }));
+    r.querySelector("#ed-guest-status")?.addEventListener("change", (e) => {
+      const v = e.target.value;
+      this._emit({ guest_show_status: v === "" ? undefined : v === "true" });
+    });
+    r.querySelector("#ed-guest-opened")?.addEventListener("change", (e) => {
+      const v = e.target.value;
+      this._emit({ guest_only_opened: v === "" ? undefined : v === "true" });
+    });
+  }
+}
+
+if (!customElements.get("spiritueux-card-editor")) {
+  customElements.define("spiritueux-card-editor", SpiritueuxCardEditor);
+}
 if (!customElements.get("spiritueux-card")) {
   customElements.define("spiritueux-card", SpiritueuxCard);
 }

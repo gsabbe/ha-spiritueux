@@ -21,6 +21,14 @@ const sandbox = {
   Boolean,
   RegExp,
   Promise,
+  CustomEvent: class CustomEvent {
+    constructor(type, opts = {}) {
+      this.type = type;
+      this.detail = opts.detail;
+      this.bubbles = !!opts.bubbles;
+      this.composed = !!opts.composed;
+    }
+  },
   setTimeout: () => 0,
   clearTimeout: () => {},
   localStorage: {
@@ -436,8 +444,9 @@ assert.ok(
 enCard._view = "list";
 enCard._render();
 assert.ok(
-  enCard.shadowRoot.innerHTML.includes("All categories") && enCard.shadowRoot.innerHTML.includes("Value ↓"),
-  "List view filters and sort dropdown render in English"
+  enCard.shadowRoot.innerHTML.includes("All categories") &&
+  enCard._sortOptions().some((o) => o.label === "Value ↓"),
+  "List view filters and sort picker options render in English"
 );
 
 const enGuestCard = new Card();
@@ -770,5 +779,136 @@ assert.deepEqual(gOptCalls, [
   { svc: "set_guest_options", payload: { guest_only_opened: true } },
 ], "Toggling Guest Mode switches calls set_guest_options");
 assert.equal(gToasts.length, 2, "Guest Mode toggle shows confirmation toast");
+
+// v1.11.0 Visual Lovelace Editor (A6)
+const Editor = registry.get("spiritueux-card-editor");
+assert.ok(Editor, "spiritueux-card-editor custom element registered");
+const cfgEl = Card.getConfigElement();
+assert.equal(cfgEl.tag, "spiritueux-card-editor", "getConfigElement returns spiritueux-card-editor");
+const edEvents = [];
+const ed = new Editor();
+ed.dispatchEvent = (ev) => { edEvents.push(ev); };
+ed._bars = [{ id: "main", name: "Salon" }, { id: "b2", name: "Cuisine" }];
+ed.setConfig({ title: "Mon Bar", theme: "emerald", guest_mode: true, guest_show_status: false });
+const edHtmlFr = ed.shadowRoot.innerHTML;
+assert.ok(edHtmlFr.includes("Titre de la carte") && edHtmlFr.includes('value="Salon"') === false && edHtmlFr.includes(">Salon</option>") && edHtmlFr.includes(">Cuisine</option>"), "Editor renders FR labels and bar options");
+assert.ok(edHtmlFr.includes('option value="emerald" selected') && edHtmlFr.includes('id="ed-guest-mode" checked') && edHtmlFr.includes('option value="false" selected'), "Editor reflects configured YAML values");
+ed._emit({ theme: "", guest_mode: false, guest_show_status: undefined, bar_id: "b2" });
+assert.equal(edEvents.length, 1, "Editor emits config-changed event");
+assert.deepEqual(edEvents[0].detail.config, { title: "Mon Bar", bar_id: "b2" }, "Editor prunes empty/default keys cleanly");
+ed.setConfig({ title: "Bar", language: "en" });
+assert.ok(ed.shadowRoot.innerHTML.includes("Card title") && ed.shadowRoot.innerHTML.includes("Follow Bar Settings"), "Editor renders EN labels");
+
+// v1.11.0 Full JSON backup & restore buttons (A7)
+assert.ok(gSetHtmlFr.includes('id="st-json-export"') && gSetHtmlFr.includes('id="st-json-import-file"') && gSetHtmlFr.includes("Sauvegarde JSON") && gSetHtmlFr.includes("Restaurer JSON"), "Settings modal exposes JSON export/restore in FR");
+assert.ok(gSetHtmlEn.includes('id="st-json-export"') && gSetHtmlEn.includes('id="st-json-import-file"') && gSetHtmlEn.includes("Export JSON") && gSetHtmlEn.includes("Restore JSON"), "Settings modal exposes JSON export/restore in EN");
+
+// v1.11.0 Enriched quick filters: canonical bilingual country merge, region, aroma + custom themed picker + anti-XSS (A8)
+const fCard = new Card();
+fCard.setConfig({ title: "Bar" });
+fCard._data = fCard._projectData({
+  bars: [{ id: "main", name: "Bar", shelves: [{ id: "sh1", name: "H", style: "oak" }] }],
+  spirits: [
+    { id: "f1", bar_id: "main", shelf_id: "sh1", name: "A Light Peat", category: "whisky", country: "Écosse", region: "Islay", aroma_profile: "Tourbé:20|Fruité:50", status: "opened", fill_level: 80 },
+    { id: "f2", bar_id: "main", shelf_id: "sh1", name: "Z Heavy Peat", category: "whisky", country: "Scotland", region: "Islay", aroma_profile: "Tourbé:60|Marin:30", status: "opened", fill_level: 60 },
+    { id: "f3", bar_id: "main", shelf_id: "sh1", name: "Rum One", category: "rum", country: "République Dominicaine", region: "Dominican Republic", aroma_profile: "Gourmand:70|Boisé:30", status: "sealed", fill_level: 100 },
+    { id: "f4", bar_id: "main", shelf_id: "sh1", name: "Rum Two", category: "rum", country: "République dominicaine", region: "San Pedro", aroma_profile: "Gourmand:45|Épicé:25", status: "opened", fill_level: 50 },
+    { id: "f4b", bar_id: "main", shelf_id: "sh1", name: "Rum Three", category: "rum", country: "Dominican Republic", region: "San Pedro", aroma_profile: "Gourmand:50", status: "opened", fill_level: 70 },
+    { id: "f6", bar_id: "main", shelf_id: "sh1", name: "Pelinkovac A", category: "liqueur", country: "Croatia", region: "Dalmatia", aroma_profile: "Épicé:40", status: "opened", fill_level: 80 },
+    { id: "f7", bar_id: "main", shelf_id: "sh1", name: "Pelinkovac B", category: "liqueur", country: "Croatie", region: "Dalmatia", aroma_profile: "Épicé:40", status: "opened", fill_level: 80 },
+    { id: "f5", bar_id: "main", shelf_id: "sh1", name: "XSS Spirit", category: "other", country: '<img src=x onerror="alert(1)">', region: '<script>x</script>', aroma_profile: "Floral:40", status: "opened", fill_level: 90 },
+  ],
+});
+const opts = fCard._filterOptions(fCard._data.spirits);
+const domCountries = opts.countries.filter((c) => c.key === "do");
+assert.equal(domCountries.length, 1, "Country filter merges FR/EN Dominican Republic variants");
+assert.equal(domCountries[0].count, 3, "Merged Dominican Republic sums counts correctly");
+assert.equal(domCountries[0].label, "République dominicaine", "Canonical country label follows FR locale");
+const hrCountriesFr = opts.countries.filter((c) => c.key === "hr");
+assert.equal(hrCountriesFr.length, 1, "Croatia and Croatie merge into one entry");
+assert.equal(hrCountriesFr[0].count, 2, "Merged Croatia sums counts correctly");
+assert.equal(hrCountriesFr[0].label, "Croatie", "Merged Croatia displays Croatie in FR");
+fCard.setConfig({ title: "Bar", language: "en" });
+assert.equal(fCard._filterOptions(fCard._data.spirits).countries.find((c) => c.key === "hr").label, "Croatia", "Merged Croatia displays Croatia in EN");
+fCard.setConfig({ title: "Bar", language: "fr" });
+assert.ok(!opts.regions.some((rg) => rg.key === "republique dominicaine" || rg.key === "dominican republic"), "Region identical to canonical country name is skipped");
+fCard._view = "list";
+fCard._render();
+const listFilterHtml = fCard.shadowRoot.innerHTML;
+for (const fid of ["sp-cat", "sp-sort", "sp-country", "sp-region", "sp-aroma"]) {
+  assert.ok(listFilterHtml.includes(`class="sp-picker-btn" id="${fid}"`), `List view uses custom themed picker button for #${fid}`);
+}
+assert.ok(!listFilterHtml.includes('<select class="sp-select" id="sp-country">'), "No native <select> dropdown for country filter");
+assert.ok(!listFilterHtml.includes("<img src=x") && !listFilterHtml.includes("<script>x"), "Filter options escape XSS payloads");
+fCard._aromaFilter = "Tourbé";
+const peatList = fCard._filteredSpirits();
+assert.deepEqual(peatList.map((x) => x.id), ["f2", "f1"], "Aroma filter matches >=15% and sorts strongest first");
+fCard._aromaFilter = "";
+fCard._countryFilter = "do";
+assert.equal(fCard._filteredSpirits().length, 3, "Canonical country filter matches FR/EN variants");
+fCard._regionFilter = "san pedro";
+assert.deepEqual(fCard._filteredSpirits().map((x) => x.id), ["f4b", "f4"], "Region filter narrows results");
+fCard._guestMode = true;
+fCard._countryFilter = "";
+fCard._regionFilter = "";
+fCard._aromaFilter = "Tourbé";
+fCard._render();
+const guestFilterHtml = fCard.shadowRoot.innerHTML;
+assert.ok(guestFilterHtml.includes("sp-filters-extra--guest") && guestFilterHtml.includes('id="sp-filter-reset"'), "Guest Mode renders enriched filters and reset button");
+assert.ok(guestFilterHtml.indexOf("Z Heavy Peat") < guestFilterHtml.indexOf("A Light Peat"), "Guest Mode sorts filtered aroma by intensity descending");
+assert.ok(!guestFilterHtml.includes("Rum One"), "Guest Mode aroma filter excludes non-matching bottles");
+
+// Custom themed picker modal HTML (active check, search box when >8 options, XSS escape)
+const manyOpts = [{ value: "", label: "All" }].concat(
+  Array.from({ length: 9 }, (_, i) => ({ value: `c${i}`, label: i === 0 ? '<img src=x onerror="1">' : `Country ${i}`, count: i + 1 }))
+);
+const pickHtml = fCard._pickerModalHTML({ title: "Countries", value: "c2", options: manyOpts });
+assert.ok(pickHtml.includes('id="spm-picker-search"'), "Picker shows search input when > 8 options");
+assert.ok(pickHtml.includes('role="option" aria-selected="true" data-pick-idx="3"') && pickHtml.includes("spm-pick-chk"), "Picker highlights selected option with checkmark");
+assert.ok(!pickHtml.includes("<img src=x") && pickHtml.includes("&lt;img src=x"), "Picker escapes XSS in option labels");
+const fewPickHtml = fCard._pickerModalHTML({ title: "Sort", value: "name", options: [{ value: "name", label: "Name" }, { value: "abv", label: "ABV" }] });
+assert.ok(!fewPickHtml.includes('id="spm-picker-search"'), "Picker omits search input when <= 8 options");
+
+// Cross-faceted cascading filters (e.g. Whisky must not show Andalousie region from Brandy)
+const casCard = new Card();
+casCard.setConfig({ title: "Bar", language: "fr" });
+casCard._data = casCard._projectData({
+  bars: [{ id: "main", name: "Bar", shelves: [{ id: "sh1", name: "H", style: "oak" }] }],
+  spirits: [
+    { id: "c1", bar_id: "main", shelf_id: "sh1", name: "Lagavulin 16", category: "whisky", country: "Écosse", region: "Islay", aroma_profile: "Tourbé:60", status: "opened", fill_level: 70 },
+    { id: "c2", bar_id: "main", shelf_id: "sh1", name: "Akashi", category: "whisky", country: "Japon", region: "Hyogo", aroma_profile: "Floral:40", status: "sealed", fill_level: 100 },
+    { id: "c3", bar_id: "main", shelf_id: "sh1", name: "Brandy Jerez", category: "brandy", country: "Espagne", region: "Andalousie", aroma_profile: "Boisé:50", status: "opened", fill_level: 80 },
+  ],
+});
+casCard._catFilter = "whisky";
+const whiskyOpts = casCard._filterOptions(casCard._data.spirits);
+assert.ok(whiskyOpts.regions.some((r) => r.key === "islay") && !whiskyOpts.regions.some((r) => r.key === "andalousie"), "Whisky category excludes Andalousie region");
+assert.ok(whiskyOpts.countries.some((c) => c.key === "gb_sct") && !whiskyOpts.countries.some((c) => c.key === "es"), "Whisky category excludes Espagne country");
+assert.ok(whiskyOpts.aromas.some((a) => a.key === "Tourbé" && a.count === 1) && !whiskyOpts.aromas.some((a) => a.key === "Boisé"), "Whisky category excludes Boisé aroma only on Brandy");
+
+// Switching country remains unlocked when a region is already selected
+casCard._countryFilter = "gb_sct";
+casCard._regionFilter = "islay";
+const switchCountryOpts = casCard._filterOptions(casCard._data.spirits);
+assert.ok(switchCountryOpts.countries.some((c) => c.key === "jp"), "Countries picker stays unlocked so user can switch to Japon");
+
+// Stale downstream filters auto-prune when switching upstream category
+casCard._catFilter = "";
+casCard._countryFilter = "es";
+casCard._regionFilter = "andalousie";
+casCard._aromaFilter = "Boisé";
+casCard._catFilter = "whisky";
+casCard._pruneStaleFilters(casCard._data.spirits);
+assert.equal(casCard._countryFilter, "", "Stale Espagne country cleared on switch to Whisky");
+assert.equal(casCard._regionFilter, "", "Stale Andalousie region cleared on switch to Whisky");
+assert.equal(casCard._aromaFilter, "", "Stale Boisé aroma cleared on switch to Whisky");
+
+// List View quickFilter scopes facets when includeQuick=true
+casCard._catFilter = "whisky";
+const openedWhiskyOpts = casCard._filterOptions(casCard._data.spirits, { includeQuick: true });
+assert.ok(openedWhiskyOpts.countries.some((c) => c.key === "jp"), "All filter includes sealed Japon whisky");
+casCard._quickFilter = "opened";
+const openedOnlyOpts = casCard._filterOptions(casCard._data.spirits, { includeQuick: true });
+assert.ok(!openedOnlyOpts.countries.some((c) => c.key === "jp"), "Opened quick filter hides sealed Japon whisky");
 
 console.log("ALL SPIRITUEUX JS CARD TESTS PASSED");

@@ -60,7 +60,7 @@ Intégration Home Assistant et carte de tableau de bord (`custom:spiritueux-card
 * **Meuble-bar en bois** avec 4 finitions au choix (chêne, noyer, laiton, ardoise) et étagères réordonnables.
 * **Bouteilles illustrées** : **14 silhouettes de bouteilles** avec sélecteur visuel cliquable (classique, rhum, gin, haute, carafe, tequila, liqueur, vin, carrée, flasque, ventrue, apothicaire, fine, alambic), couleur de robe personnalisable et niveau de remplissage dynamique (`100 %`, `75 %`, `50 %`, `25 %`, `Fond`).
 * **5 thèmes visuels** : basculez entre **Speyside**, **Minuit**, **Émeraude**, **Graphite** et **Clair** depuis les paramètres du bar (appliqués à la carte et aux modales, avec surcharge YAML par carte possible).
-* **Gestion multi-bars & vue Liste** : filtrez instantanément vos bouteilles ouvertes, fermées ou à finir, triez par nom, degré, valeur ou ancienneté.
+* **Gestion multi-bars & vue Liste** : filtrez instantanément vos bouteilles ouvertes, fermées ou à finir, croisez les filtres **Pays, Régions et Arômes** (menus déroulants thémés, fusion automatique FR/EN des pays et filtrage en cascade), et triez par nom, degré, valeur ou ancienneté.
 * **Déplacement facile** : changez une bouteille d'étagère ou de bar directement depuis sa fiche, depuis le formulaire de modification ou par glisser-déposer sur ordinateur.
 * **Navigation fluide sur mobile** : le geste retour (swipe-back) ferme simplement la fiche ouverte ou quitte le mode invités sans vous faire sortir du tableau de bord.
 
@@ -85,7 +85,8 @@ Intégration Home Assistant et carte de tableau de bord (`custom:spiritueux-card
 * **Journal des sorties** : tracez les bouteilles offertes ou vendues.
 * **Carafes perpétuelles (Infinity Bottles)** : assemblez vos fonds de bouteilles et suivez automatiquement le volume total, le degré moyen et la composition détaillée.
 * **Profil de palais** : synthèse automatique de vos arômes et styles préférés à partir de vos meilleures notes.
-* **Carte Invités (`📖`)** : vue épurée en lecture seule (masquant les prix et les boutons d'édition) avec mise en page compacte bouteille à gauche (centrée verticalement), badges optionnels *Ouverte* / *Sur demande* et interrupteurs dédiés dans **Gérer le bar** (*Afficher le statut*, *Afficher uniquement les bouteilles ouvertes*).
+* **Sauvegarde & restauration JSON complète** : exportez et restaurez toute votre collection (bars, étagères, bouteilles, dégustations, carafes Infinity, liste d'envies, favoris et réglages) avec copie de sécurité `.bak` automatique, en complément de l'export CSV.
+* **Carte Invités (`📖`)** : vue épurée en lecture seule (masquant les prix et les boutons d'édition) avec mise en page compacte bouteille à gauche (centrée verticalement), filtres croisés Pays / Régions / Arômes thémés, badges optionnels *Ouverte* / *Sur demande* et interrupteurs dédiés dans **Gérer le bar** (*Afficher le statut*, *Afficher uniquement les bouteilles ouvertes*).
 
 ---
 
@@ -132,7 +133,7 @@ Cliquez sur le badge **Marketplace** (ou **HACS**) ci-dessus, ou recherchez dire
 
 ## 🃏 Carte de tableau de bord
 
-La ressource `/spiritueux/spiritueux-card.js` est enregistrée automatiquement par l'intégration. Ajoutez une carte manuelle sur votre tableau de bord :
+La ressource `/spiritueux/spiritueux-card.js` est enregistrée automatiquement par l'intégration. Ajoutez **Spiritueux** depuis le sélecteur de cartes et réglez toutes les options ci-dessous directement dans l'**éditeur visuel** (`spiritueux-card-editor`) — ou manuellement en YAML :
 
 ```yaml
 type: custom:spiritueux-card

@@ -125,6 +125,59 @@ def _save(hass: HomeAssistant, data: dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
+def _backup_data_file(hass: HomeAssistant) -> None:
+    """Crée une copie de sécurité (.bak) avant restauration JSON."""
+    import shutil
+
+    path = hass.config.path(DATA_FILE)
+    if os.path.exists(path):
+        shutil.copy2(path, f"{path}.bak")
+
+
+def validate_import_payload(raw: Any) -> dict[str, Any]:
+    """Valide et normalise un fichier de sauvegarde JSON avant restauration."""
+    if not isinstance(raw, dict):
+        raise TypeError("Payload must be a JSON object")
+    bars = raw.get("bars")
+    if not isinstance(bars, list) or not bars or not all(isinstance(b, dict) for b in bars):
+        raise ValueError("Invalid or empty 'bars' list")
+    spirits = raw.get("spirits")
+    if not isinstance(spirits, list):
+        raise TypeError("Missing or invalid 'spirits' list")
+
+    cleaned = {k: v for k, v in raw.items() if k not in ("_backup_version", "_exported_at")}
+    normalized = _normalize_data(cleaned)
+
+    valid_bars = {b["id"]: b for b in normalized["bars"]}
+    default_bar_id = normalized["bars"][0]["id"]
+    clean_spirits: list[dict[str, Any]] = []
+    for idx, item in enumerate(spirits):
+        if not isinstance(item, dict):
+            continue
+        bar_id = str(item.get("bar_id") or default_bar_id)
+        if bar_id not in valid_bars:
+            bar_id = default_bar_id
+        shelves = valid_bars[bar_id]["shelves"]
+        valid_shelf_ids = {sh["id"] for sh in shelves}
+        shelf_id = str(item.get("shelf_id") or shelves[0]["id"])
+        if shelf_id not in valid_shelf_ids:
+            shelf_id = shelves[0]["id"]
+        pos = _clean_int(item.get("position"), idx)
+        rec = _build_spirit_record(item, bar_id, shelf_id, max(0, pos))
+        raw_id = str(item.get("id") or "").strip()
+        if raw_id:
+            rec["id"] = raw_id
+        clean_spirits.append(rec)
+    normalized["spirits"] = clean_spirits
+
+    for list_key in ("tasting_log", "exit_log", "wishlist", "infinity_bottles", "favorite_cocktails"):
+        val = normalized.get(list_key)
+        normalized[list_key] = [x for x in val if isinstance(x, dict)] if isinstance(val, list) else []
+    pantry = normalized.get("pantry")
+    normalized["pantry"] = [str(x).strip() for x in pantry if str(x).strip()] if isinstance(pantry, list) else []
+    return normalized
+
+
 def _find_bar(data: dict[str, Any], bar_id: str | None) -> dict[str, Any]:
     bars = data.get("bars", [])
     if bar_id:
@@ -896,6 +949,30 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             connection.send_result(msg["id"], d)
 
         @websocket_api.websocket_command({
+            vol.Required("type"): "spiritueux/import_data",
+            vol.Required("payload"): dict,
+        })
+        @websocket_api.async_response
+        async def ws_import_data(hass: HomeAssistant, connection, msg: dict) -> None:
+            try:
+                normalized = validate_import_payload(msg["payload"])
+            except (TypeError, ValueError) as exc:
+                connection.send_error(msg["id"], "invalid_backup", str(exc))
+                return
+            await hass.async_add_executor_job(_backup_data_file, hass)
+            await _persist(normalized)
+            connection.send_result(
+                msg["id"],
+                {
+                    "ok": True,
+                    "bars": len(normalized.get("bars", [])),
+                    "spirits": len(normalized.get("spirits", [])),
+                    "tastings": len(normalized.get("tasting_log", [])),
+                    "infinity": len(normalized.get("infinity_bottles", [])),
+                },
+            )
+
+        @websocket_api.websocket_command({
             vol.Required("type"): "spiritueux/analyze_photo",
             vol.Required("image_base64"): str,
             vol.Optional("mime_type", default="image/jpeg"): str,
@@ -1301,6 +1378,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         for cmd in (
             ws_get_data,
+            ws_import_data,
             ws_analyze_photo,
             ws_analyze_shelf_photo,
             ws_search_spirit,

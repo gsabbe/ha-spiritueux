@@ -111,6 +111,7 @@ from custom_components.spiritueux import (
     remove_favorite_cocktail_from_data,
     remove_wishlist_item,
     reorder_bar_shelves,
+    validate_import_payload,
 )
 from custom_components.spiritueux.config_flow import (
     PASSWORD_SELECTOR,
@@ -777,6 +778,58 @@ class TestDataAndSensors(unittest.TestCase):
         self.assertIs(_normalize_data({"guest_show_status": False, "guest_only_opened": True})["guest_only_opened"], True)
         rec = _build_spirit_record({"name": "Nikka FTB", "bottle_shape": "square"}, "main", "sh1", 0)
         self.assertEqual(rec["bottle_shape"], "square")
+
+    def test_v111_validate_import_payload(self) -> None:
+        for bad in (None, [], {}, {"bars": [], "spirits": []}, {"bars": [{"id": "m", "name": "B"}], "spirits": "nope"}):
+            with self.assertRaises((TypeError, ValueError)):
+                validate_import_payload(bad)
+
+        raw = {
+            "_backup_version": "1.11.0",
+            "_exported_at": "2026-12-28T08:00:00Z",
+            "bars": [{"id": "b1", "name": "Salon", "shelves": [{"id": "sh1", "name": "Haut", "style": "oak"}]}],
+            "spirits": [
+                {
+                    "id": "sp1",
+                    "bar_id": "b1",
+                    "shelf_id": "sh1",
+                    "name": "Lagavulin 16",
+                    "category": "whisky",
+                    "bottle_shape": "invalid_shape",
+                    "status": "opened",
+                    "fill_level": 150,
+                    "price": -10,
+                },
+                {
+                    "bar_id": "missing_bar",
+                    "shelf_id": "missing_shelf",
+                    "name": "Orphan Rum",
+                    "category": "rum",
+                    "status": "sealed",
+                },
+            ],
+            "tasting_log": [{"id": "t1", "rating": 5}, "bad_row"],
+            "pantry": ["lime", "  simple syrup  ", ""],
+            "theme": "bad_theme",
+            "guest_show_status": False,
+            "guest_only_opened": True,
+        }
+        res = validate_import_payload(raw)
+        self.assertNotIn("_backup_version", res)
+        self.assertNotIn("_exported_at", res)
+        self.assertEqual(res["theme"], "speyside")
+        self.assertIs(res["guest_show_status"], False)
+        self.assertIs(res["guest_only_opened"], True)
+        self.assertEqual(len(res["spirits"]), 2)
+        self.assertEqual(res["spirits"][0]["id"], "sp1")
+        self.assertEqual(res["spirits"][0]["bottle_shape"], "whisky")
+        self.assertEqual(res["spirits"][0]["fill_level"], 100)
+        self.assertEqual(res["spirits"][0]["price"], 0.0)
+        self.assertEqual(res["spirits"][1]["bar_id"], "b1")
+        self.assertEqual(res["spirits"][1]["shelf_id"], "sh1")
+        self.assertTrue(res["spirits"][1]["id"])
+        self.assertEqual(res["tasting_log"], [{"id": "t1", "rating": 5}])
+        self.assertEqual(res["pantry"], ["lime", "simple syrup"])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,8 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint.per-file-ignores]
+# Intentional top-level fallbacks on HA storage/HTTP registration and external Gemini/barcode parsers
+"custom_components/spiritueux/__init__.py" = ["BLE001"]
+"custom_components/spiritueux/gemini.py" = ["BLE001"]

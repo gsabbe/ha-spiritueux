@@ -60,7 +60,7 @@ Custom Home Assistant integration and Lovelace card (`custom:spiritueux-card`) t
 * **3D Wooden Bar Cabinet**: choose from 4 finishes (oak, walnut, brass, slate) with reorderable shelves.
 * **Illustrated Bottles**: **14 clickable bottle silhouettes** (classic, rum, gin, tall, decanter, tequila, liqueur, wine, square, flask, bulbous, apothecary, slim, pot still) with a visual shape picker, custom liquid colors, and live fill-level gauges (`100%`, `75%`, `50%`, `25%`, `Heel`).
 * **5 Color Themes**: switch between **Speyside**, **Midnight**, **Emerald**, **Graphite**, and **Light** directly from Bar Settings (applied to both the card and modals, with optional per-card YAML override).
-* **Multi-Bar Support & List View**: filter opened, sealed, or low/aging bottles in one tap and sort by name, ABV, remaining value, or age.
+* **Multi-Bar Support & List View**: filter opened, sealed, or low/aging bottles in one tap, combine cross-faceted **Country, Region, and Flavor filters** (themed custom picker sheets, bilingual FR/EN country merging, and automatic cascading), and sort by name, ABV, remaining value, or age.
 * **Easy Bottle Moving**: move bottles between shelves or bars directly from the bottle card, the Edit modal, or via drag-and-drop on desktop.
 * **Mobile Swipe-Back Support**: swiping back closes open modals or exits Guest Mode cleanly instead of leaving the dashboard.
 
@@ -85,7 +85,8 @@ Custom Home Assistant integration and Lovelace card (`custom:spiritueux-card`) t
 * **Exits Log**: record sold or gifted bottles.
 * **Infinity Bottles**: blend bottle heels into a perpetual decanter with automatic total volume, weighted ABV, and composition breakdown.
 * **Palate Profile**: automatically summarizes your favorite flavor axes from top-rated tastings.
-* **Read-Only Guest Menu (`📖`)**: clean guest-friendly view hiding prices and editing controls with a compact bottle-on-left layout (vertically centered), optional open / on-request status badges, and Bar Settings toggles (*Show status badge*, *Show only opened bottles*).
+* **Full JSON Backup & Restore**: export and restore your entire collection (bars, shelves, bottles, tasting logs, Infinity Bottles, wishlist, favorites, and settings) with an automatic `.bak` safety snapshot, alongside CSV export.
+* **Read-Only Guest Menu (`📖`)**: clean guest-friendly view hiding prices and editing controls with a compact bottle-on-left layout (vertically centered), cross-faceted Country/Region/Flavor picker filters, optional open / on-request status badges, and Bar Settings toggles (*Show status badge*, *Show only opened bottles*).
 
 ---
 
@@ -132,7 +133,7 @@ Click the **Marketplace** (or **HACS**) badge above, or search directly from Hom
 
 ## 🃏 Lovelace Card
 
-The resource `/spiritueux/spiritueux-card.js` is registered automatically. Add a manual card to any dashboard:
+The resource `/spiritueux/spiritueux-card.js` is registered automatically. Add **Spiritueux** from the dashboard card picker and configure every option below directly in the **visual card editor** (`spiritueux-card-editor`) — or manually in YAML:
 
 ```yaml
 type: custom:spiritueux-card
