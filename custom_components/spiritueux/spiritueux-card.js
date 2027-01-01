@@ -1,10 +1,10 @@
 /**
- * Spiritueux Card v1.11.0
+ * Spiritueux Card v1.11.1
  * Spirits collection manager for Home Assistant (FR / EN)
  */
 
 const DOMAIN = "spiritueux";
-const CARD_VERSION = "1.11.0";
+const CARD_VERSION = "1.11.1";
 
 const CATEGORIES = {
   whisky:   { label: "Whisky",                label_en: "Whisky",             emoji: "🥃", shape: "whisky",   color: "#c97b2b", open_months: 24, low_fill_months: 6 },
@@ -1236,6 +1236,23 @@ const SHAPE_PATHS = {
   potstill:   "M27,10 L37,10 L37,54 Q57,74 57,102 Q57,124 42,124 L22,124 Q7,124 7,102 Q7,74 27,54 Z",
 };
 
+const SHAPE_GLOSS = {
+  whisky:     { d: "M21,45 Q17.5,50 17.5,57 L17.5,113", dot: [23.5, 40] },
+  rum:        { d: "M20.5,43 Q16.5,50 16.8,60 L19.2,113", dot: [23.5, 38] },
+  gin:        { d: "M21.5,43 L18.5,47 L18.5,113", dot: [24.5, 39] },
+  tall:       { d: "M23,45 Q20.5,50 20.5,57 L20.5,113", dot: [25.5, 40.5] },
+  decanter:   { d: "M20,48 Q13.5,60 13.5,80 Q13.5,103 19.5,115", dot: [23.5, 42.5] },
+  tequila:    { d: "M20.5,42 L16.8,46.5 L16.8,113", dot: [24, 38] },
+  liqueur:    { d: "M21,48 Q15.5,60 15.5,76 L16.5,112", dot: [24, 42.5] },
+  wine:       { d: "M23,55 Q20.5,61 20.5,70 L20.5,114", dot: [25.5, 50] },
+  square:     { d: "M21.5,41 L18.5,44.5 L18.5,114", dot: [24.5, 37.5] },
+  flask:      { d: "M19,44 Q13.5,49 13.5,60 L14.5,111", dot: [23.5, 40.5] },
+  bulbous:    { d: "M20,53 Q12.8,67 12.8,86 Q12.8,105 20,115", dot: [24, 47] },
+  apothecary: { d: "M20,41 Q16.5,45 16.5,54 L16.5,113", dot: [23.5, 37.5] },
+  slim:       { d: "M25,56 Q22.8,61 22.8,68 L22.8,114", dot: [27.2, 51] },
+  potstill:   { d: "M21.5,68 Q12,84 12,102 Q12,114 19.5,118", dot: [25.5, 61] },
+};
+
 let _svgUid = 0;
 
 function _bottleLabelVariant(spirit, shape) {
@@ -1298,6 +1315,7 @@ function bottleSVG(spirit, { large = false, compact = false, mini = false } = {}
   const cat = CATEGORIES[spirit?.category] || CATEGORIES.other;
   const shape = SHAPE_PATHS[spirit?.bottle_shape] ? spirit.bottle_shape : cat.shape;
   const pathD = SHAPE_PATHS[shape] || SHAPE_PATHS.whisky;
+  const gloss = SHAPE_GLOSS[shape] || SHAPE_GLOSS.whisky;
   const liqColor = /^#[0-9a-fA-F]{6}$/.test(spirit?.liquid_color || "") ? spirit.liquid_color : cat.color;
   const isOpen = spirit?.status === "opened";
   const fill = isOpen ? Math.max(0, Math.min(100, parseInt(spirit?.fill_level ?? 100, 10) || 0)) : 100;
@@ -1320,18 +1338,20 @@ function bottleSVG(spirit, { large = false, compact = false, mini = false } = {}
       <path d="${pathD}" fill="${glassFill}"/>
       ${liqH > 0 ? `
         <g clip-path="url(#${clipId})">
-          <rect x="8" y="${liqY}" width="48" height="${liqH + 3}" fill="${esc(liqColor)}" fill-opacity="0.96"/>
-          <rect x="8" y="${liqY}" width="15" height="${liqH + 3}" fill="rgba(36,14,4,0.28)"/>
+          <rect x="6" y="${liqY}" width="52" height="${liqH + 3}" fill="${esc(liqColor)}" fill-opacity="0.96"/>
+          <rect x="6" y="${liqY}" width="17" height="${liqH + 3}" fill="rgba(36,14,4,0.28)"/>
           <rect x="40" y="${liqY}" width="6" height="${liqH + 3}" fill="rgba(255,238,188,0.28)"/>
-          ${liqH > 3 && fill < 98 ? `<ellipse cx="32" cy="${liqY}" rx="20" ry="2.6" fill="rgba(255,244,212,0.52)" stroke="rgba(42,20,8,0.32)" stroke-width="0.9"/>` : ""}
+          ${liqH > 3 && fill < 98 ? `<ellipse cx="32" cy="${liqY}" rx="24" ry="2.6" fill="rgba(255,244,212,0.52)" stroke="rgba(42,20,8,0.32)" stroke-width="0.9"/>` : ""}
         </g>` : ""}
       <g clip-path="url(#${clipId})">
-        <rect x="8" y="117" width="48" height="9" fill="rgba(26,12,4,0.34)"/>
-        <line x1="14" y1="118.5" x2="50" y2="118.5" stroke="rgba(255,220,164,0.26)" stroke-width="1"/>
+        <rect x="6" y="117" width="52" height="9" fill="rgba(26,12,4,0.34)"/>
+        <line x1="10" y1="118.5" x2="54" y2="118.5" stroke="rgba(255,220,164,0.26)" stroke-width="1"/>
       </g>
       ${_bottleLabelArt(variant, clipId)}
-      <path d="M20,46 Q18,52 18,112" fill="none" stroke="rgba(255,250,240,0.42)" stroke-width="2.4" stroke-linecap="round"/>
-      <circle cx="20" cy="40" r="1.6" fill="rgba(255,250,240,0.52)"/>
+      <g clip-path="url(#${clipId})">
+        <path d="${gloss.d}" fill="none" stroke="rgba(255,250,240,0.42)" stroke-width="2.4" stroke-linecap="round"/>
+        <circle cx="${gloss.dot[0]}" cy="${gloss.dot[1]}" r="1.6" fill="rgba(255,250,240,0.52)"/>
+      </g>
       <path d="${pathD}" fill="none" stroke="#1e130c" stroke-width="2.3" stroke-linejoin="round"/>
       <rect x="25" y="6" width="14" height="10" rx="2.5" fill="${capFill}" stroke="#1e130c" stroke-width="1.8"/>
       <line x1="27.5" y1="8.8" x2="36.5" y2="8.8" stroke="rgba(255,240,210,0.42)" stroke-width="1.4" stroke-linecap="round"/>

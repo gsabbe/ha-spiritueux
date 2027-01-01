@@ -198,7 +198,7 @@ class SpiritueuxOpenedSensor(_BaseSpiritueuxSensor):
     """Nombre de bouteilles actuellement ouvertes."""
 
     _attr_unique_id = f"{DOMAIN}_opened"
-    _attr_icon = "mdi:glass-tulip"
+    _attr_icon = "mdi:glass-cocktail"
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, hass: HomeAssistant) -> None:

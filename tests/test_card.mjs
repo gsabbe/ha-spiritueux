@@ -911,4 +911,28 @@ casCard._quickFilter = "opened";
 const openedOnlyOpts = casCard._filterOptions(casCard._data.spirits, { includeQuick: true });
 assert.ok(!openedOnlyOpts.countries.some((c) => c.key === "jp"), "Opened quick filter hides sealed Japon whisky");
 
+// v1.11.1 Regression: every bottle shape has a dedicated clipped specular highlight matching its contour
+const { SHAPE_PATHS, SHAPE_GLOSS, bottleSVG } = vm.runInContext(
+  "({ SHAPE_PATHS, SHAPE_GLOSS, bottleSVG })",
+  sandbox
+);
+const shapeKeys = Object.keys(SHAPE_PATHS);
+assert.equal(shapeKeys.length, 14, "Expected 14 bottle silhouettes");
+for (const shapeKey of shapeKeys) {
+  const g = SHAPE_GLOSS[shapeKey];
+  assert.ok(g && typeof g.d === "string" && Array.isArray(g.dot) && g.dot.length === 2, `SHAPE_GLOSS missing entry for ${shapeKey}`);
+  const svg = bottleSVG({ name: "Test", category: "whisky", bottle_shape: shapeKey, status: "opened", fill_level: 65 });
+  assert.ok(
+    !svg.includes("M20,46 Q18,52 18,112"),
+    `${shapeKey} must not emit the legacy hardcoded highlight path`
+  );
+  const clipRe = new RegExp(
+    `<g clip-path="url\\(#spclip_\\d+\\)">\\s*<path d="${g.d.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"[^>]*/>\\s*<circle cx="${g.dot[0]}" cy="${g.dot[1]}"[^>]*/>\\s*</g>`
+  );
+  assert.ok(clipRe.test(svg), `${shapeKey} gloss path and dot must be clipped inside the bottle contour`);
+}
+assert.notEqual(SHAPE_GLOSS.slim.d, SHAPE_GLOSS.potstill.d, "slim and potstill must have distinct gloss paths");
+assert.notEqual(SHAPE_GLOSS.slim.d, SHAPE_GLOSS.decanter.d, "slim and decanter must have distinct gloss paths");
+assert.notEqual(SHAPE_GLOSS.potstill.d, SHAPE_GLOSS.decanter.d, "potstill and decanter must have distinct gloss paths");
+
 console.log("ALL SPIRITUEUX JS CARD TESTS PASSED");
