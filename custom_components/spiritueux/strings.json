@@ -33,14 +33,14 @@
         "title": "Spiritueux Options",
         "description": "Update your Google Gemini API key.\n\nOptional but recommended for bottle photo recognition, price estimates, tasting advice, and the AI Bartender.\nGet a free API key at {api_key_url}",
         "data": {
-          "gemini_api_key": "Google Gemini API Key (optional)"
+          "gemini_api_key": "[%key:component::spiritueux::config::step::user::data::gemini_api_key%]"
         }
       }
     },
     "error": {
       "invalid_key": "Invalid Gemini API key format.",
-      "invalid_auth": "The Google Gemini API key was rejected (HTTP 401/403).",
-      "cannot_connect": "Unable to reach Google Gemini servers to validate the API key."
+      "invalid_auth": "[%key:component::spiritueux::config::error::invalid_auth%]",
+      "cannot_connect": "[%key:component::spiritueux::config::error::cannot_connect%]"
     }
   }
 }
